@@ -170,6 +170,8 @@ extend_exclude = [
     # are not runtime dependencies
     "honeyrouter/.*", "finetuning/.*",
     "tools/.*",
+    # Fake files the attacker reads; their imports are not ours
+    "plugins/decoys/.*",
     "test.py", "measure.py", "debug_chmod_state.py",
     # (the research scripts, the other detector arms and their data are in
     # experiment_data/guardrail/, which is excluded above)
