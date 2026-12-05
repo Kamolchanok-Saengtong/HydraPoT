@@ -43,6 +43,8 @@ dependencies = [
 
     # Dashboard
     "dash>=2.16",
+    # Dash's server; database.py reads the request cookie through it
+    "flask>=3.0",
     "plotly>=5.18",
     "pandas>=2.0",
     "geoip2>=4.8",
