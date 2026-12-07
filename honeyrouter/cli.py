@@ -154,10 +154,13 @@ def _phases(cfg: dict) -> list:
     return out
 
 
-def train(cfg: dict = None, quiet: bool = False) -> bool:
-    """Run every phase with a bar each. True if all finished."""
+def train(cfg: dict = None, quiet: bool = False, skip_stage1: bool = False) -> bool:
+    """Run every phase with a bar each. True if all finished. skip_stage1 keeps the
+    predictor as it is: a model just added to a slot has its vector written there."""
     cfg = {**DEFAULTS, **(cfg or {})}
     phases = _phases(cfg)
+    if skip_stage1:
+        phases = phases[1:]
     os.makedirs(OUT_DIR, exist_ok=True)
     # always start from the pinned benchmark figures: reproducible, no network fetch
     if os.path.exists(BENCH_SEED):
@@ -541,6 +544,8 @@ def _interactive():
         choices=[
             Choice("🍯  Train all phases          learn the router from scratch (~2 min)",
                    value="Train (all phases)"),
+            Choice("🔁  Add or switch a model     fit a new model, retrain the policy",
+                   value="Add a model"),
             Choice("📊  Review a trained policy   sweep the cost dial, compare with baselines",
                    value="Review a trained policy"),
             Choice("🐝  Show status only          what is trained, and when",
@@ -552,6 +557,10 @@ def _interactive():
     if action.startswith("Show"):
         return
 
+    if action.startswith("Add"):
+        from honeyrouter import onboard
+        if not onboard.add_model_flow(select, confirm, text):
+            return
     if action.startswith("Train"):
         if s["state"] in ("trained", "approved", "stale"):
             if not confirm(
