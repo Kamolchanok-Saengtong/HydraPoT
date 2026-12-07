@@ -97,6 +97,39 @@ def session_db_path() -> str:
     return _abs(os.environ.get(ENV_SESSION_DB) or cfg().session_db)
 
 
+# ─── Saved invite links ──────────────────────────────────────────────────────
+# A link is kept so an admin can copy it again, sealed with a key that lives
+# beside the database, not in it: a copy of the database alone opens nothing.
+
+def _invite_key():
+    from cryptography.fernet import Fernet
+    path = os.path.join(os.path.dirname(session_db_path()), "invite.key")
+    try:
+        with open(path, "rb") as f:
+            return Fernet(f.read().strip())
+    except FileNotFoundError:
+        key = Fernet.generate_key()
+        fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        with os.fdopen(fd, "wb") as f:
+            f.write(key)
+        return Fernet(key)
+
+
+def _seal(token: str) -> str:
+    return _invite_key().encrypt(token.encode()).decode()
+
+
+def open_link(sealed):
+    """The invite token a saved link holds, or None if it cannot be read."""
+    if not sealed:
+        return None
+    from cryptography.fernet import InvalidToken
+    try:
+        return _invite_key().decrypt(sealed.encode()).decode()
+    except (InvalidToken, ValueError):
+        return None
+
+
 # ─── Password hashing ────────────────────────────────────────────────────────
 # scrypt from hashlib: memory-hard, in the standard library since 3.6, and no
 # new dependency to vet. bcrypt/argon2 would both be defensible and both would
@@ -396,7 +429,7 @@ def create_invite(username, hours: float = 24.0, uses: int = None) -> str:
         conn.execute("INSERT INTO invites (token_hash, username, created, expires, "
                      "uses_left, link_token) VALUES (?,?,?,?,?,?)",
                      (_token_hash(token), "" if open_link else username, now,
-                      now + float(hours) * 3600, uses, token))
+                      now + float(hours) * 3600, uses, _seal(token)))
     return token
 
 
@@ -515,6 +548,13 @@ def _connect() -> sqlite3.Connection:
     for col in ("link_token", "label"):
         if col not in cols:
             conn.execute(f"ALTER TABLE invites ADD COLUMN {col} TEXT")
+    # Links saved before they were sealed
+    for tok_hash, raw in conn.execute(
+            "SELECT token_hash, link_token FROM invites WHERE link_token IS NOT NULL "
+            "AND link_token NOT LIKE 'gAAAAA%'").fetchall():
+        conn.execute("UPDATE invites SET link_token=? WHERE token_hash=?",
+                     (_seal(raw), tok_hash))
+    conn.commit()
     if "uses_left" not in cols:
         conn.execute("ALTER TABLE invites ADD COLUMN uses_left INTEGER NOT NULL DEFAULT 1")
         conn.execute("UPDATE invites SET uses_left=0 WHERE used_at IS NOT NULL")

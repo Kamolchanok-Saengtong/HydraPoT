@@ -222,7 +222,8 @@ def _people_view(path, me=""):
 
     base = auth.invite_base()
 
-    def invite(name, expires, uses, created, token, label):
+    def invite(name, expires, uses, created, sealed, label):
+        token = auth.open_link(sealed)
         who = label or ("No label" if name in ("anyone", "") else f"For {name}")
         left = f"{uses} use{'s' if uses != 1 else ''} left"
         return html.Div(className="ppl-invite", children=[
