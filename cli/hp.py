@@ -49,7 +49,7 @@ try:
     from importlib.metadata import version as _pkg_version
     VERSION = _pkg_version("HydraPoT")
 except Exception:
-    VERSION = "1.0.0"      # not installed yet; keep in step with pyproject
+    VERSION = "2.0.0"      # not installed yet; keep in step with pyproject
 
 _HERE = os.path.abspath(os.path.join(
     os.path.dirname(os.path.abspath(__file__)), ".."))
