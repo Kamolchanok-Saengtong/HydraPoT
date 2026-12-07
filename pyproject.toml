@@ -65,6 +65,11 @@ dependencies = [
     # Imported inside functions, so a missing one only shows when that path runs
     "matplotlib>=3.8",
     "psutil>=5.9",
+
+    # Honey Router: its arrays, the action space, and the command embeddings it routes on
+    "numpy>=1.24",
+    "gymnasium>=1.0",
+    "sentence-transformers>=3.0",
 ]
 
 
@@ -166,9 +171,8 @@ extend_exclude = [
     "tests/.*", ".*/tests/.*",
     "experiment_data/.*", "archive_code/.*", "evaluation/.*",
     "dataset/.*", "models/.*", "var/.*",
-    # Research code, never shipped — its stable_baselines3/gymnasium/peft/trl
-    # are not runtime dependencies
-    "honeyrouter/.*", "finetuning/.*",
+    # Research code, never shipped — its peft/trl are not runtime dependencies
+    "finetuning/.*",
     "tools/.*",
     # Fake files the attacker reads; their imports are not ours
     "plugins/decoys/.*",
