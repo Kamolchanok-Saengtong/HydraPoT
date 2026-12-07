@@ -52,7 +52,7 @@ python -m venv .venv && source .venv/bin/activate
 pip install -e .
 
 hp --init                # 1. answer a few questions; writes config.yaml
-docker-compose up -d     # 2. start Cowrie (Compose v2: docker compose up -d)
+docker-compose up -d cowrie   # 2. start Cowrie only (Compose v2: docker compose up -d cowrie)
 hp --router              # 3. train the router once, then approve a cost setting
 hp --run                 # 4. start the honeypot
 hp --dashboard-passwd    # 5. make your dashboard login
@@ -191,7 +191,7 @@ The OS release, kernel, accounts and so on come from a real container of the ima
 
 ```bash
 python plugins/image_snapshot.py && python plugins/ubuntu_commands.py
-python plugins/cowrie_fs.py && docker-compose down && docker-compose up -d
+python plugins/cowrie_fs.py && docker-compose up -d --force-recreate cowrie
 ```
 
 </details>

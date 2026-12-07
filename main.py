@@ -135,9 +135,11 @@ def _recreate_cowrie(port: int) -> None:
               f"once it publishes {port}")
         return
 
-    print(f"[HydraPot] republishing Cowrie on {port}: {' '.join(cmd)} up -d")
+    print(f"[HydraPot] republishing Cowrie on {port}: {' '.join(cmd)} up -d cowrie")
     try:
-        r = subprocess.run(cmd + ["up", "-d"], cwd=_HERE,
+        # cowrie only: a bare `up -d` also starts the containerised honeypot on
+        # the port this process is about to bind
+        r = subprocess.run(cmd + ["up", "-d", "cowrie"], cwd=_HERE,
                            capture_output=True, text=True, timeout=180)
     except subprocess.TimeoutExpired:
         print("[HydraPot] ⚠ compose timed out; start it yourself")
@@ -147,7 +149,7 @@ def _recreate_cowrie(port: int) -> None:
         print("[HydraPot] ⚠ compose failed — Cowrie may be unreachable:")
         for line in tail:
             print(f"    {line}")
-        print(f"    run it yourself: {' '.join(cmd)} up -d")
+        print(f"    run it yourself: {' '.join(cmd)} up -d cowrie")
     else:
         import time
         for _ in range(40):                       # up to ~20s

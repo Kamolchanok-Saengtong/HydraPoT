@@ -611,7 +611,7 @@ def main() -> None:
     write_compose_override()
 
     print(f"\n{conf.honeypot.hostname} / {conf.honeypot.os} / {conf.honeypot.kernel}")
-    print("\nNext: docker-compose down && docker-compose up -d"
+    print("\nNext: docker-compose up -d --force-recreate cowrie"
           "   (Compose v2: docker compose ...)")
 
 
