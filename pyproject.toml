@@ -40,6 +40,8 @@ dependencies = [
 
     # Config
     "PyYAML>=6.0",
+    # hp --init edits config.yaml in place; PyYAML would drop its comments
+    "ruamel.yaml>=0.18",
 
     # Dashboard
     "dash>=2.16",
@@ -190,6 +192,7 @@ known_first_party = ["character_break"]
 # dependencies installed, so CI never needs torch.
 [tool.deptry.package_module_name_map]
 PyYAML = ["yaml"]
+"ruamel.yaml" = ["ruamel"]
 llama-cpp-python = ["llama_cpp"]
 
 [tool.deptry.per_rule_ignores]
