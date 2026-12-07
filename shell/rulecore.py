@@ -2219,6 +2219,15 @@ class RuleCore:
         return f"echo {'' if newline else '-n '}{shlex.quote(text)} {op} {shlex.quote(path)}"
 
     def _cmd_cd(self, argv):
+        if argv[1:] == ["-"]:                  # bash prints where `cd -` lands
+            prev = self.reg.oldpwd
+            if prev is None:
+                return True, "bash: cd: OLDPWD not set"
+            if not self.reg.set_cwd(prev):
+                return False, None
+            self._replay(f"cd {shlex.quote(prev)}")
+            self.changed = True
+            return True, prev
         if len(argv) > 2 or (len(argv) == 2 and argv[1].startswith("-")):
             return False, None
         if len(argv) == 1 or argv[1] == "~":

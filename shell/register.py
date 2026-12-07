@@ -110,6 +110,7 @@ class Register:
         self.seq = -1
         self.cmd = ""
         self.loaded = False          # after the profile, new dirs are attacker-made
+        self.oldpwd = None           # bash's OLDPWD: every cd path moves through set_cwd
         self.violations = []
         self._rows = [{"seq": -1, "op": "seed", "rel": "", "key": "",
                        "value": seed.hex()}]
@@ -345,7 +346,10 @@ class Register:
         path = posixpath.normpath(path)
         cur = self.cwd()
         remove = {Fact("cwd", "session", cur)} if cur is not None else set()
-        return self.commit({Fact("cwd", "session", path)}, remove, why=f"cd {path}")
+        ok = self.commit({Fact("cwd", "session", path)}, remove, why=f"cd {path}")
+        if ok and cur is not None:
+            self.oldpwd = cur
+        return ok
 
     def start_session(self, ip: str, user: str, tty: str = "pts/0",
                       pid_floor: int = 1000, conn: dict = None) -> None:
@@ -549,16 +553,22 @@ class SystemState(dict):
     def __getitem__(self, key):
         if key == "cwd":
             return self.register.cwd()
+        if key == "oldpwd":
+            return self.register.oldpwd
         return super().__getitem__(key)
 
     def get(self, key, default=None):
         if key == "cwd":
             return self.register.cwd()
+        if key == "oldpwd":
+            return self.register.oldpwd
         return super().get(key, default)
 
     def __setitem__(self, key, value):
         if key == "cwd":
             self.register.set_cwd(value)
+        elif key == "oldpwd":
+            pass                     # set_cwd keeps it
         elif key == "files":
             raise TypeError("files are held by the register; write records instead")
         else:

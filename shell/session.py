@@ -247,6 +247,7 @@ def make_command_handler(cowrie: CowrieAgent, config, ondevice=None, cloud=None,
             "shell": "/bin/bash",
         }
     SYSTEM_STATE["cwd"] = SYSTEM_STATE["users"][username]["home"]
+    register.oldpwd = None             # a login shell starts with OLDPWD unset
 
     # One per session -- see shell/software.py. Registers what the box ships
     # with, so `wget --version` works before the attacker installs anything.
@@ -1345,6 +1346,7 @@ def make_command_handler(cowrie: CowrieAgent, config, ondevice=None, cloud=None,
         fs.username = name
         if login:
             SYSTEM_STATE["cwd"] = user["home"]
+            register.oldpwd = None
         return None
     handle.switch_user = _switch_user
     handle.user_info = lambda name: SYSTEM_STATE["users"].get(name)
