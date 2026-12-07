@@ -68,8 +68,22 @@ def local_model_problem(config):
             f"  or switch to Ollama (`hp --init`), or turn the on-device model off.")
 
 
+def cloud_key_problem(config):
+    """Checked here so it is not found only after the local model has loaded."""
+    if not getattr(getattr(config.agents, "cloud", None), "enabled", False):
+        return None
+    from core.config_loader import CLOUD_API_KEY_ENV
+    from core.key_rotation import KeyPool
+    if len(KeyPool("API_KEY", fallback_env=CLOUD_API_KEY_ENV)):
+        return None
+    return (f"The cloud agent has no API key.\n"
+            f"  Put API_KEY_1=... in .env (see .env.example), or export {CLOUD_API_KEY_ENV}=sk-...\n"
+            f"  or turn it off: agents.cloud.enabled: false in config.yaml.")
+
+
 def problems(config) -> list:
-    return [p for p in (router_problem(config), ollama_problem(config), local_model_problem(config)) if p]
+    return [p for p in (router_problem(config), ollama_problem(config),
+                        local_model_problem(config), cloud_key_problem(config)) if p]
 
 
 def require(config) -> None:
