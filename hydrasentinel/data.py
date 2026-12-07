@@ -540,8 +540,9 @@ def agent_health():
             os.path.basename(p) == os.path.basename(gguf)
             for p in glob.glob(os.path.join(HF_HOME, "**", "*.gguf"), recursive=True)
         )
-        rows.append(("Local LLM", bool(getattr(od, "enabled", False)) and found,
-                     os.path.basename(gguf) or "no model"))
+        on = bool(getattr(od, "enabled", False))
+        rows.append(("Local LLM", on and found,
+                     (os.path.basename(gguf) or "no model") if on else "disabled"))
     except Exception:
         rows.append(("Local LLM", False, "unavailable"))
 
@@ -549,8 +550,9 @@ def agent_health():
     try:
         cl = cfg.agents.cloud
         keyed = bool(os.environ.get(CLOUD_API_KEY_ENV, ""))
-        rows.append(("Cloud LLM", bool(getattr(cl, "enabled", False)) and keyed,
-                     getattr(cl, "model", "") if keyed else "no API key"))
+        on = bool(getattr(cl, "enabled", False))
+        rows.append(("Cloud LLM", on and keyed,
+                     "disabled" if not on else getattr(cl, "model", "") if keyed else "no API key"))
     except Exception:
         rows.append(("Cloud LLM", False, "unavailable"))
 
