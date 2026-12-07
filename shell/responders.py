@@ -30,6 +30,7 @@ WHY cd AND chmod LIVE HERE AND NOT IN fakefs.py. They WRITE -- cwd, permissions
 computed twice with no side effects. These are responders that USE the
 filesystem, not part of it.
 """
+import os
 import random
 import re
 import zlib
@@ -50,8 +51,9 @@ class Responders:
     no container.
     """
 
-    def __init__(self, state: dict, fs, tracker, host=None, probe=None):
+    def __init__(self, state: dict, fs, tracker, host=None, probe=None, units=None):
         self.state = state
+        self.units = units               # -> {"known", "enabled", "running"} unit names
         self.fs = fs
         self.tracker = tracker
         self.host = host                 # config.honeypot -- hostname/kernel/arch
@@ -194,66 +196,83 @@ class Responders:
             return f"Removed /etc/systemd/system/multi-user.target.wants/{service}.service"
         return f"systemctl: unknown command '{action}'"
 
-    # Only services the attacker changed are answered here; the rest go to
-    # the normal route, which knows which units exist on the image.
+    # Which units exist comes from the image: a unit file, or a running daemon
+    # of that name. `status` of an unchanged unit still goes to the normal
+    # route; everything that changes or checks state is answered here.
     _SVC_SET = {"start": ("active", True), "restart": ("active", True),
                 "stop": ("active", False), "enable": ("enabled", True),
                 "disable": ("enabled", False)}
-    _SVC_ASK = ("status", "is-active", "is-enabled")
-    _SVC_FAILED = re.compile(r"Failed|not found|not loaded|No such|denied|Unknown"
-                             r"|[Ii]nvalid|[Uu]sage|command not found|must be root")
+    _SVC_NOT_FOUND = {"stop": "Failed to stop {u}.service: Unit {u}.service not loaded.",
+                      "start": "Failed to start {u}.service: Unit {u}.service not found.",
+                      "restart": "Failed to restart {u}.service: Unit {u}.service not found.",
+                      "enable": "Failed to enable unit: Unit file {u}.service does not exist.",
+                      "disable": "Failed to disable unit: Unit file {u}.service does not exist.",
+                      "status": "Unit {u}.service could not be found.",
+                      "is-active": "inactive",
+                      "is-enabled": "Failed to get unit file state for {u}.service: "
+                                    "No such file or directory"}
 
     @staticmethod
     def _service_args(cmd: str):
-        """-> (verb, unit) for `systemctl VERB UNIT` or `service UNIT VERB`, else None."""
+        """-> (verb, unit, via_service) for `systemctl VERB UNIT` or `service UNIT VERB`."""
         parts = [p for p in cmd.split() if not p.startswith("-")]
         if parts[:1] == ["sudo"]:
             parts = parts[1:]
         if len(parts) != 3:
             return None
         if parts[0] == "systemctl":
-            verb, unit = parts[1], parts[2]
+            verb, unit, via = parts[1], parts[2], False
         elif parts[0] == "service":
-            unit, verb = parts[1], parts[2]
+            unit, verb, via = parts[1], parts[2], True
         else:
             return None
-        return verb, unit.removesuffix(".service")
+        return verb, unit.removesuffix(".service"), via
 
     def service_answer(self, cmd: str, now: datetime):
-        """status/is-active/is-enabled of a service changed this session, else None."""
+        """The answer to a systemctl/service line, or None to route it as usual."""
         args = self._service_args(cmd)
-        if not args or args[0] not in self._SVC_ASK:
+        if not args or not self.units:
             return None
-        verb, unit = args
+        verb, unit, via = args
+        if verb not in self._SVC_SET and verb not in self._SVC_NOT_FOUND:
+            return None
+        facts = self.units()
+        if unit not in facts["known"]:
+            return (f"{unit}: unrecognized service" if via
+                    else self._SVC_NOT_FOUND[verb].format(u=unit))
         svc = self.state["services"].get(unit)
-        if svc is None:
-            return None
+        if verb in self._SVC_SET:
+            if svc is None:
+                svc = self.state["services"].setdefault(
+                    unit, {"active": unit in facts["running"],
+                           "enabled": unit in facts["enabled"], "since": None})
+            key, value = self._SVC_SET[verb]
+            was = svc[key]
+            svc[key] = value
+            if key == "active" and (was != value or verb == "restart"):
+                svc["since"] = now.timestamp()
+            wants = f"/etc/systemd/system/multi-user.target.wants/{unit}.service"
+            if verb == "enable" and not was:
+                return f"Created symlink {wants} \u2192 /lib/systemd/system/{unit}.service."
+            if verb == "disable" and was:
+                return f"Removed {wants}."
+            return ""
         if verb == "is-active":
-            return "active" if svc["active"] else "inactive"
+            on = svc["active"] if svc else unit in facts["running"]
+            return "active" if on else "inactive"
         if verb == "is-enabled":
-            return "enabled" if svc["enabled"] else "disabled"
-        return self._status(unit, svc, now)
+            on = svc["enabled"] if svc else unit in facts["enabled"]
+            return "enabled" if on else "disabled"
+        return self._status(unit, svc, now) if svc else None
 
-    def service_seen(self, cmd: str, output: str, now: datetime) -> None:
-        """Remember a change once the normal answer shows it worked, and the
-        unit's header lines from any status, so ours later match them."""
+    def service_seen(self, cmd: str, output: str) -> None:
+        """Keep the header lines of a routed `status`, so ours later match them."""
         args = self._service_args(cmd)
-        if not args:
+        if not args or args[0] != "status" or not output:
             return
-        verb, unit = args
-        if verb == "status" and output:
-            head = [ln for ln in output.splitlines()[:2]]
-            if head and unit in head[0]:
-                self.state.setdefault("service_lines", {})[unit] = head
-            return
-        if verb not in self._SVC_SET or self._SVC_FAILED.search(output or ""):
-            return
-        key, value = self._SVC_SET[verb]
-        svc = self.state["services"].setdefault(
-            unit, {"active": True, "enabled": True, "since": None})
-        if key == "active" and (svc[key] != value or verb == "restart"):
-            svc["since"] = now.timestamp()
-        svc[key] = value
+        head = output.splitlines()[:2]
+        if len(head) == 2 and args[1] in head[0] and "Loaded:" in head[1]:
+            self.state.setdefault("service_lines", {})[args[1]] = head
 
     def _status(self, service: str, svc: dict, now: datetime = None) -> str:
         # Derived from the name and start time, not random: the same service
@@ -332,3 +351,31 @@ class Responders:
             "                                 Dload  Upload   Total   Spent    Left  Speed\n"
             f"100 {size_kb}K  100 {size_kb}K    0     0  {speed_kb}k      0  "
             f"0:00:01  0:00:01 --:--:-- {speed_kb}k")
+
+
+def unit_facts(children, processes) -> dict:
+    """Which systemd units the image has, which are enabled, which are running.
+
+    children(dir) lists a directory of the filesystem design; processes is the
+    process table. A daemon that runs counts as a unit even without a file.
+    """
+    def names(d):
+        return {n[:-len(".service")] for n in (children(d) or []) if n.endswith(".service")}
+    files, enabled = set(), set()
+    for d in ("/usr/lib/systemd/system", "/lib/systemd/system", "/etc/systemd/system"):
+        files |= names(d)
+        for sub in children(d) or []:
+            if sub.endswith(".wants"):
+                enabled |= names(f"{d}/{sub}")
+    binaries = set()
+    for p in processes:
+        if p["COMMAND"].startswith("["):
+            continue                      # kernel threads
+        b = os.path.basename(p["COMMAND"].split()[0]).rstrip(":")
+        binaries.add(b.removesuffix("-daemon"))
+        if b.endswith("d") and not b.startswith("systemd-"):
+            binaries.add(b[:-1])          # rsyslogd -> rsyslog.service
+    running = {u for u in files if u in binaries or u + "d" in binaries}
+    running |= binaries - {"init", "agetty", "python3", "bash", "sh"}
+    return {"known": files | running, "enabled": enabled | (running - files),
+            "running": running}

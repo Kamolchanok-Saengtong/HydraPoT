@@ -55,7 +55,7 @@ from shell.software import (COMMAND_WORD, Software, bash_words, stock_command_pa
                             stock_commands, stock_packages)
 from shell import state as state_mod
 from shell.state import StateTracker
-from shell.responders import Responders
+from shell.responders import Responders, unit_facts
 from shell.cowrie_link import CowrieLink
 from shell import git_clone
 from shell import netsim
@@ -488,8 +488,16 @@ def make_command_handler(cowrie: CowrieAgent, config, ondevice=None, cloud=None,
             return False
         return bool(out and path in out)
 
+    _units = []
+
+    def _unit_facts():
+        if not _units:
+            _units.append(unit_facts(profile.children, processes))
+        return _units[0]
+
     responders = Responders(SYSTEM_STATE, fs, tracker,
-                            host=config.honeypot, probe=_cowrie_dir_exists)
+                            host=config.honeypot, probe=_cowrie_dir_exists,
+                            units=_unit_facts)
 
     def _answer_without_cowrie(cmd_text: str):
         """What to say when the container is gone. Passed to CowrieLink rather
@@ -1323,7 +1331,7 @@ def make_command_handler(cowrie: CowrieAgent, config, ondevice=None, cloud=None,
                 return _handle_one(cmd, write_fn, read_fn, force_agent)
             streamed = []
             out, err = _handle_one(cmd, lambda d: (streamed.append(d), write_fn(d)), read_fn, None)
-            responders.service_seen(parse_command(cmd)[0], out or "".join(streamed), _now())
+            responders.service_seen(parse_command(cmd)[0], out or "".join(streamed))
             return out, err
         outputs, ok = [], True
         for text, op in parts:
@@ -1337,7 +1345,7 @@ def make_command_handler(cowrie: CowrieAgent, config, ondevice=None, cloud=None,
             rulecore.handled_last = False
             out, _ = _handle_one(text, streamed.append, read_fn, None)
             out = out or "".join(streamed)
-            responders.service_seen(parse_command(text)[0], out, _now())
+            responders.service_seen(parse_command(text)[0], out)
             if out:
                 outputs.append(out.rstrip("\n"))
             # the rule core knows its own exit status; anything else is judged from its text
