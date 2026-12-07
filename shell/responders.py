@@ -283,7 +283,8 @@ class Responders:
             head = seen[0] + "\n" + re.sub(r"; (enabled|disabled)", f"; {enabled}",
                                            seen[1], count=1) + "\n"
         else:
-            head = (f"\u25cf {service}.service - {service}.service\n"
+            # systemd prints no " - description" when a unit has none
+            head = (f"\u25cf {service}.service\n"
                     f"     Loaded: loaded (/lib/systemd/system/{service}.service; "
                     f"{enabled}; vendor preset: enabled)\n")
         since = svc.get("since")
@@ -297,9 +298,11 @@ class Responders:
         if not svc["active"]:
             return head + f"     Active: inactive (dead){when}"
         seed = zlib.crc32(f"{service}{since}".encode())
+        binary = ((self.units() if self.units else {}).get("binary", {})
+                  .get(service, service))
         return head + (
             f"     Active: active (running){when}\n"
-            f"   Main PID: {1000 + seed % 9000} ({service})\n"
+            f"   Main PID: {1000 + seed % 9000} ({binary})\n"
             f"      Tasks: {2 + seed % 8}\n"
             f"     Memory: {4 + seed % 60}.{seed % 10}M\n"
             f"        CPU: {seed % 500}ms\n"
@@ -367,15 +370,18 @@ def unit_facts(children, processes) -> dict:
         for sub in children(d) or []:
             if sub.endswith(".wants"):
                 enabled |= names(f"{d}/{sub}")
-    binaries = set()
+    binaries, binary_of = set(), {}
     for p in processes:
         if p["COMMAND"].startswith("["):
             continue                      # kernel threads
         b = os.path.basename(p["COMMAND"].split()[0]).rstrip(":")
-        binaries.add(b.removesuffix("-daemon"))
+        names = {b.removesuffix("-daemon")}
         if b.endswith("d") and not b.startswith("systemd-"):
-            binaries.add(b[:-1])          # rsyslogd -> rsyslog.service
+            names.add(b[:-1])             # rsyslogd -> rsyslog.service
+        binaries |= names
+        for n in names:
+            binary_of.setdefault(n, b)
     running = {u for u in files if u in binaries or u + "d" in binaries}
     running |= binaries - {"init", "agetty", "python3", "bash", "sh"}
     return {"known": files | running, "enabled": enabled | (running - files),
-            "running": running}
+            "running": running, "binary": binary_of}
