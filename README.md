@@ -3,9 +3,9 @@
 </p>
 
 <p align="center">
-  <a href="https://hydrapot.vercel.app/page.html"><img src="https://img.shields.io/badge/%E2%96%B6%20LIVE%20DEMO-hydrapot.vercel.app-F6C84C?style=for-the-badge&labelColor=1A1410" alt="Live demo"></a>
-  <a href="https://doi.org/10.1145/3858062.3858400"><img src="https://img.shields.io/badge/%F0%9F%93%84%20PAPER-AINTEC%202026-F0768F?style=for-the-badge&labelColor=1A1410" alt="Paper: AINTEC 2026"></a>
-  <a href="#-quick-start"><img src="https://img.shields.io/badge/%E2%9A%A1%20QUICK%20START-6%20steps-7DDBA8?style=for-the-badge&labelColor=1A1410" alt="Quick start"></a>
+  <a href="https://hydrapot.vercel.app/page.html"><img src="https://img.shields.io/badge/LIVE%20DEMO-hydrapot.vercel.app-F6C84C?style=for-the-badge&labelColor=1A1410" alt="Live demo"></a>
+  <a href="https://doi.org/10.1145/3858062.3858400"><img src="https://img.shields.io/badge/PAPER-AINTEC%202026-F0768F?style=for-the-badge&labelColor=1A1410" alt="Paper: AINTEC 2026"></a>
+  <a href="#quick-start"><img src="https://img.shields.io/badge/QUICK%20START-6%20steps-7DDBA8?style=for-the-badge&labelColor=1A1410" alt="Quick start"></a>
 </p>
 
 <p align="center">
@@ -24,21 +24,21 @@ and a cloud LLM. Each attacker command goes to the one that fits it, so easy
 commands stay cheap and only hard ones reach a paid model. All three share one
 session state, so the attacker sees one consistent machine.
 
-> 📄 **Published** at the 21st Asian Internet Engineering Conference (AINTEC 2026),
-> pages 121–130. [doi.org/10.1145/3858062.3858400](https://doi.org/10.1145/3858062.3858400) · [How to cite](#-cite)
+> **Published** at the 21st Asian Internet Engineering Conference (AINTEC 2026),
+> pages 121–130. [doi.org/10.1145/3858062.3858400](https://doi.org/10.1145/3858062.3858400) · [How to cite](#cite)
 
-## ✨ What you get
+## What you get
 
 | Feature | What it does |
 |---|---|
-| 🍯 **Honey Router** | A trained router picks Cowrie, the local LLM or the cloud LLM for each command. You choose the cost dial. |
-| 🧠 **One consistent machine** | Every responder reads and writes the same session state. |
-| 🛡️ **Prompt-injection guardrail** | Attacker text is sanitised and fenced. NVIDIA NeMo Guardrails flags injection attempts. |
-| 🎯 **Threat intelligence** | IOC extraction, MITRE ATT&CK mapping, detection rules and alerts. |
-| 📊 **HydraSentinel dashboard** | Sessions, sources, a world map, an SQL console and an AI analyst, over HTTPS with a login. |
-| 🔌 **REST API + WebSocket** | 16 read-only endpoints under `/api/v1`, live events on `/ws/events`. |
+| **Honey Router** | A trained router picks Cowrie, the local LLM or the cloud LLM for each command. You choose the cost dial. |
+| **One consistent machine** | Every responder reads and writes the same session state. |
+| **Prompt-injection guardrail** | Attacker text is sanitised and fenced. NVIDIA NeMo Guardrails flags injection attempts. |
+| **Threat intelligence** | IOC extraction, MITRE ATT&CK mapping, detection rules and alerts. |
+| **HydraSentinel dashboard** | Sessions, sources, a world map, an SQL console and an AI analyst, over HTTPS with a login. |
+| **REST API + WebSocket** | 16 read-only endpoints under `/api/v1`, live events on `/ws/events`. |
 
-## ⚡ Quick start
+## Quick start
 
 <p align="center">
   <img src="assets/readme/quickstart.svg" alt="Quick start commands" width="760">
@@ -60,21 +60,21 @@ hp --dashboard           # 6. open https://localhost:8443
 
 Then attack it yourself: `ssh root@127.0.0.1 -p 2223`.
 
-> 💡 `hp --run` will not start until step 3 is done, and it tells you so.
-> Put your API keys in `.env` first: `cp .env.example .env` ([details](#-api-keys)).
+> `hp --run` will not start until step 3 is done, and it tells you so.
+> Put your API keys in `.env` first: `cp .env.example .env` ([details](#configuration)).
 
 **Requirements:** Python 3.10+, and Docker for Cowrie. The local model and the
 cloud model are each optional.
 
-## 🍯 Honey Router
+## Honey Router
 
 `hp --router` opens a menu:
 
 | Option | What it does |
 |---|---|
-| 🍯 **Train all phases** | Learns the router from the recorded benchmark (about 2 minutes), then shows what each cost setting (omega) costs. You approve one. |
-| 🔁 **Add or switch a model** | Puts a new model in a slot. HydraPoT picks 60 prompts where the current agents disagree most, runs the new model on them, scores the answers and retrains. |
-| 📊 **Review a trained policy** | Sweeps the cost dial and compares it with the baselines. |
+| **Train all phases** | Learns the router from the recorded benchmark (about 2 minutes), then shows what each cost setting (omega) costs. You approve one. |
+| **Add or switch a model** | Puts a new model in a slot. HydraPoT picks 60 prompts where the current agents disagree most, runs the new model on them, scores the answers and retrains. |
+| **Review a trained policy** | Sweeps the cost dial and compares it with the baselines. |
 
 Prefer fixed rules? Set `routing.mode: user_control` and map each command score
 (0–4) to an agent yourself. No training needed:
@@ -86,7 +86,7 @@ routing:
   fallback: cowrie
 ```
 
-## 🧭 Commands
+## Commands
 
 `hp` takes one flag at a time.
 
@@ -103,7 +103,7 @@ routing:
 | `hp --config` | Show the active configuration |
 | `hp --version` | Show the version |
 
-## ⚙️ Configuration
+## Configuration
 
 Everything lives in `config.yaml`. `hp --init` writes it; you can also edit it by hand.
 
@@ -129,7 +129,7 @@ Everything lives in `config.yaml`. `hp --init` writes it; you can also edit it b
 </details>
 
 <details>
-<summary><b>🔑 API keys</b></summary>
+<summary><b>API keys</b></summary>
 
 Secrets never go in `config.yaml`. Put them in `.env` (or the real environment, which wins):
 
@@ -146,7 +146,7 @@ cp .env.example .env && $EDITOR .env
 </details>
 
 <details>
-<summary><b>🖥️ The local model (GGUF or Ollama)</b></summary>
+<summary><b>The local model (GGUF or Ollama)</b></summary>
 
 The local model needs `llama-cpp-python`, which is compiled from source:
 
@@ -170,7 +170,7 @@ No local model? Set `agents.on_device.enabled: false`; Cowrie and the cloud cove
 </details>
 
 <details>
-<summary><b>🖥️ Change the machine attackers see</b></summary>
+<summary><b>Change the machine attackers see</b></summary>
 
 The machine is declared in `config.yaml` (`system_state.hardware`, `users`, `filesystem`,
 `extra_packages`) and `plugins/cowrie/processes.json`. This repo ships an 8× NVIDIA H100
@@ -196,7 +196,7 @@ python plugins/cowrie_fs.py && docker-compose down && docker-compose up -d
 </details>
 
 <details>
-<summary><b>🐳 Keep Cowrie away from your network</b></summary>
+<summary><b>Keep Cowrie away from your network</b></summary>
 
 Nothing an attacker types runs on your machine: the shell is emulated, and the Cowrie
 container has no capabilities and capped processes, memory and CPU. To also block it
@@ -210,7 +210,7 @@ The rules do not survive a reboot; run it again afterwards.
 
 </details>
 
-## 📊 Dashboard and API
+## Dashboard and API
 
 `hp --dashboard` starts Caddy and serves **https://localhost:8443** (HTTPS only).
 Make a login first with `hp --dashboard-passwd`; until then the dashboard shows a page
@@ -256,7 +256,7 @@ curl -k https://localhost:8443/api/v1/health
 
 </details>
 
-## 🏗️ How it fits together
+## How it fits together
 
 ```
 attacker ──SSH──► core/ssh_server.py ─► shell/session.py ─► core/router.py
@@ -295,7 +295,7 @@ tests/          test suite
 
 </details>
 
-## 🛠️ Troubleshooting
+## Troubleshooting
 
 <details>
 <summary><b>Common problems</b></summary>
@@ -313,7 +313,7 @@ tests/          test suite
 
 </details>
 
-## 👩‍💻 Development
+## Development
 
 <details>
 <summary><b>Tests, dependency check, CI, running as a service</b></summary>
@@ -329,7 +329,7 @@ CI runs on every push: `ci.yml` checks every file compiles and the dashboard boo
 
 </details>
 
-## ⚠️ Limitations
+## Limitations
 
 - The Honey Router learns from the recorded benchmark in `experiment_data/results/partC/`,
   so keep that folder in your checkout.
@@ -338,7 +338,7 @@ CI runs on every push: `ci.yml` checks every file compiles and the dashboard boo
 - Cowrie needs Docker; there is no other static responder.
 - The test suite was not run while writing this README.
 
-## 🙏 Threat intelligence sources
+## Threat intelligence sources
 
 HydraPoT builds on open security resources. The rules, analytics and data stay with their
 authors; see each project for its license.
@@ -370,7 +370,7 @@ authors; see each project for its license.
 
 </details>
 
-## 📄 Cite
+## Cite
 
 ```bibtex
 @inproceedings{saengtong2026hydrapot,
@@ -385,6 +385,6 @@ authors; see each project for its license.
 }
 ```
 
-## 📜 License
+## License
 
 MIT. See [license](./license).
