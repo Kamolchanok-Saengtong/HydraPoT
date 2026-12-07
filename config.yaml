@@ -182,11 +182,11 @@ system_state:
     mac: '52:54:00:3c:9a:71'      # 52:54:00 is QEMU/KVM's prefix
     prefix: 24
     listeners:
-    - {proto: udp,  addr: 127.0.0.53, port: 53, process: systemd-resolved, comm: systemd-resolve, bound: lo}
-    - {proto: udp,  addr: '{ip}',     port: 68, process: systemd-networkd, comm: systemd-network, bound: ens3}
-    - {proto: tcp,  addr: 127.0.0.53, port: 53, process: systemd-resolved, comm: systemd-resolve, bound: lo}
-    - {proto: tcp,  addr: 0.0.0.0,    port: 22, process: 'sshd -D',        comm: sshd}
-    - {proto: tcp6, addr: '::',       port: 22, process: 'sshd -D',        comm: sshd}
+    - {proto: udp, addr: 127.0.0.53, port: 53, process: systemd-resolved, comm: systemd-resolve, bound: lo}
+    - {proto: udp, addr: '{ip}', port: 68, process: systemd-networkd, comm: systemd-network, bound: ens3}
+    - {proto: tcp, addr: 127.0.0.53, port: 53, process: systemd-resolved, comm: systemd-resolve, bound: lo}
+    - {proto: tcp, addr: 0.0.0.0, port: 22, process: 'sshd -D', comm: sshd}
+    - {proto: tcp6, addr: '::', port: 22, process: 'sshd -D', comm: sshd}
   # The machine this honeypot claims to be, declared here: a container would report
   # the real host, so none of it is read from docker. kB. (shell/hardware.py)
   # ── THE MACHINE ────────────────────────────────────────────────────────────
@@ -229,16 +229,16 @@ system_state:
       swap_total: 8388604
       swap_free: 8388604
     disks:
-    - {device: udev,       mount: /dev,             ram_fraction: 0.49}
-    - {device: tmpfs,      mount: /run,             ram_fraction: 0.1, used_kb: 4612}
-    - {device: /dev/nvme0n1p2, mount: /,            size_kb: 1844674408, used_kb: 214803512, avail_kb: 1536310916}
-    - {device: tmpfs,      mount: /dev/shm,         ram_fraction: 0.5, used_kb: 18764}
-    - {device: tmpfs,      mount: /run/lock,        size_kb: 5120,     used_kb: 0,       avail_kb: 5120}
-    - {device: tmpfs,      mount: /sys/fs/cgroup,   ram_fraction: 0.5}
-    - {device: /dev/loop0, mount: /snap/core20/2318, size_kb: 65664,   used_kb: 65664,   avail_kb: 0}
-    - {device: /dev/loop1, mount: /snap/snapd/21759, size_kb: 40448,   used_kb: 40448,   avail_kb: 0}
-    - {device: /dev/nvme0n1p1, mount: /boot/efi,    size_kb: 523244,   used_kb: 5356,    avail_kb: 517888}
-    - {device: /dev/md0,   mount: /data,            size_kb: 14987878400, used_kb: 9744104448, avail_kb: 4482212864}
+    - {device: udev, mount: /dev, ram_fraction: 0.49}
+    - {device: tmpfs, mount: /run, ram_fraction: 0.1, used_kb: 4612}
+    - {device: /dev/nvme0n1p2, mount: /, size_kb: 1844674408, used_kb: 214803512, avail_kb: 1536310916}
+    - {device: tmpfs, mount: /dev/shm, ram_fraction: 0.5, used_kb: 18764}
+    - {device: tmpfs, mount: /run/lock, size_kb: 5120, used_kb: 0, avail_kb: 5120}
+    - {device: tmpfs, mount: /sys/fs/cgroup, ram_fraction: 0.5}
+    - {device: /dev/loop0, mount: /snap/core20/2318, size_kb: 65664, used_kb: 65664, avail_kb: 0}
+    - {device: /dev/loop1, mount: /snap/snapd/21759, size_kb: 40448, used_kb: 40448, avail_kb: 0}
+    - {device: /dev/nvme0n1p1, mount: /boot/efi, size_kb: 523244, used_kb: 5356, avail_kb: 517888}
+    - {device: /dev/md0, mount: /data, size_kb: 14987878400, used_kb: 9744104448, avail_kb: 4482212864}
   known_dirs:
   - /
   - /root
