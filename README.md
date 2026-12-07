@@ -59,12 +59,14 @@ hp --dashboard-passwd    # 5. make your dashboard login
 hp --dashboard           # 6. open https://localhost:8443
 ```
 
-Then attack it yourself: `ssh root@127.0.0.1 -p 2223`.
+Then attack it yourself: `ssh root@127.0.0.1 -p 2223`. The dashboard hides loopback and
+private addresses as test traffic; set `dashboard.show_private_sources: true` to see your own sessions.
 
 > `hp --run` will not start until step 3 is done, and it tells you so.
 > Put your API keys in `.env` first: `cp .env.example .env` ([details](#configuration)).
 
-**Requirements:** Python 3.10+, and Docker for Cowrie. The local model and the
+**Requirements:** Python 3.10+, Docker for Cowrie, and
+[Caddy](https://caddyserver.com/docs/install) for the dashboard. The local model and the
 cloud model are each optional.
 
 ## Honey Router
