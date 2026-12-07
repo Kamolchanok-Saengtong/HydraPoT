@@ -84,7 +84,8 @@ def health() -> dict:
 
     # Disk pressure and a quiet window stay facts, not faults: a busy box is
     # not a broken one, and a honeypot nobody attacked today is working fine.
-    broken = [n for n in REQUIRED if not deps.get(n, {}).get("ok")]
+    broken = [n for n in REQUIRED
+              if not deps.get(n, {}).get("ok") and not deps.get(n, {}).get("off")]
     if not any(deps.get(n, {}).get("ok") for n in AGENTS):
         broken.append("agents")
     return {
@@ -141,6 +142,15 @@ def _seconds_since(stamp) -> int:
         return None
 
 
+def _alerting_on() -> bool:
+    try:
+        from threat_intel import sweeper
+        am = sweeper.get_alert_manager()
+        return bool(am and am._enabled_channels())
+    except Exception:
+        return True
+
+
 def _dependencies(db_ok: bool, instance: str = "default") -> dict:
     """What each component is, and what we actually verified about it.
 
@@ -180,7 +190,11 @@ def _dependencies(db_ok: bool, instance: str = "default") -> dict:
     # only evidence the API has that the thread is still alive.
     for component, stale_after in (("sweeper", SWEEP_STALE_AFTER_SEC),):
         beat = storage.read_health(instance).get(component)
-        if beat is None:
+        if beat is None and not _alerting_on():
+            # main.py starts the sweeper only for a configured alert channel
+            out[component] = {"ok": None, "off": True, "checks": "last heartbeat",
+                              "detail": "off -- no alert channel configured"}
+        elif beat is None:
             out[component] = {"ok": None, "checks": "last heartbeat",
                               "detail": "never reported -- honeypot not started?"}
         else:
