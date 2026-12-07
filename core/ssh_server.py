@@ -475,6 +475,12 @@ async def _shell_session(process, handler_factory, hostname, os_banner):
                     # real username, so it stays authoritative.
                     if new_prompt and not is_cd:
                         prompt = new_prompt if new_prompt.endswith(" ") else new_prompt + " "
+                    # the shell engine knows where `cd` really landed, including
+                    # `cd x && ...` and a cd that failed; the parse above cannot
+                    reg = getattr(command_handler, "register", None)
+                    if reg is not None and reg.cwd():
+                        cwd = reg.cwd()
+                        prompt = make_prompt()
                         
                     if isinstance(response, str) and response.startswith("__SWALLOW_"):
                         try:
