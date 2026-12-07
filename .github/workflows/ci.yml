@@ -68,3 +68,47 @@ jobs:
           # not need a browser session.
           curl -k --fail --silent --show-error https://localhost:8443/api/v1/health
           hp --dashboard-stop
+
+  first-run:
+    # A clone on a machine with no GPU and no model: Cowrie through Docker
+    # Compose v2 (the runner has no docker-compose v1), hp --run, one SSH attack.
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.10", "3.12"]
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+
+      - name: Install everything except the GPU stack
+        run: |
+          pip install tomli
+          pip install $(python .github/workflows/ci_deps.py)
+          pip install -e . --no-deps
+
+      - name: Cowrie only, no model
+        run: python .github/workflows/e2e_config.py
+
+      - name: Start Cowrie
+        run: docker compose up -d cowrie
+
+      - name: Start the honeypot
+        run: |
+          nohup hp --run > hp_run.log 2>&1 &
+          for i in $(seq 120); do
+            nc -z 127.0.0.1 2223 && exit 0
+            sleep 2
+          done
+          cat hp_run.log
+          exit 1
+
+      - name: Attack it over SSH
+        run: python .github/workflows/e2e_attack.py 2223
+
+      - name: Honeypot log
+        if: always()
+        run: tail -60 hp_run.log || true
