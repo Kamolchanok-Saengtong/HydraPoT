@@ -13,8 +13,8 @@
   <a href="https://github.com/Kamolchanok-Saengtong/HydraPoT/actions/workflows/dependencies.yml"><img src="https://github.com/Kamolchanok-Saengtong/HydraPoT/actions/workflows/dependencies.yml/badge.svg?branch=main" alt="Dependencies"></a>
   <img src="https://img.shields.io/badge/Python-3.10%2B-3776AB?logo=python&logoColor=white" alt="Python 3.10+">
   <img src="https://img.shields.io/badge/Docker-Cowrie-2496ED?logo=docker&logoColor=white" alt="Docker">
-  <img src="https://img.shields.io/badge/NVIDIA-NeMo%20Guardrails-76B900?logo=nvidia&logoColor=white" alt="NVIDIA NeMo Guardrails">
-  <img src="https://img.shields.io/badge/MITRE-ATT%26CK-C8102E" alt="MITRE ATT&CK">
+  <a href="https://github.com/NVIDIA/NeMo-Guardrails"><img src="https://img.shields.io/badge/NVIDIA-NeMo%20Guardrails-76B900?logo=nvidia&logoColor=white" alt="NVIDIA NeMo Guardrails"></a>
+  <a href="https://attack.mitre.org/"><img src="https://img.shields.io/badge/MITRE-ATT%26CK-C8102E" alt="MITRE ATT&CK"></a>
   <a href="./license"><img src="https://img.shields.io/badge/license-MIT-F6C84C" alt="MIT license"></a>
   <img src="https://img.shields.io/github/last-commit/Kamolchanok-Saengtong/HydraPoT?color=E4DCF8" alt="Last commit">
 </p>
