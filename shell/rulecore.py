@@ -2228,6 +2228,8 @@ class RuleCore:
             self._replay(f"cd {shlex.quote(prev)}")
             self.changed = True
             return True, prev
+        if len(argv) > 2 and not any(a.startswith("-") for a in argv[1:]):
+            return True, "bash: cd: too many arguments"   # Cowrie would cd to the first
         if len(argv) > 2 or (len(argv) == 2 and argv[1].startswith("-")):
             return False, None
         if len(argv) == 1 or argv[1] == "~":
