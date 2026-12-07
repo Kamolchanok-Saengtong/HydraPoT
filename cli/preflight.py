@@ -4,6 +4,7 @@ cli/preflight.py -- what must be true before the honeypot starts.
 `hp --run` and the wizard's "Run honeypot" both go through here, so a missing piece is
 named with the command that fixes it, not met later as a traceback or a silent fallback.
 """
+import importlib.util
 import sys
 
 ROUTER_STEPS = {
@@ -46,6 +47,11 @@ def local_model_problem(config):
         return None
     from agent_manager.ondevice_agent import _find_gguf_file, _is_gguf
     from cli.setup_wizard import _is_cached
+    if _is_gguf(od.model) and importlib.util.find_spec("llama_cpp") is None:
+        return (f"The on-device model '{od.model}' is a GGUF, which needs llama-cpp-python.\n"
+                f"  It is compiled from source (see README, The local model):\n"
+                f"      pip install -e '.[local-model]'\n"
+                f"  or switch to Ollama (`hp --init`), or turn the on-device model off.")
     if _is_gguf(od.model):
         ok = _find_gguf_file(od.model, getattr(od, "gguf_file", "") or "") is not None
     else:
