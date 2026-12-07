@@ -1,806 +1,390 @@
 <p align="center">
-  <a href="https://hydrapot.vercel.app/page.html">
-    <img src="assets/demo_button.png" alt="HydraPoT — try the live demo" width="440">
-  </a>
+  <img src="assets/readme/banner.svg" alt="HydraPoT: a pixel honey jar and the project name" width="900">
 </p>
 
-![CI](https://github.com/Kamolchanok-Saengtong/HydraPoT/actions/workflows/ci.yml/badge.svg?branch=main)
-![Dependencies](https://github.com/Kamolchanok-Saengtong/HydraPoT/actions/workflows/dependencies.yml/badge.svg?branch=main)
-![Python](https://img.shields.io/badge/python-3.10%2B-blue)
-![Last Commit](https://img.shields.io/github/last-commit/Kamolchanok-Saengtong/HydraPoT)
-[![License](https://img.shields.io/badge/license-MIT-green)](./license)
-![Research](https://img.shields.io/badge/type-research-blue)
-![Peer Review](https://img.shields.io/badge/peer%20review-in%20progress-orange)
-![Publication](https://img.shields.io/badge/publication-in%20progress-orange)
+<p align="center">
+  <a href="https://hydrapot.vercel.app/page.html"><img src="https://img.shields.io/badge/%E2%96%B6%20LIVE%20DEMO-hydrapot.vercel.app-F6C84C?style=for-the-badge&labelColor=1A1410" alt="Live demo"></a>
+  <a href="https://doi.org/10.1145/3858062.3858400"><img src="https://img.shields.io/badge/%F0%9F%93%84%20PAPER-AINTEC%202026-F0768F?style=for-the-badge&labelColor=1A1410" alt="Paper: AINTEC 2026"></a>
+  <a href="#-quick-start"><img src="https://img.shields.io/badge/%E2%9A%A1%20QUICK%20START-6%20steps-7DDBA8?style=for-the-badge&labelColor=1A1410" alt="Quick start"></a>
+</p>
 
-**A Configurable Multi-Agent Framework for Cost-Aware LLM-Assisted Honeypots**
+<p align="center">
+  <a href="https://github.com/Kamolchanok-Saengtong/HydraPoT/actions/workflows/ci.yml"><img src="https://github.com/Kamolchanok-Saengtong/HydraPoT/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI"></a>
+  <a href="https://github.com/Kamolchanok-Saengtong/HydraPoT/actions/workflows/dependencies.yml"><img src="https://github.com/Kamolchanok-Saengtong/HydraPoT/actions/workflows/dependencies.yml/badge.svg?branch=main" alt="Dependencies"></a>
+  <img src="https://img.shields.io/badge/Python-3.10%2B-3776AB?logo=python&logoColor=white" alt="Python 3.10+">
+  <img src="https://img.shields.io/badge/Docker-Cowrie-2496ED?logo=docker&logoColor=white" alt="Docker">
+  <img src="https://img.shields.io/badge/NVIDIA-NeMo%20Guardrails-76B900?logo=nvidia&logoColor=white" alt="NVIDIA NeMo Guardrails">
+  <img src="https://img.shields.io/badge/MITRE-ATT%26CK-C8102E" alt="MITRE ATT&CK">
+  <a href="./license"><img src="https://img.shields.io/badge/license-MIT-F6C84C" alt="MIT license"></a>
+  <img src="https://img.shields.io/github/last-commit/Kamolchanok-Saengtong/HydraPoT?color=E4DCF8" alt="Last commit">
+</p>
 
-HydraPoT is an SSH honeypot that answers attacker commands using three
-different responders: a static emulator, a local language model, and a cloud
-language model. Each command is routed to one of them according to how much
-interaction it implies, so that cheap commands are answered cheaply and only
-demanding commands reach a paid model.
+**HydraPoT** is an SSH honeypot with three responders: Cowrie (static), a local LLM
+and a cloud LLM. Each attacker command goes to the one that fits it, so easy
+commands stay cheap and only hard ones reach a paid model. All three share one
+session state, so the attacker sees one consistent machine.
 
-> By Kamolchanok Saengtong
+> 📄 **Published** at the 21st Asian Internet Engineering Conference (AINTEC 2026),
+> pages 121–130. [doi.org/10.1145/3858062.3858400](https://doi.org/10.1145/3858062.3858400) · [How to cite](#-cite)
 
-## Table of Contents
+## ✨ What you get
 
-- [Overview](#overview)
-- [Features](#features)
-- [Architecture](#architecture)
-- [Requirements](#requirements)
-- [Installation](#installation)
-- [Configuration](#configuration)
-- [Usage](#usage)
-- [API](#api)
-- [Project Structure](#project-structure)
-- [Troubleshooting](#troubleshooting)
-- [Development](#development)
-- [Limitations](#limitations)
-- [Threat Intelligence Sources and Attribution](#threat-intelligence-sources-and-attribution)
-- [License](#license)
-
-## Overview
-
-A traditional low-interaction honeypot answers from a fixed script, which is
-cheap but easy to detect. A honeypot backed entirely by a large language model
-is more convincing but costs money for every command, including trivial ones.
-
-HydraPoT sits between the two. Each incoming command is scored, and the score
-selects a responder. A shared session state is kept across responders, so the
-attacker sees one consistent machine even though different components answered
-different commands.
-
-The project is research software written for a thesis. Some components are
-complete and usable; others are experiments that are not connected to the
-running system. The [Features](#features) and [Limitations](#limitations)
-sections say which is which.
-
-## Features
-
-| Feature | Description | Status |
-|---|---|---|
-| SSH honeypot | Interactive SSH server that records every session | Available |
-| Three responders | Cowrie (static), local GGUF model, cloud model | Available |
-| Score-based routing | Routes each command to a responder by its score | Available |
-| Shared session state | Keeps one consistent machine across responders | Available |
-| SQLite storage | Sessions, commands, responses, authentication attempts | Available |
-| Web dashboard | Browsable sessions, sources, geolocation, SQL console | Available |
-| REST API | 16 read-only endpoints under `/api/v1` | Available |
-| Event WebSocket | `/ws/events` pushes new events to connected clients | Available |
-| Threat intelligence | IOC extraction, MITRE ATT&CK mapping, detection rules, alerts | Available |
-| Setup wizard | Interactive configuration generator | Available |
-| Prompt-injection guardrail | Sanitises prompts, fences attacker text, NVIDIA NeMo detector | Always on, fixed |
-| Honey Router | A trained neural router picks the responder for each command | Default; train once with `hp --router` |
-| Model fine-tuning | LoRA training scripts for the local responder | Development only |
-
-The guardrail is fixed: prompts are sanitised, attacker text is fenced as untrusted
-data, and NVIDIA NeMo Guardrails records injection attempts as threat intelligence.
-It has no settings, so every install runs the same one. The other detectors it was
-compared against, and the comparison code, are in `experiment_data/guardrail/`.
-
-**Honey Router.** `hp --router` trains the router once (three phases, a few minutes),
-shows what each omega costs, and you approve one. `hp --run` refuses to start until
-that is done and says so. Set `routing.mode: user_control` to use the score table
-below instead, which needs no training.
-
-## Architecture
-
-```
-attacker
-   │  SSH
-   ▼
-core/ssh_server.py ─► shell/session.py ─► core/router.py
-                                          │
-                        ┌─────────────────┼─────────────────┐
-                        ▼                 ▼                 ▼
-                 cowrie (Docker)     local model       cloud model
-                        └─────────────────┼─────────────────┘
-                                          ▼
-                                  core/storage.py (SQLite)
-                                          │
-                        ┌─────────────────┴─────────────────┐
-                        ▼                                   ▼
-                 threat_intel/                  api/api_server.py
-            IOC, MITRE, detection, alerts        REST API + dashboard
-```
-
-`main.py` connects these components and holds no honeypot behaviour itself.
-Command handling lives in `shell/`, and the choice of responder in
-`core/router.py`.
-
-The dashboard is a Dash application mounted underneath FastAPI, so the web UI
-and the REST API are served by one process on one port.
-
-## Requirements
-
-| Requirement | Notes |
+| Feature | What it does |
 |---|---|
-| Python 3.10 or newer | Declared in `pyproject.toml` |
-| Docker | Only for the Cowrie responder; Compose v1 or v2 |
-| A GGUF model file | Only for the local responder; downloaded by the setup wizard |
-| An API key | Only for the cloud responder; read from an environment variable |
+| 🍯 **Honey Router** | A trained router picks Cowrie, the local LLM or the cloud LLM for each command. You choose the cost dial. |
+| 🧠 **One consistent machine** | Every responder reads and writes the same session state. |
+| 🛡️ **Prompt-injection guardrail** | Attacker text is sanitised and fenced. NVIDIA NeMo Guardrails flags injection attempts. |
+| 🎯 **Threat intelligence** | IOC extraction, MITRE ATT&CK mapping, detection rules and alerts. |
+| 📊 **HydraSentinel dashboard** | Sessions, sources, a world map, an SQL console and an AI analyst, over HTTPS with a login. |
+| 🔌 **REST API + WebSocket** | 16 read-only endpoints under `/api/v1`, live events on `/ws/events`. |
 
-All Python dependencies are declared in `pyproject.toml` and installed by
-`pip`. There is no `requirements.txt`.
+## ⚡ Quick start
 
-`llama-cpp-python` is not installed by default -- see the optional extra under
-[Installation](#installation). `bitsandbytes` is installed on Linux only; it
-provides CUDA quantisation, which has no macOS equivalent.
-
-Each responder is optional. Setting `enabled: false` for a responder in
-`config.yaml` means its dependencies are not exercised at runtime.
-
-## Installation
+<p align="center">
+  <img src="assets/readme/quickstart.svg" alt="Quick start commands" width="760">
+</p>
 
 ```bash
 git clone https://github.com/Kamolchanok-Saengtong/HydraPoT.git
 cd HydraPoT
-
-python -m venv .venv
-source .venv/bin/activate
-
+python -m venv .venv && source .venv/bin/activate
 pip install -e .
+
+hp --init                # 1. answer a few questions; writes config.yaml
+docker-compose up -d     # 2. start Cowrie (Compose v2: docker compose up -d)
+hp --router              # 3. train the router once, then approve a cost setting
+hp --run                 # 4. start the honeypot
+hp --dashboard-passwd    # 5. make your dashboard login
+hp --dashboard           # 6. open https://localhost:8443
 ```
 
-This installs the honeypot, the dashboard, and the cloud responder. It needs no
-compiler and works on Linux and macOS.
+Then attack it yourself: `ssh root@127.0.0.1 -p 2223`.
 
-### Optional: the local GGUF responder
+> 💡 `hp --run` will not start until step 3 is done, and it tells you so.
+> Put your API keys in `.env` first: `cp .env.example .env` ([details](#-api-keys)).
 
-The on-device responder needs `llama-cpp-python`, which publishes no wheels and
-is always compiled from source. Use the helper, which handles the macOS SDK
-problem described below:
+**Requirements:** Python 3.10+, and Docker for Cowrie. The local model and the
+cloud model are each optional.
 
-```bash
-sh tools/install_local_model.sh
-```
+## 🍯 Honey Router
 
-Or install it directly if your toolchain is healthy:
+`hp --router` opens a menu:
 
-```bash
-pip install -e ".[local-model]"
-```
-
-Either way a C++ toolchain is required:
-
-| Platform | Command |
+| Option | What it does |
 |---|---|
-| macOS | `xcode-select --install` |
-| Debian/Ubuntu | `sudo apt install build-essential cmake` |
-| NVIDIA GPU | `CMAKE_ARGS="-DGGML_CUDA=on" pip install llama-cpp-python` |
+| 🍯 **Train all phases** | Learns the router from the recorded benchmark (about 2 minutes), then shows what each cost setting (omega) costs. You approve one. |
+| 🔁 **Add or switch a model** | Puts a new model in a slot. HydraPoT picks 60 prompts where the current agents disagree most, runs the new model on them, scores the answers and retrains. |
+| 📊 **Review a trained policy** | Sweeps the cost dial and compares it with the baselines. |
 
-**macOS:** a Command Line Tools update can leave an SDK newer than the linker
-that reads it, and then every C build fails with
-`ld: tapi error: malformed file ... unknown architecture`. The helper above
-finds an SDK that still links and sets `SDKROOT` for the build. To confirm the
-problem is your toolchain rather than this project:
+Prefer fixed rules? Set `routing.mode: user_control` and map each command score
+(0–4) to an agent yourself. No training needed:
 
-```bash
-echo 'int main(){return 0;}' > /tmp/t.c && clang /tmp/t.c -o /tmp/t && echo OK
+```yaml
+routing:
+  mode: user_control
+  fi_routing: {0: cowrie, 1: cowrie, 2: on_device, 3: on_device, 4: cloud}
+  fallback: cowrie
 ```
 
-If that fails, no Python package will build until the tools are repaired
-(`sudo rm -rf /Library/Developer/CommandLineTools && sudo xcode-select --install`).
+## 🧭 Commands
 
-Without the local model, set `agents.on_device.enabled: false` in `config.yaml`;
-Cowrie and the cloud responder cover every command.
+`hp` takes one flag at a time.
 
-This registers the `hp` command. Confirm it:
+| Command | What it does |
+|---|---|
+| `hp --init` | Setup wizard |
+| `hp --run` | Start the honeypot (`--host`, `--port` override the config) |
+| `hp --router` | Train, review or add a model to the Honey Router |
+| `hp --dashboard` | Start the dashboard in the background (`--foreground` to keep it in the terminal) |
+| `hp --dashboard-stop` | Stop the dashboard |
+| `hp --dashboard-passwd` | Create or change the dashboard login |
+| `hp --dashboard-invite NAME` | Make an invite link (`anyone` for a shared one; `--invite-hours`, `--invite-uses`) |
+| `hp --dashboard-promote NAME` | Make an account an admin |
+| `hp --config` | Show the active configuration |
+| `hp --version` | Show the version |
+
+## ⚙️ Configuration
+
+Everything lives in `config.yaml`. `hp --init` writes it; you can also edit it by hand.
+
+<details>
+<summary><b>Main options</b></summary>
+
+| Key | What it sets | Example |
+|---|---|---|
+| `honeypot.hostname` | Hostname the attacker sees | `psu` |
+| `honeypot.os` | OS the honeypot claims to run | `Ubuntu 22.04 LTS` |
+| `honeypot.host` / `honeypot.port` | Where the SSH server listens | `127.0.0.1` / `2223` |
+| `honeypot.instance_name` | Sensor name in the dashboard | `default` |
+| `agents.cowrie.enabled` / `port` | Use Cowrie, and where it listens | `true` / `2222` |
+| `agents.on_device.enabled` | Use the local model | `true` |
+| `agents.on_device.model` / `gguf_file` | Hugging Face repo and weight file | `unsloth/Qwen3.5-4B-GGUF` |
+| `agents.on_device.mode` | `local`, `ollama` or `remote` | `local` |
+| `agents.cloud.enabled` / `provider` / `model` / `base_url` | The cloud model | `openai` |
+| `routing.mode` | `smart_router` (Honey Router) or `user_control` | `smart_router` |
+| `routing.fallback` | Agent used when the chosen one fails | `cowrie` |
+| `logging.fi_threshold` | Lowest score kept as a notable session | `2` |
+| `logging.retention_days` | Delete older records; `0` keeps everything | `0` |
+
+</details>
+
+<details>
+<summary><b>🔑 API keys</b></summary>
+
+Secrets never go in `config.yaml`. Put them in `.env` (or the real environment, which wins):
+
+| Variable | Used by |
+|---|---|
+| `CLOUD_AGENT_API_KEY` | the cloud responder |
+| `AI_API_KEY` | the AI analyst in the dashboard |
+| `HYDRAPOT_API_KEY` | the REST API, when you want it locked |
 
 ```bash
-hp --version
+cp .env.example .env && $EDITOR .env
 ```
 
-To use the Cowrie responder, start its container:
+</details>
+
+<details>
+<summary><b>🖥️ The local model (GGUF or Ollama)</b></summary>
+
+The local model needs `llama-cpp-python`, which is compiled from source:
 
 ```bash
-docker-compose up -d          # Compose v2: docker compose up -d
+sh tools/install_local_model.sh        # handles the macOS SDK problem
+pip install -e ".[local-model]"        # or directly, with a working toolchain
 ```
 
-Cowrie binds `127.0.0.1:2222` and runs with its own built-in filesystem. No
-generated file is required, so this works immediately after cloning.
+You need a C++ toolchain: `xcode-select --install` (macOS), `sudo apt install build-essential cmake`
+(Ubuntu), and `CMAKE_ARGS="-DGGML_CUDA=on" pip install llama-cpp-python` for an NVIDIA GPU.
 
-### Using your own filesystem in Cowrie
+Get the model with `hp --init` (say yes to the download), or by hand:
+`huggingface-cli download unsloth/Qwen3.5-9B-GGUF Qwen3.5-9B-Q5_K_M.gguf`.
 
-The machine the honeypot claims to be is read from a real container of the
-docker image you name in `system_state.stock_image`: its OS release, kernel,
-accounts, dotfiles, crontab, CPU and memory. Nothing is typed into config for
-those, so no two commands can describe different machines. Take the snapshot
-once, and again whenever you change the image:
+**Ollama instead:** install [Ollama](https://ollama.com), run `hp --init` and pick **Ollama**.
+`hp --run` checks Ollama is up and has the model. `OLLAMA_HOST` or
+`agents.on_device.base_url` points at another machine.
+
+No local model? Set `agents.on_device.enabled: false`; Cowrie and the cloud cover every command.
+
+</details>
+
+<details>
+<summary><b>🖥️ Change the machine attackers see</b></summary>
+
+The machine is declared in `config.yaml` (`system_state.hardware`, `users`, `filesystem`,
+`extra_packages`) and `plugins/cowrie/processes.json`. This repo ships an 8× NVIDIA H100
+training node. Edit those, then `hp --run`: it rebuilds the fake filesystem and restarts
+Cowrie when the machine changed.
+
+- **Bait files:** put the file in `plugins/decoys/` and list it under `filesystem.files` with
+  `source: decoys/<name>`. Write `@OPENAI_KEY@`, `@HF_TOKEN@`, `@WANDB_KEY@`, `@AWS_KEY_ID@`,
+  `@AWS_SECRET@`, `@ETH_WALLET@` or `@ETH_PRIVKEY@` for a generated fake secret.
+- **GPUs:** `hardware.gpus` drives `nvidia-smi`. A process whose command contains `train.py`
+  takes one GPU, so killing it idles the card.
+- **Returning attackers** find what they left (`honeypot.remember_attackers`); a rebuilt machine
+  starts them fresh.
+
+The OS release, kernel, accounts and so on come from a real container of the image in
+`system_state.stock_image`. Snapshot it once, and again when you change the image:
 
 ```bash
-python plugins/image_snapshot.py      # reads plugins/snapshot from the image
-python plugins/ubuntu_commands.py     # its commands and packages
+python plugins/image_snapshot.py && python plugins/ubuntu_commands.py
+python plugins/cowrie_fs.py && docker-compose down && docker-compose up -d
 ```
 
-`config.yaml` only adds what a container cannot know: the hostname, the
-accounts and server packages you declare (`extra_packages`, `users`), the NIC
-and the disks.
+</details>
 
-By default Cowrie shows its stock filesystem, which does not match that
-machine. To make the container match:
+<details>
+<summary><b>🐳 Keep Cowrie away from your network</b></summary>
 
-```bash
-python plugins/cowrie_fs.py
-docker-compose down && docker-compose up -d
-```
-
-This writes `plugins/cowrie/fs.pickle`, the identity files under
-`plugins/cowrie/honeyfs/`, and `docker-compose.override.yml`, which Compose
-merges automatically. Deleting the override returns the container to stock
-Cowrie.
-
-Re-run the same command after changing the honeypot's identity or declared
-files in `config.yaml`.
-
-### Keeping Cowrie away from your network
-
-Nothing an attacker types is ever run on your machine: the shell is emulated, and the
-container that holds Cowrie has no capabilities, cannot gain privileges and is capped on
-processes, memory and CPU (`docker-compose.yml`). Cowrie's own `wget` and `curl` already
-refuse private addresses. What the container could still reach, if something ever escaped
-it, is your LAN and this host. One command, run with `sudo`, blocks that and leaves the
-internet open:
+Nothing an attacker types runs on your machine: the shell is emulated, and the Cowrie
+container has no capabilities and capped processes, memory and CPU. To also block it
+from your LAN and this host (the internet stays open):
 
 ```bash
-sudo deploy/cowrie-egress.sh            # add the rules   (--check to see them, --remove to undo)
+sudo deploy/cowrie-egress.sh     # --check to see the rules, --remove to undo
 ```
 
 The rules do not survive a reboot; run it again afterwards.
 
-## Configuration
+</details>
 
-Configuration lives in `config.yaml` at the project root. Generate it
-interactively:
+## 📊 Dashboard and API
 
-```bash
-hp --init
-```
+`hp --dashboard` starts Caddy and serves **https://localhost:8443** (HTTPS only).
+Make a login first with `hp --dashboard-passwd`; until then the dashboard shows a page
+saying so. Caddy must be installed ([guide](https://caddyserver.com/docs/install)) or
+placed at `data/bin/caddy`.
 
-The file can also be edited directly. Re-running the wizard keeps values that
-were edited by hand, unless the declared operating system changes, in which
-case the values derived from it are regenerated.
+<details>
+<summary><b>Dashboard options</b></summary>
 
-### Main options
-
-| Key | Description | Example |
-|---|---|---|
-| `honeypot.hostname` | Hostname shown to the attacker | `psu` |
-| `honeypot.os` | Operating system the honeypot claims to run | `Ubuntu 22.04 LTS` |
-| `honeypot.host` | Address the SSH server binds | `127.0.0.1` |
-| `honeypot.port` | Port the SSH server binds | `2223` |
-| `honeypot.instance_name` | Name for this sensor, shown in the dashboard | `default` |
-| `agents.cowrie.enabled` | Use the Cowrie container | `true` |
-| `agents.cowrie.port` | Where Cowrie listens | `2222` |
-| `agents.on_device.enabled` | Use the local model | `true` |
-| `agents.on_device.model` | Hugging Face repository of the local model | `unsloth/Qwen3.5-4B-GGUF` |
-| `agents.on_device.gguf_file` | Weight file inside that repository | `Qwen3.5-4B-Q4_K_M.gguf` |
-| `agents.on_device.mode` | `local` (load the model here), `ollama` (a model pulled into Ollama) or `remote` (your own server) | `local` |
-| `agents.cloud.enabled` | Use the cloud model | `true` |
-| `agents.cloud.provider` | Cloud provider | `openai` |
-| `agents.cloud.model` | Model name at that provider | `your-model-name` |
-| `agents.cloud.base_url` | API endpoint, for OpenAI-compatible providers | `https://api.example.com/v1` |
-| `routing.mode` | `smart_router` (trained Honey Router) or `user_control` (the table below) | `smart_router` |
-| `routing.fi_routing` | `user_control` only: responder for each score from 0 to 4 | see below |
-| `routing.fallback` | Responder used when the chosen one fails | `cowrie` |
-| `logging.fi_threshold` | Minimum score for a session to be kept as notable | `2` |
-| `logging.retention_days` | Delete records older than this; `0` disables | `0` |
-
-### Routing
-
-With `routing.mode: smart_router` (the default) the Honey Router chooses; nothing here
-needs editing. With `user_control`, each command receives a score from 0 to 4 and
-`routing.fi_routing` maps each score to a responder:
-
-```yaml
-routing:
-  fi_routing:
-    0: cowrie
-    1: cowrie
-    2: on_device
-    3: on_device
-    4: cloud
-  fallback: cowrie
-```
-
-Commands that imply little interaction go to the static responder; commands
-that imply the most go to the cloud model. Changing this mapping changes the
-cost and the realism of the honeypot together.
-
-### Getting the on-device model
-
-Ollama is optional. The default is a model downloaded from Hugging Face, and `hp --run`
-checks it is there and tells you how to fetch it if not:
-
-```bash
-hp --init                                        # pick the model; say yes to the download
-huggingface-cli download unsloth/Qwen3.5-9B-GGUF Qwen3.5-9B-Q5_K_M.gguf   # or by hand
-```
-
-### Using Ollama for the on-device model
-
-Install [Ollama](https://ollama.com), then run `hp --init` and pick **Ollama** at the
-on-device step. It lists what you have, offers to pull the model you name, and records
-`mode: ollama`. By hand: `ollama pull qwen2.5:7b`, then in `config.yaml`
-
-```yaml
-agents:
-  on_device:
-    enabled: true
-    mode: ollama
-    model: qwen2.5:7b          # the tag Ollama knows
-```
-
-`hp --run` checks that Ollama is answering and has the model, and tells you the command
-to fix it if not. `OLLAMA_HOST` or `agents.on_device.base_url` points it at another machine.
-
-### API key
-
-Secrets are never stored in `config.yaml`. They are read from `.env` at the
-project root, or from the real environment, under fixed names:
-
-| Variable | Used by |
-|---|---|
-| `CLOUD_AGENT_API_KEY` | the cloud responder |
-| `AI_API_KEY` | the AI Security Analyst |
-| `HYDRAPOT_API_KEY` | the REST API, when you want it authenticated |
-
-```bash
-cp .env.example .env
-$EDITOR .env
-```
-
-A real environment variable overrides a line in `.env`, so a systemd unit or
-container secret always wins.
-
-## Usage
-
-The `hp` command takes flags only. There are no subcommands, and exactly one
-action flag may be given per invocation.
-
-| Flag | Action |
-|---|---|
-| `hp --init` | Run the setup wizard |
-| `hp --run` | Start the honeypot |
-| `hp --dashboard` | Start the dashboard in the background |
-| `hp --dashboard-stop` | Stop the background dashboard |
-| `hp --router` | Train and review Honey Router V2 (interactive menu) |
-| `hp --config` | Show the active configuration |
-| `hp --version` | Show the version |
-
-### Basic workflow
-
-```bash
-hp --init            # 1. configure
-docker-compose up -d # 2. start Cowrie, if enabled
-hp --run             # 3. start the honeypot
-hp --dashboard       # 4. inspect results
-```
-
-Connect to the honeypot as an attacker would, using the address and port set
-in `config.yaml`:
-
-```bash
-ssh root@127.0.0.1 -p 2223
-```
-
-The dashboard reads the database directly. It shows previously collected data
-whether or not the honeypot is currently running.
-
-### Dashboard options
-
-The dashboard is **HTTPS-only**. `hp --dashboard` starts Caddy for you and
-prints `https://localhost:8443`. The app itself listens on loopback behind it,
-while Caddy serves HTTPS on every interface so others on the network can open
-`https://<this-machine>:8443`. The scheme cannot be changed; use
-`dashboard.tls_cert` / `tls_key` for your own certificate and `tls_names` for
-extra DNS names.
-
-| Flag | Default | Purpose |
-|---|---|---|
-| `--foreground` | off | Run in the terminal instead of the background |
-| `--debug` | off | Enable the Flask reloader |
-
-Set these in `config.yaml` under `dashboard:`:
+Under `dashboard:` in `config.yaml`:
 
 | Key | Default | Purpose |
 |---|---|---|
 | `https_port` | `8443` | Port Caddy serves HTTPS on |
-| `tls_cert` / `tls_key` | empty | Your organisation's certificate (absolute paths, both or neither). Empty uses Caddy's own local CA |
+| `tls_cert` / `tls_key` | empty | Your own certificate (both or neither). Empty uses Caddy's local CA |
+| `tls_names` | empty | Extra DNS names for the certificate |
 
-Caddy must be installed ([install guide](https://caddyserver.com/docs/install))
-or placed at `data/bin/caddy`. With the local CA, trust its root once per
-browser: `data/caddy/data/caddy/pki/authorities/local/root.crt`.
+With the local CA, trust its root once per browser:
+`data/caddy/data/caddy/pki/authorities/local/root.crt`.
 
-The dashboard includes a read-only SQL console over the capture database, which
-contains every credential and address the honeypot collected, so it listens on
-this machine only. To view it from another machine, use an SSH tunnel:
+</details>
 
-```bash
-ssh -N -L 8443:127.0.0.1:8443 user@sensor-host
-```
+<details>
+<summary><b>REST API endpoints</b></summary>
 
-Then open `https://localhost:8443` locally.
+All read-only, under `/api/v1`, served by the dashboard process.
 
-## API key
-
-Secrets are never stored in `config.yaml`. They are read from `.env` at the
-project root, or from the real environment, under fixed names:
-
-| Variable | Used by |
+| Endpoint | Purpose |
 |---|---|
-| `CLOUD_AGENT_API_KEY` | the cloud responder |
-| `AI_API_KEY` | the AI Security Analyst |
-| `HYDRAPOT_API_KEY` | the REST API, when you want it authenticated |
-
-```bash
-cp .env.example .env
-$EDITOR .env
-```
-
-A real environment variable overrides a line in `.env`, so a systemd unit or
-container secret always wins.
-
-## Usage
-
-The `hp` command takes flags only. There are no subcommands, and exactly one
-action flag may be given per invocation.
-
-| Flag | Action |
-|---|---|
-| `hp --init` | Run the setup wizard |
-| `hp --run` | Start the honeypot |
-| `hp --dashboard` | Start the dashboard in the background |
-| `hp --dashboard-stop` | Stop the background dashboard |
-| `hp --router` | Train and review Honey Router V2 (interactive menu) |
-| `hp --config` | Show the active configuration |
-| `hp --version` | Show the version |
-
-### Basic workflow
-
-```bash
-hp --init            # 1. configure
-docker-compose up -d # 2. start Cowrie, if enabled
-hp --run             # 3. start the honeypot
-hp --dashboard       # 4. inspect results
-```
-
-Connect to the honeypot as an attacker would, using the address and port set
-in `config.yaml`:
-
-```bash
-ssh root@127.0.0.1 -p 2223
-```
-
-The dashboard reads the database directly. It shows previously collected data
-whether or not the honeypot is currently running.
-
-### Dashboard options
-
-| Flag | Default | Purpose |
-|---|---|---|
-| `--port` | `8050` | Port to serve on |
-| `--host` | `127.0.0.1` | Address to bind |
-| `--foreground` | off | Run in the terminal instead of the background |
-| `--debug` | off | Enable the Flask reloader |
-| `--i-accept-public-exposure` | off | Required to bind a non-loopback address |
-
-The dashboard has no authentication and includes a read-only SQL console over
-the capture database, which contains every credential and address the honeypot
-collected. It therefore binds loopback only. To view it from another machine,
-use an SSH tunnel rather than exposing the port:
-
-```bash
-ssh -N -L 8050:127.0.0.1:8050 user@sensor-host
-```
-
-Then open `http://localhost:8050` locally.
-
-## API
-
-The REST API is served by the same process as the dashboard, under
-`/api/v1`. All endpoints are read-only and unauthenticated, and are reachable
-wherever the dashboard is bound.
-
-| Method | Endpoint | Purpose |
-|---|---|---|
-| GET | `/api/v1/health` | Component status and dependency checks |
-| GET | `/api/v1/capabilities` | Which features are enabled |
-| GET | `/api/v1/overview` | Summary counts and recent sessions |
-| GET | `/api/v1/sessions` | List sessions |
-| GET | `/api/v1/sessions/{session_id}` | One session with its commands |
-| GET | `/api/v1/sources/{ip}` | Activity from one source address |
-| GET | `/api/v1/alerts` | List alerts |
-| GET | `/api/v1/alerts/{alert_id}` | One alert |
-| GET | `/api/v1/detections` | List detections |
-| GET | `/api/v1/detections/{detection_id}` | One detection |
-| GET | `/api/v1/correlations/{correlation_id}` | One correlation |
-| GET | `/api/v1/threats/iocs` | Extracted indicators of compromise |
-| GET | `/api/v1/threats/iocs/{ioc}` | One indicator |
-| GET | `/api/v1/threats/mitre` | MITRE ATT&CK techniques observed |
-| GET | `/api/v1/threats/mitre/{technique_id}` | One technique |
-| GET | `/api/v1/export` | Export collected data |
-
-A WebSocket at `/ws/events` pushes new events as they are recorded.
+| `/health`, `/capabilities`, `/overview` | Status, enabled features, summary |
+| `/sessions`, `/sessions/{id}` | Sessions and their commands |
+| `/sources/{ip}` | Activity from one address |
+| `/alerts`, `/alerts/{id}` | Alerts |
+| `/detections`, `/detections/{id}` | Detections |
+| `/correlations/{id}` | One correlation |
+| `/threats/iocs`, `/threats/iocs/{ioc}` | Indicators of compromise |
+| `/threats/mitre`, `/threats/mitre/{technique_id}` | MITRE ATT&CK techniques seen |
+| `/export` | Export collected data |
 
 ```bash
 curl -k https://localhost:8443/api/v1/health
 ```
 
-## Project Structure
+</details>
+
+## 🏗️ How it fits together
 
 ```
-HydraPoT/
-├── main.py              wires the running system together
-├── config.yaml          configuration
-├── core/                the honeypot itself
-│   ├── ssh_server.py      listens for SSH connections
-│   ├── router.py          chooses a responder for each command
-│   ├── storage.py         SQLite layer
-│   └── config_loader.py   reads config.yaml and .env
-├── cli/                 the `hp` command and the setup wizard
-├── shell/               command handling and session state
-├── agent_manager/       the three responders
-├── prompt/              prompt templates for the language models
-├── plugins/             scoring rules, static handlers, Cowrie filesystem
-├── cost/                API billing and GPU electricity
-├── threat_intel/        IOC extraction, MITRE mapping, detection, alerts
-├── hydrasentinel/             dashboard pages and geolocation
-├── api/                 REST API and the FastAPI host
-├── guardrail/           prompt-injection defences (NeMo, fixed)
-├── honeyrouter/         the Honey Router: train with `hp --router`
-├── finetuning/          LoRA training scripts
-├── deploy/              systemd unit templates
-├── tools/               maintenance scripts
-└── tests/               test suite
+attacker ──SSH──► core/ssh_server.py ─► shell/session.py ─► core/router.py
+                                                                │
+                                     ┌──────────────────────────┼──────────────────────────┐
+                                     ▼                          ▼                          ▼
+                              Cowrie (Docker)              local model                cloud model
+                                     └──────────────────────────┼──────────────────────────┘
+                                                                ▼
+                                                       core/storage.py (SQLite)
+                                                                │
+                                          threat_intel/ (IOC, MITRE, alerts) · api/ (REST + dashboard)
 ```
 
-## Troubleshooting
+<details>
+<summary><b>Project structure</b></summary>
 
-### The dashboard says "No data yet"
+```
+main.py         wires the running system together
+core/           SSH server, router, storage, config loader
+shell/          command handling and session state
+agent_manager/  the three responders
+honeyrouter/    the Honey Router (hp --router)
+guardrail/      prompt-injection defences (NeMo)
+threat_intel/   IOC extraction, MITRE mapping, detection, alerts
+hydrasentinel/  dashboard pages
+api/            REST API and the FastAPI host
+plugins/        scoring rules, static handlers, Cowrie filesystem, decoys
+prompt/         prompt templates
+cost/           API billing and GPU electricity
+cli/            the hp command and the setup wizard
+deploy/ tools/  systemd templates and maintenance scripts
+finetuning/     LoRA scripts (development only)
+tests/          test suite
+```
 
-The database contains no sessions. This is expected on a new installation and
-does not indicate that the dashboard is broken. Run the honeypot and connect
-to it once.
+</details>
 
-If the database should contain data, check that you are running `hp` from the
-project directory, since the database path is resolved relative to it.
+## 🛠️ Troubleshooting
 
-### Port already in use
+<details>
+<summary><b>Common problems</b></summary>
 
-The SSH server, Cowrie and the dashboard use separate ports, set in
-`config.yaml` and by `hp --dashboard --port`. If the dashboard fails to start,
-check for an existing instance:
+- **"No data yet" on the dashboard:** the database has no sessions yet. Run the honeypot and
+  connect to it once. Run `hp` from the project folder; the database path is relative to it.
+- **Port already in use:** stop an old dashboard with `hp --dashboard-stop`.
+- **"Caddy is not installed":** install it, or put the binary at `data/bin/caddy`.
+- **Empty world map:** the geolocation database downloads when the dashboard starts and needs
+  network access.
+- **Cloud responder disabled:** the key comes from the environment variable named in
+  `agents.cloud.api_key_env`, not from `config.yaml`. Check it is set where you run `hp --run`.
+- **macOS build error `ld: tapi error`:** your Command Line Tools are broken, not this project.
+  Reinstall them: `sudo rm -rf /Library/Developer/CommandLineTools && sudo xcode-select --install`.
+
+</details>
+
+## 👩‍💻 Development
+
+<details>
+<summary><b>Tests, dependency check, CI, running as a service</b></summary>
 
 ```bash
-hp --dashboard-stop
+pip install pytest && pytest tests/       # tests (pytest is not a declared dependency)
+pip install deptry && deptry .            # every import must be declared in pyproject.toml
+python tools/install_service.py --user --print   # systemd units (prints, does not install)
 ```
 
-### The dashboard says Caddy is not installed
+CI runs on every push: `ci.yml` checks every file compiles and the dashboard boots;
+`dependencies.yml` runs deptry. The GPU stack is never installed in CI.
 
-The dashboard is HTTPS-only and Caddy provides the TLS. Install it from
-<https://caddyserver.com/docs/install>, or put the official binary at
-`data/bin/caddy`, then run `hp --dashboard` again.
+</details>
 
-### The world map is empty
+## ⚠️ Limitations
 
-The geolocation database is downloaded automatically when the dashboard
-starts, and requires network access. An empty map usually means that download
-did not complete.
+- The Honey Router learns from the recorded benchmark in `experiment_data/results/partC/`,
+  so keep that folder in your checkout.
+- The REST API is open unless you set `HYDRAPOT_API_KEY`.
+- `torch` is always installed, even if you only want the dashboard.
+- Cowrie needs Docker; there is no other static responder.
+- The test suite was not run while writing this README.
 
-### The cloud responder is disabled at runtime
+## 🙏 Threat intelligence sources
 
-The key is read from the environment variable named in
-`agents.cloud.api_key_env`, not from `config.yaml`. Confirm it is exported in
-the shell that runs `hp --run`.
+HydraPoT builds on open security resources. The rules, analytics and data stay with their
+authors; see each project for its license.
 
-## Development
-
-### Checking dependencies
-
-Every third-party import must be declared in `pyproject.toml`. A package that
-is imported but not declared works on a machine where something else installed
-it, and fails on a fresh clone. `deptry` checks this:
-
-```bash
-pip install deptry
-deptry .
-```
-
-Expected output when the project is consistent:
-
-```
-Success! No dependency issues found.
-```
-
-| Code | Meaning |
+| Source | Used for |
 |---|---|
-| `DEP001` | Imported, but no package provides it |
-| `DEP002` | Declared in `pyproject.toml`, never imported |
-| `DEP003` | Imported, but only present as another package's dependency |
+| [SigmaHQ](https://github.com/SigmaHQ/sigma) | 180 upstream detection rules (`threat_intel/rules/upstream/`) |
+| [MITRE ATT&CK](https://github.com/mitre-attack/attack-stix-data) | Technique and tactic catalog |
+| [MISP Warninglists](https://github.com/MISP/misp-warninglists) | Filtering known-benign indicators |
+| [IANA TLD list](https://data.iana.org/TLD/tlds-alpha-by-domain.txt) | Rejecting non-existent domains |
+| [Atomic Red Team](https://github.com/redcanaryco/atomic-red-team) | Ground truth for measuring ATT&CK mapping accuracy |
+| [MITRE CAR](https://github.com/mitre-attack/car) | Validation only; never tags at runtime |
+| [msticpy](https://github.com/microsoft/msticpy) | Design reference for IOC extraction; not installed, no code used |
 
-`DEP003` is the important one: the import works today only because another
-package happened to install it, and breaks as soon as that package changes its
-own requirements.
+<details>
+<summary><b>What is HydraPoT's own work</b></summary>
 
-Configuration is in `pyproject.toml` under `[tool.deptry]`. It requires no
-dependencies to be installed, so it gives the same result on a developer
-machine and on a CI runner.
+- **39 detection rules** in `threat_intel/rules/local_custom/`, written for this project in
+  Sigma's schema. They are not SigmaHQ rules.
+- **Two-tier rule resolution:** upstream first, local as fallback.
+- **IOC patterns** (URL, IPv4/6, hashes, wallet addresses, CVE, email, paths) in
+  `threat_intel/ioc_extractor.py`, and the **STIX 2.1 export**.
+- Only benign-listing sources are used. No malicious-indicator feed is consulted, so every
+  detection comes from HydraPoT's own rules.
 
-### Continuous integration
+> **Attribution notice:** the original rules, analytics, datasets and intellectual property
+> remain with their authors and organisations. Their inclusion does not imply endorsement,
+> affiliation or ownership by HydraPoT.
 
-Two workflows run on every push. They are separate files because a GitHub
-status badge covers a whole workflow, not a single job, so the dependency
-check needs its own file to have its own badge.
+</details>
 
-| Workflow | Job | Checks |
-|---|---|---|
-| `ci.yml` | `syntax-check` | Every Python file compiles |
-| `ci.yml` | `dashboard-boot` | The dashboard installs, starts, and serves requests |
-| `dependencies.yml` | `deptry` | No imported package is undeclared |
+## 📄 Cite
 
-The badges at the top of this file report their current status.
-
-The GPU stack is never installed in CI. `.github/workflows/ci_deps.py` reads
-the dependency list from `pyproject.toml` and removes the packages a standard
-runner cannot build.
-
-### Tests
-
-The test suite is in `tests/` and requires `pytest`, which is not part of the
-declared dependencies:
-
-```bash
-pip install pytest
-pytest tests/
+```bibtex
+@inproceedings{saengtong2026hydrapot,
+  author    = {Saengtong, Kamolchanok and Saengyingyongwattana, Chutirat and
+               Janpuangtong, Sasin and Rattanavipanon, Norrathep},
+  title     = {HydraPoT: A Configurable Multi-Agent Framework for Cost-Aware
+               LLM-Assisted Honeypots},
+  booktitle = {Proceedings of the 21st Asian Internet Engineering Conference},
+  pages     = {121--130},
+  year      = {2026},
+  doi       = {10.1145/3858062.3858400}
+}
 ```
 
-### Running as a service
-
-`tools/install_service.py` renders systemd units from the templates in
-`deploy/`:
-
-```bash
-python tools/install_service.py --user --print
-```
-
-The script prints the installation commands rather than running them.
-
-## Limitations
-
-- **The Honey Router is trained on the Part C replay.** `honeyrouter/sessions.py` reads that
-  recorded data from `experiment_data/results/partC/`, so keep that folder in a checkout.
-- **The dashboard has no authentication.** It exposes a read-only SQL console
-  over collected credentials, and binds loopback only for that reason.
-- **The REST API has no authentication.** It is reachable wherever the
-  dashboard is bound.
-- **The test suite has not been verified in this documentation.** `pytest` is
-  not a declared dependency, and the tests were not run while writing this
-  README.
-- **`torch` is always installed**, even when only the dashboard will be used.
-  Only `llama-cpp-python` has been made optional so far.
-- **Cowrie requires Docker.** There is no alternative static responder.
-
-## Threat Intelligence Sources and Attribution
-
-HydraPoT implements a dedicated Threat Intelligence feature that leverages
-established and trusted open-source cybersecurity resources to enhance its
-attack analysis capabilities.
-
-The feature integrates threat intelligence from **SigmaHQ, MISP, and MITRE**
-to support attack pattern detection, MITRE ATT&CK technique identification,
-IOC filtering, and security analytics evaluation.
-
-### Threat Intelligence Sources
-
-| Threat Intelligence Source | HydraPoT Implementation | Purpose | Local Path |
-|---|---|---|---|
-| **[SigmaHQ Rules](https://github.com/SigmaHQ/sigma)** | Sigma rule integration | Detects suspicious attack patterns and supports mapping observed attacker behavior to relevant techniques. | `threat_intel/rules/upstream/` |
-| **[MISP Warninglists](https://github.com/MISP/misp-warninglists)** | IOC filtering | Identifies known benign or commonly observed indicators to reduce false positives during IOC extraction and analysis. | `threat_intel/.fp_cache/` |
-| **[MITRE CAR Analytics](https://github.com/mitre-attack/car)** | Offline validation reference | Provides security analytics that support the evaluation and validation of HydraPoT's threat detection and technique-tagging results. | `threat_intel/.car_cache/` |
-| **[MITRE ATT&CK](https://github.com/mitre-attack/attack-stix-data)** | ATT&CK metadata catalog | Provides standardized technique and tactic metadata used for threat analysis, classification, and reporting. | `threat_intel/mitre_catalog.json` |
-| **[Atomic Red Team](https://github.com/redcanaryco/atomic-red-team)** | Ground truth for rule evaluation | Provides red-team test commands with a known technique label, used as independent ground truth when measuring the accuracy of HydraPoT's ATT&CK mapping. | fetched by `threat_intel/validate_rules.py` |
-| **[IANA TLD List](https://data.iana.org/TLD/tlds-alpha-by-domain.txt)** | Domain validation | Authoritative list of valid top-level domains, used to reject non-existent domains during IOC extraction. | `threat_intel/.fp_cache/tlds.txt` |
-
-
-### Scope of Use
-
-To make the boundary explicit, the following describes precisely how each
-resource is used and what remains HydraPoT's own work.
-
-**ATT&CK technique mapping**
-
-| Component | Origin |
-|---|---|
-| 180 upstream detection rules (`threat_intel/rules/upstream/`) | SigmaHQ |
-| 39 detection rules (`threat_intel/rules/local_custom/`) | **HydraPoT** — authored for this project, written in Sigma's schema. They are not SigmaHQ rules. |
-| Two-tier resolution (upstream consulted first, local as fallback; `tag()` strict priority, `tag_all()` union) | **HydraPoT** |
-| Technique IDs, names, tactics | MITRE ATT&CK |
-| Accuracy measurement against labelled red-team commands | Atomic Red Team (ground truth) |
-| Independent detection-theory cross-check | MITRE CAR — **validation only; CAR never produces a tag at runtime** |
-
-**IOC extraction**
-
-| Component | Origin |
-|---|---|
-| Observable patterns — URL, IPv4, IPv6, MD5/SHA1/SHA256, BTC/ETH/XMR wallet addresses, CVE, email, file paths | **HydraPoT** — the regex table in `threat_intel/ioc_extractor.py`. No external rule template is used for detection. |
-| Extraction approach (a regex table per observable type) | Follows the design of Microsoft's [msticpy](https://github.com/microsoft/msticpy) `IoCExtract`. **msticpy is not a dependency and is not installed.** |
-| False-positive suppression | MISP Warninglists + IANA TLD list |
-| STIX 2.1 export (indicator, attack-pattern, identity, malware, relationship objects) | **HydraPoT** |
-
-Only benign-listing sources are consulted. No external malicious-indicator
-feed is used, so every positive detection produced by HydraPoT originates from
-its own rules.
-
-### Attribution & Acknowledgements
-
-The HydraPoT Threat Intelligence feature builds upon the valuable work of the
-open-source cybersecurity community. We gratefully acknowledge and thank the
-maintainers and contributors of the following projects for providing the
-security resources used by HydraPoT:
-
-- **SigmaHQ** — for the [Sigma](https://github.com/SigmaHQ/sigma) detection
-  rule format and community-maintained detection rules.
-
-- **MISP Project** — for the
-  [MISP Warninglists](https://github.com/MISP/misp-warninglists), which help
-  identify commonly observed or non-actionable indicators and reduce potential
-  false positives.
-
-- **MITRE** — for the
-  [Cyber Analytics Repository (CAR)](https://github.com/mitre-attack/car),
-  which provides security analytics used as a reference for evaluating
-  defensive detection capabilities.
-
-- **MITRE** — for the
-  [ATT&CK STIX Data](https://github.com/mitre-attack/attack-stix-data),
-  which provides structured MITRE ATT&CK knowledge used to construct
-  HydraPoT's local technique catalog.
-
-- **Red Canary** — for
-  [Atomic Red Team](https://github.com/redcanaryco/atomic-red-team), whose
-  labelled test commands make an independent, reproducible accuracy
-  measurement of technique mapping possible.
-
-- **IANA** — for the publicly maintained
-  [TLD list](https://data.iana.org/TLD/tlds-alpha-by-domain.txt), used to
-  validate extracted domain indicators.
-
-- **Microsoft** — for [msticpy](https://github.com/microsoft/msticpy), whose
-  `IoCExtract` informed the design of HydraPoT's IOC extraction. No msticpy
-  code is used.
-
-We sincerely thank the respective maintainers and contributors for making
-these resources openly available to the cybersecurity community. Their work
-provides an important foundation for HydraPoT's threat intelligence and
-attack analysis capabilities.
-
-> **Attribution Notice:** The original rules, analytics, datasets, and
-> associated intellectual property remain with their respective authors,
-> contributors, and organizations. HydraPoT does not claim ownership of these
-> third-party resources, and their inclusion does not imply endorsement,
-> affiliation, or ownership by HydraPoT. Please refer to each upstream
-> repository for the applicable license, attribution requirements, and terms
-> of use.
-
-## License
+## 📜 License
 
 MIT. See [license](./license).
-
-
-## Change the machine
-
-The machine attackers see is declared in `config.yaml` (`system_state.hardware`, `users`,
-`filesystem`, `extra_packages`) and `plugins/cowrie/processes.json`. This repo ships an
-8x NVIDIA H100 training node. Edit those, then run `hp --run`: it rebuilds the fake filesystem
-and restarts Cowrie when the machine changed (other settings, like routing, leave it alone).
-
-- Bait files: put the file in `plugins/decoys/` and list it under `filesystem.files` with
-  `source: decoys/<name>`. Write `@OPENAI_KEY@`, `@HF_TOKEN@`, `@WANDB_KEY@`, `@AWS_KEY_ID@`,
-  `@AWS_SECRET@`, `@ETH_WALLET@` or `@ETH_PRIVKEY@` for a generated fake secret (the same
-  secret appears in every file that names it; nothing key-shaped is stored in git).
-- GPUs: `hardware.gpus` drives `nvidia-smi`. A process whose command contains `train.py` takes
-  one GPU each, so killing it idles the card, as on a real machine.
-- Returning attackers find what they left (`honeypot.remember_attackers`), but a rebuilt machine
-  starts them fresh.
