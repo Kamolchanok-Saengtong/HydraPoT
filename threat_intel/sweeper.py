@@ -50,8 +50,7 @@ def start(config, plugins=None, interval=SWEEP_INTERVAL_SEC):
     def _loop():
         from core import storage
         from threat_intel import alert_records
-        while True:
-            time.sleep(interval)
+        while True:            # sweep first, so a fresh start reports at once
             inst = getattr(getattr(config, "honeypot", None),
                            "instance_name", "default")
             try:
@@ -72,5 +71,6 @@ def start(config, plugins=None, interval=SWEEP_INTERVAL_SEC):
                 print(f"[alert] sweep failed: {e}")
                 storage.record_health(
                     "sweeper", False, f"{type(e).__name__}: {e}", instance=inst)
+            time.sleep(interval)
 
     threading.Thread(target=_loop, name="hp-alert-sweep", daemon=True).start()
