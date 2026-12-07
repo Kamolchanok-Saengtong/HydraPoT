@@ -190,8 +190,9 @@ def _dependencies(db_ok: bool, instance: str = "default") -> dict:
     # only evidence the API has that the thread is still alive.
     for component, stale_after in (("sweeper", SWEEP_STALE_AFTER_SEC),):
         beat = storage.read_health(instance).get(component)
-        if beat is None and not _alerting_on():
-            # main.py starts the sweeper only for a configured alert channel
+        if not _alerting_on():
+            # main.py starts the sweeper only for a configured alert channel;
+            # a beat left from an older run with alerting on means nothing now
             out[component] = {"ok": None, "off": True, "checks": "last heartbeat",
                               "detail": "off -- no alert channel configured"}
         elif beat is None:
