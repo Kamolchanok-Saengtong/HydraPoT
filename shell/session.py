@@ -917,6 +917,13 @@ def make_command_handler(cowrie: CowrieAgent, config, ondevice=None, cloud=None,
 
         cloud_routed = _routes_to_cloud()
 
+        # A service the attacker stopped or started must not be answered by a
+        # model that never saw the change. Unchanged services route as usual.
+        if force_agent is None and actual_base in ("systemctl", "service"):
+            svc_out = responders.service_answer(actual_cmd, _now())
+            if svc_out is not None:
+                return _finish(cmd, "on_device", svc_out, fi_score, t_start)
+
         # _deterministic_answer() is UNWIRED — kept as dead code, not called.
         # It answered 249 of FI2's 258 commands (96.5%) before routing ever
         # ran, logged them as "cowrie" though neither the container nor any
@@ -1301,6 +1308,9 @@ def make_command_handler(cowrie: CowrieAgent, config, ondevice=None, cloud=None,
                 tracker.record(actual_cmd, output)
         return _finish(cmd, agent, output, fi_score, t_start, streamed)
 
+    def _now():
+        return datetime.fromtimestamp(register.now_ns() / 1e9, tz=timezone.utc)
+
     def handle(cmd: str, write_fn, read_fn, force_agent: str | None = None):
         """One line can hold several commands (`a && b ; c`): run them in order.
 
@@ -1309,7 +1319,12 @@ def make_command_handler(cowrie: CowrieAgent, config, ondevice=None, cloud=None,
             rulecore.note(cmd)            # bash numbers the whole line, whatever it holds
         parts = compound.split(compound.strip_comment(cmd)) if force_agent is None else None
         if parts is None:
-            return _handle_one(cmd, write_fn, read_fn, force_agent)
+            if force_agent is not None:
+                return _handle_one(cmd, write_fn, read_fn, force_agent)
+            streamed = []
+            out, err = _handle_one(cmd, lambda d: (streamed.append(d), write_fn(d)), read_fn, None)
+            responders.service_seen(parse_command(cmd)[0], out or "".join(streamed), _now())
+            return out, err
         outputs, ok = [], True
         for text, op in parts:
             if not compound.runs(op, ok):
@@ -1322,6 +1337,7 @@ def make_command_handler(cowrie: CowrieAgent, config, ondevice=None, cloud=None,
             rulecore.handled_last = False
             out, _ = _handle_one(text, streamed.append, read_fn, None)
             out = out or "".join(streamed)
+            responders.service_seen(parse_command(text)[0], out, _now())
             if out:
                 outputs.append(out.rstrip("\n"))
             # the rule core knows its own exit status; anything else is judged from its text

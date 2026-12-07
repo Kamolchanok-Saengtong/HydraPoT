@@ -32,7 +32,8 @@ filesystem, not part of it.
 """
 import random
 import re
-from datetime import datetime
+import zlib
+from datetime import datetime, timezone
 
 
 class Responders:
@@ -193,21 +194,96 @@ class Responders:
             return f"Removed /etc/systemd/system/multi-user.target.wants/{service}.service"
         return f"systemctl: unknown command '{action}'"
 
+    # Only services the attacker changed are answered here; the rest go to
+    # the normal route, which knows which units exist on the image.
+    _SVC_SET = {"start": ("active", True), "restart": ("active", True),
+                "stop": ("active", False), "enable": ("enabled", True),
+                "disable": ("enabled", False)}
+    _SVC_ASK = ("status", "is-active", "is-enabled")
+    _SVC_FAILED = re.compile(r"Failed|not found|not loaded|No such|denied|Unknown"
+                             r"|[Ii]nvalid|[Uu]sage|command not found|must be root")
+
     @staticmethod
-    def _status(service: str, svc: dict) -> str:
-        # Derived from the NAME, not random: the same service must report the
-        # same PID and memory every time it is asked.
+    def _service_args(cmd: str):
+        """-> (verb, unit) for `systemctl VERB UNIT` or `service UNIT VERB`, else None."""
+        parts = [p for p in cmd.split() if not p.startswith("-")]
+        if parts[:1] == ["sudo"]:
+            parts = parts[1:]
+        if len(parts) != 3:
+            return None
+        if parts[0] == "systemctl":
+            verb, unit = parts[1], parts[2]
+        elif parts[0] == "service":
+            unit, verb = parts[1], parts[2]
+        else:
+            return None
+        return verb, unit.removesuffix(".service")
+
+    def service_answer(self, cmd: str, now: datetime):
+        """status/is-active/is-enabled of a service changed this session, else None."""
+        args = self._service_args(cmd)
+        if not args or args[0] not in self._SVC_ASK:
+            return None
+        verb, unit = args
+        svc = self.state["services"].get(unit)
+        if svc is None:
+            return None
+        if verb == "is-active":
+            return "active" if svc["active"] else "inactive"
+        if verb == "is-enabled":
+            return "enabled" if svc["enabled"] else "disabled"
+        return self._status(unit, svc, now)
+
+    def service_seen(self, cmd: str, output: str, now: datetime) -> None:
+        """Remember a change once the normal answer shows it worked, and the
+        unit's header lines from any status, so ours later match them."""
+        args = self._service_args(cmd)
+        if not args:
+            return
+        verb, unit = args
+        if verb == "status" and output:
+            head = [ln for ln in output.splitlines()[:2]]
+            if head and unit in head[0]:
+                self.state.setdefault("service_lines", {})[unit] = head
+            return
+        if verb not in self._SVC_SET or self._SVC_FAILED.search(output or ""):
+            return
+        key, value = self._SVC_SET[verb]
+        svc = self.state["services"].setdefault(
+            unit, {"active": True, "enabled": True, "since": None})
+        if key == "active" and (svc[key] != value or verb == "restart"):
+            svc["since"] = now.timestamp()
+        svc[key] = value
+
+    def _status(self, service: str, svc: dict, now: datetime = None) -> str:
+        # Derived from the name and start time, not random: the same service
+        # must report the same PID and memory every time it is asked.
         enabled = "enabled" if svc["enabled"] else "disabled"
-        head = (f"● {service}.service - {service.upper()} Service\n"
-                f"     Loaded: loaded (/lib/systemd/system/{service}.service; {enabled})\n")
+        seen = self.state.get("service_lines", {}).get(service)
+        if seen and len(seen) == 2:
+            head = seen[0] + "\n" + re.sub(r"; (enabled|disabled)", f"; {enabled}",
+                                           seen[1], count=1) + "\n"
+        else:
+            head = (f"\u25cf {service}.service - {service}.service\n"
+                    f"     Loaded: loaded (/lib/systemd/system/{service}.service; "
+                    f"{enabled}; vendor preset: enabled)\n")
+        since = svc.get("since")
+        if since is not None and now is not None:
+            ago = max(1, int(now.timestamp() - since))
+            ago = f"{ago}s" if ago < 60 else f"{ago // 60}min {ago % 60}s"
+            stamp = datetime.fromtimestamp(since, tz=timezone.utc)
+            when = f" since {stamp.strftime('%a %Y-%m-%d %H:%M:%S UTC')}; {ago} ago"
+        else:
+            when = ""
         if not svc["active"]:
-            return head + "     Active: inactive (dead)"
+            return head + f"     Active: inactive (dead){when}"
+        seed = zlib.crc32(f"{service}{since}".encode())
         return head + (
-            f"     Active: active (running) since Mon 2026-05-05 03:22:11 UTC; 3 days ago\n"
-            f"   Main PID: {1000 + hash(service) % 9000} ({service})\n"
-            f"      Tasks: {2 + hash(service) % 8}\n"
-            f"     Memory: {4 + hash(service) % 60}.{hash(service) % 10}M\n"
-            f"        CPU: {hash(service) % 500}ms\n"
+            f"     Active: active (running){when}\n"
+            f"   Main PID: {1000 + seed % 9000} ({service})\n"
+            f"      Tasks: {2 + seed % 8}\n"
+            f"     Memory: {4 + seed % 60}.{seed % 10}M\n"
+            f"        CPU: {seed % 500}ms\n"
             f"     CGroup: /system.slice/{service}.service")
 
     # ── passwd ──────────────────────────────────────────────────────────────
