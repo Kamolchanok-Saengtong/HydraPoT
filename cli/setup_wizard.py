@@ -105,9 +105,9 @@ def build_default_config(existing: dict) -> dict:
         honeypot   = {
             "hostname":      hp.get("hostname", "svr04"),
             "instance_name": hp.get("instance_name", "default"),
-            "os":            hp.get("os",       "Ubuntu 12.04 LTS"),
+            "os":            default_os(hp),
             "port":          hp.get("port",     2223),
-            **kernel_for(hp.get("os", "Ubuntu 12.04 LTS"), hp),
+            **kernel_for(default_os(hp), hp),
         },
         deployment = {"host": hp.get("host", "127.0.0.1")},
         cowrie     = {
@@ -328,7 +328,7 @@ def show_welcome():
 
     print()
     _print("This wizard will configure your honeypot.", style="bold")
-    _print("Press Enter to accept defaults shown in [brackets].\n", style="dim")
+    _print("Press Enter to accept each default.\n", style="dim")
 
 
 # ─── Load existing config (for re-run) ────────────────────────────────────────
@@ -364,6 +364,18 @@ OS_KERNELS = {
 }
 
 
+def _image_os() -> str | None:
+    """The OS of the shipped stock-image snapshot, which overrides honeypot.os at
+    runtime (core/snapshot.apply). None when no snapshot has been taken."""
+    from core import snapshot
+    snap = snapshot.load()
+    return snap.os_release().get("PRETTY_NAME") if snap else None
+
+
+def default_os(hp: dict) -> str:
+    return _image_os() or hp.get("os") or "Ubuntu 12.04 LTS"
+
+
 def kernel_for(chosen_os: str, hp: dict) -> dict:
     """Kernel identity for the chosen OS, preserving a hand-edited override.
 
@@ -373,7 +385,7 @@ def kernel_for(chosen_os: str, hp: dict) -> dict:
     previous OS is exactly the mismatch this table exists to prevent.
     """
     kern, build, arch = OS_KERNELS.get(chosen_os, OS_KERNELS["Ubuntu 22.04 LTS"])
-    if hp.get("os") == chosen_os:
+    if hp.get("os", chosen_os) == chosen_os:
         kern  = hp.get("kernel",       kern)
         build = hp.get("kernel_build", build)
         arch  = hp.get("arch",         arch)
@@ -388,22 +400,11 @@ def ask_honeypot(existing: dict) -> dict:
 
     hostname = _prompt("[1] Hostname for the fake server", hp.get("hostname", "svr04"))
 
-    os_choices = [
-        ("Ubuntu 12.04 LTS", "(recommended — CVE-rich, attacker-attractive)"),
-        ("Ubuntu 22.04 LTS", "(modern)"),
-        ("Debian 11",        "(stable)"),
-        ("CentOS 7",         "(enterprise)"),
-    ]
-    # find current default
-    current_os = hp.get("os", "Ubuntu 12.04 LTS")
-    os_default = 1
-    for i, (label, _) in enumerate(os_choices, 1):
-        if label == current_os:
-            os_default = i
-            break
-
-    os_idx = _choice("[2] OS to impersonate", os_choices, default=os_default)
-    chosen_os = os_choices[os_idx - 1][0]
+    chosen_os = _image_os()
+    if chosen_os:
+        _print(f"[2] OS: {chosen_os} (from the stock image in plugins/snapshot)", style="dim")
+    else:
+        chosen_os = _edit_os(hp.get("os", "Ubuntu 12.04 LTS"), "[2] OS to impersonate")
 
     port = int(_prompt("[3] Honeypot SSH port", str(hp.get("port", 2223))))
 
@@ -1189,7 +1190,7 @@ def review_and_edit(config: dict) -> dict:
             ("Hostname",            hp["hostname"],
                 lambda c: c["honeypot"].update({"hostname": _prompt("New hostname", c["honeypot"]["hostname"])})),
             ("OS",                  hp["os"],
-                lambda c: c["honeypot"].update({"os": _edit_os(c["honeypot"]["os"])})),
+                lambda c: _edit_os_row(c)),
             ("Bind address",        f"{hp['host']}:{hp['port']}",
                 lambda c: _edit_bind(c)),
             ("Cowrie host:port",    f"{cw['host']}:{cw['port']}",
@@ -1292,7 +1293,17 @@ def review_and_edit(config: dict) -> dict:
 
         _print("  Invalid choice. Type a number or 's'.", style="red")
 
-def _edit_os(current: str) -> str:
+def _edit_os_row(c: dict) -> None:
+    hp = c["honeypot"]
+    if _image_os():
+        _print("  The OS comes from the stock image (plugins/snapshot); "
+               "take a new snapshot to change it.", style="yellow")
+        return
+    chosen = _edit_os(hp["os"])
+    hp.update({"os": chosen, **kernel_for(chosen, hp)})
+
+
+def _edit_os(current: str, title: str = "Pick OS") -> str:
     os_choices = [
         ("Ubuntu 12.04 LTS", "(CVE-rich, attacker-attractive)"),
         ("Ubuntu 22.04 LTS", "(modern)"),
@@ -1300,7 +1311,7 @@ def _edit_os(current: str) -> str:
         ("CentOS 7",         "(enterprise)"),
     ]
     default = next((i for i, (l, _) in enumerate(os_choices, 1) if l == current), 1)
-    idx = _choice("Pick OS", os_choices, default=default)
+    idx = _choice(title, os_choices, default=default)
     return os_choices[idx - 1][0]
 
 
