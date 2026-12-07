@@ -61,6 +61,9 @@ dependencies = [
     # hydrasentinel/auth.py imports it directly, and deptry fails an undeclared
     # import rather than waiting for the transitive chain to change under us.
     "itsdangerous>=2.1",
+    # Seals saved invite links (hydrasentinel/auth.py). Already installed by
+    # paramiko; declared because auth.py imports it directly.
+    "cryptography>=42",
     # Parses the login form's multipart body; FastAPI's Form() needs it.
     "python-multipart>=0.0.9",
 
