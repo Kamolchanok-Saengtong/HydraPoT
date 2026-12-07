@@ -1,0 +1,43 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="428" viewBox="0 0 900 428" role="img" aria-label="Quick start: pip install -e ., hp --init, docker-compose up -d, hp --router, hp --run, hp --dashboard">
+<style>@keyframes t0 { 0%,0.00% { transform:translateX(0); } 5.33%,93% { transform:translateX(233px); } 100% { transform:translateX(233px); } }
+@keyframes n0 { 0%,5.33% { opacity:0; } 8.33%,93% { opacity:1; } 100% { opacity:0; } }
+@keyframes l0 { 0%,93% { opacity:1; } 100% { opacity:0; } }
+@keyframes t1 { 0%,10.67% { transform:translateX(0); } 16.00%,93% { transform:translateX(141px); } 100% { transform:translateX(141px); } }
+@keyframes n1 { 0%,16.00% { opacity:0; } 19.00%,93% { opacity:1; } 100% { opacity:0; } }
+@keyframes l1 { 0%,93% { opacity:1; } 100% { opacity:0; } }
+@keyframes t2 { 0%,21.33% { transform:translateX(0); } 26.67%,93% { transform:translateX(286px); } 100% { transform:translateX(286px); } }
+@keyframes n2 { 0%,26.67% { opacity:0; } 29.67%,93% { opacity:1; } 100% { opacity:0; } }
+@keyframes l2 { 0%,93% { opacity:1; } 100% { opacity:0; } }
+@keyframes t3 { 0%,32.00% { transform:translateX(0); } 37.33%,93% { transform:translateX(167px); } 100% { transform:translateX(167px); } }
+@keyframes n3 { 0%,37.33% { opacity:0; } 40.33%,93% { opacity:1; } 100% { opacity:0; } }
+@keyframes l3 { 0%,93% { opacity:1; } 100% { opacity:0; } }
+@keyframes t4 { 0%,42.67% { transform:translateX(0); } 48.00%,93% { transform:translateX(128px); } 100% { transform:translateX(128px); } }
+@keyframes n4 { 0%,48.00% { opacity:0; } 51.00%,93% { opacity:1; } 100% { opacity:0; } }
+@keyframes l4 { 0%,93% { opacity:1; } 100% { opacity:0; } }
+@keyframes t5 { 0%,53.33% { transform:translateX(0); } 58.67%,93% { transform:translateX(299px); } 100% { transform:translateX(299px); } }
+@keyframes n5 { 0%,58.67% { opacity:0; } 61.67%,93% { opacity:1; } 100% { opacity:0; } }
+@keyframes l5 { 0%,93% { opacity:1; } 100% { opacity:0; } }
+@keyframes t6 { 0%,64.00% { transform:translateX(0); } 69.33%,93% { transform:translateX(207px); } 100% { transform:translateX(207px); } }
+@keyframes n6 { 0%,69.33% { opacity:0; } 72.33%,93% { opacity:1; } 100% { opacity:0; } }
+@keyframes l6 { 0%,93% { opacity:1; } 100% { opacity:0; } }
+@media (prefers-reduced-motion: reduce) { * { animation:none !important; opacity:1 !important; } rect[style] { display:none; } }</style>
+<rect width="900" height="428" rx="22" fill="#1A1410"/>
+<rect width="900" height="52" rx="22" fill="#2A2018"/><rect y="30" width="900" height="22" fill="#2A2018"/>
+<circle cx="32" cy="26" r="8" fill="#F0768F"/><circle cx="58" cy="26" r="8" fill="#F6C84C"/><circle cx="84" cy="26" r="8" fill="#7DDBA8"/>
+<text x="450.0" y="33" text-anchor="middle" font-family="ui-monospace, 'SF Mono', Menlo, Consolas, 'Liberation Mono', monospace" font-size="17" fill="#B3A58F">hydrapot — quick start</text>
+<g style="animation: l0 15.0s linear infinite"><text x="44" y="104" font-family="ui-monospace, 'SF Mono', Menlo, Consolas, 'Liberation Mono', monospace" font-size="22"><tspan fill="#F6C84C">$</tspan><tspan fill="#FFF6E2"> pip install -e .</tspan></text>
+<rect x="58" y="76" width="253" height="40" fill="#1A1410" style="animation: t0 15.0s steps(17, end) infinite"/></g>
+<text x="301" y="104" font-family="ui-monospace, 'SF Mono', Menlo, Consolas, 'Liberation Mono', monospace" font-size="20" fill="#B3A58F" style="opacity:0; animation: n0 15.0s linear infinite"># install</text><g style="animation: l1 15.0s linear infinite"><text x="44" y="148" font-family="ui-monospace, 'SF Mono', Menlo, Consolas, 'Liberation Mono', monospace" font-size="22"><tspan fill="#F6C84C">$</tspan><tspan fill="#FFF6E2"> hp --init</tspan></text>
+<rect x="58" y="120" width="161" height="40" fill="#1A1410" style="animation: t1 15.0s steps(10, end) infinite"/></g>
+<text x="209" y="148" font-family="ui-monospace, 'SF Mono', Menlo, Consolas, 'Liberation Mono', monospace" font-size="20" fill="#B3A58F" style="opacity:0; animation: n1 15.0s linear infinite"># answer a few questions</text><g style="animation: l2 15.0s linear infinite"><text x="44" y="192" font-family="ui-monospace, 'SF Mono', Menlo, Consolas, 'Liberation Mono', monospace" font-size="22"><tspan fill="#F6C84C">$</tspan><tspan fill="#FFF6E2"> docker-compose up -d</tspan></text>
+<rect x="58" y="164" width="306" height="40" fill="#1A1410" style="animation: t2 15.0s steps(21, end) infinite"/></g>
+<text x="354" y="192" font-family="ui-monospace, 'SF Mono', Menlo, Consolas, 'Liberation Mono', monospace" font-size="20" fill="#B3A58F" style="opacity:0; animation: n2 15.0s linear infinite"># start Cowrie</text><g style="animation: l3 15.0s linear infinite"><text x="44" y="236" font-family="ui-monospace, 'SF Mono', Menlo, Consolas, 'Liberation Mono', monospace" font-size="22"><tspan fill="#F6C84C">$</tspan><tspan fill="#FFF6E2"> hp --router</tspan></text>
+<rect x="58" y="208" width="187" height="40" fill="#1A1410" style="animation: t3 15.0s steps(12, end) infinite"/></g>
+<text x="235" y="236" font-family="ui-monospace, 'SF Mono', Menlo, Consolas, 'Liberation Mono', monospace" font-size="20" fill="#B3A58F" style="opacity:0; animation: n3 15.0s linear infinite"># train it, pick a cost</text><g style="animation: l4 15.0s linear infinite"><text x="44" y="280" font-family="ui-monospace, 'SF Mono', Menlo, Consolas, 'Liberation Mono', monospace" font-size="22"><tspan fill="#F6C84C">$</tspan><tspan fill="#FFF6E2"> hp --run</tspan></text>
+<rect x="58" y="252" width="148" height="40" fill="#1A1410" style="animation: t4 15.0s steps(9, end) infinite"/></g>
+<text x="196" y="280" font-family="ui-monospace, 'SF Mono', Menlo, Consolas, 'Liberation Mono', monospace" font-size="20" fill="#B3A58F" style="opacity:0; animation: n4 15.0s linear infinite"># start the honeypot</text><g style="animation: l5 15.0s linear infinite"><text x="44" y="324" font-family="ui-monospace, 'SF Mono', Menlo, Consolas, 'Liberation Mono', monospace" font-size="22"><tspan fill="#F6C84C">$</tspan><tspan fill="#FFF6E2"> hp --dashboard-passwd</tspan></text>
+<rect x="58" y="296" width="319" height="40" fill="#1A1410" style="animation: t5 15.0s steps(22, end) infinite"/></g>
+<text x="367" y="324" font-family="ui-monospace, 'SF Mono', Menlo, Consolas, 'Liberation Mono', monospace" font-size="20" fill="#B3A58F" style="opacity:0; animation: n5 15.0s linear infinite"># make your login</text><g style="animation: l6 15.0s linear infinite"><text x="44" y="368" font-family="ui-monospace, 'SF Mono', Menlo, Consolas, 'Liberation Mono', monospace" font-size="22"><tspan fill="#F6C84C">$</tspan><tspan fill="#FFF6E2"> hp --dashboard</tspan></text>
+<rect x="58" y="340" width="227" height="40" fill="#1A1410" style="animation: t6 15.0s steps(15, end) infinite"/></g>
+<text x="275" y="368" font-family="ui-monospace, 'SF Mono', Menlo, Consolas, 'Liberation Mono', monospace" font-size="20" fill="#B3A58F" style="opacity:0; animation: n6 15.0s linear infinite"># open HydraSentinel</text>
+</svg>
