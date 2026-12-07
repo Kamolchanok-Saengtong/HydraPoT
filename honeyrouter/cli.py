@@ -414,7 +414,7 @@ def _use_in_config() -> None:
 
 
 def approve(which: str, omega: float) -> str:
-    """Record the choice. Writes a file, changes nothing else."""
+    """Record the choice and switch config.yaml to routing.mode: smart_router."""
     state = _read_state()
     state["approved"] = {"at": time.strftime("%Y-%m-%d %H:%M:%S"),
                          "policy": which, "omega": float(omega)}
@@ -459,8 +459,8 @@ def print_status() -> dict:
     if s["approved"]:
         a = s["approved"]
         print(f"    approved   {a['policy']} @ omega={a['omega']} on {a['at']}")
-    print("\n    Approval is recorded only. The honeypot routes with "
-          "routing.fi_routing\n    from config.yaml until the router is wired in.\n")
+    print("\n    hp --run routes with the approved router while routing.mode is "
+          "smart_router;\n    user_control routes by routing.fi_routing instead.\n")
     return s
 
 
@@ -605,8 +605,7 @@ def _interactive():
                            default=True).ask():
         path = approve(which, omega)
         print(f"\n  Approved. Written to {os.path.relpath(path, _ROOT)}")
-        print("  Nothing else changed — the honeypot still uses "
-              "routing.fi_routing.\n")
+        print("  hp --run routes with it from the next start.\n")
 
 
 def main():
