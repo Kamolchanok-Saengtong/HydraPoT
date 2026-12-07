@@ -1,5 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="900" height="428" viewBox="0 0 900 428" role="img" aria-label="Quick start: pip install -e ., hp --init, docker-compose up -d, hp --router, hp --run, hp --dashboard">
-<style>@keyframes t0 { 0%,0.00% { transform:translateX(0); } 5.33%,93% { transform:translateX(233px); } 100% { transform:translateX(233px); } }
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="428" viewBox="0 0 900 428" role="img" aria-label="Quick start: pip install -e &quot;.[local-model]&quot;, hp --init, docker-compose up -d cowrie, hp --router, hp --run, hp --dashboard-passwd, hp --dashboard">
+<style>@keyframes t0 { 0%,0.00% { transform:translateX(0); } 5.33%,93% { transform:translateX(431px); } 100% { transform:translateX(431px); } }
 @keyframes n0 { 0%,5.33% { opacity:0; } 8.33%,93% { opacity:1; } 100% { opacity:0; } }
 @keyframes l0 { 0%,93% { opacity:1; } 100% { opacity:0; } }
 @keyframes t1 { 0%,10.67% { transform:translateX(0); } 16.00%,93% { transform:translateX(141px); } 100% { transform:translateX(141px); } }
@@ -25,9 +25,9 @@
 <rect width="900" height="52" rx="22" fill="#2A2018"/><rect y="30" width="900" height="22" fill="#2A2018"/>
 <circle cx="32" cy="26" r="8" fill="#F0768F"/><circle cx="58" cy="26" r="8" fill="#F6C84C"/><circle cx="84" cy="26" r="8" fill="#7DDBA8"/>
 <text x="450.0" y="33" text-anchor="middle" font-family="ui-monospace, 'SF Mono', Menlo, Consolas, 'Liberation Mono', monospace" font-size="17" fill="#B3A58F">hydrapot — quick start</text>
-<g style="animation: l0 15.0s linear infinite"><text x="44" y="104" font-family="ui-monospace, 'SF Mono', Menlo, Consolas, 'Liberation Mono', monospace" font-size="22"><tspan fill="#F6C84C">$</tspan><tspan fill="#FFF6E2"> pip install -e .</tspan></text>
-<rect x="58" y="76" width="253" height="40" fill="#1A1410" style="animation: t0 15.0s steps(17, end) infinite"/></g>
-<text x="301" y="104" font-family="ui-monospace, 'SF Mono', Menlo, Consolas, 'Liberation Mono', monospace" font-size="20" fill="#B3A58F" style="opacity:0; animation: n0 15.0s linear infinite"># install</text><g style="animation: l1 15.0s linear infinite"><text x="44" y="148" font-family="ui-monospace, 'SF Mono', Menlo, Consolas, 'Liberation Mono', monospace" font-size="22"><tspan fill="#F6C84C">$</tspan><tspan fill="#FFF6E2"> hp --init</tspan></text>
+<g style="animation: l0 15.0s linear infinite"><text x="44" y="104" font-family="ui-monospace, 'SF Mono', Menlo, Consolas, 'Liberation Mono', monospace" font-size="22"><tspan fill="#F6C84C">$</tspan><tspan fill="#FFF6E2"> pip install -e ".[local-model]"</tspan></text>
+<rect x="58" y="76" width="451" height="40" fill="#1A1410" style="animation: t0 15.0s steps(32, end) infinite"/></g>
+<text x="499" y="104" font-family="ui-monospace, 'SF Mono', Menlo, Consolas, 'Liberation Mono', monospace" font-size="20" fill="#B3A58F" style="opacity:0; animation: n0 15.0s linear infinite"># install</text><g style="animation: l1 15.0s linear infinite"><text x="44" y="148" font-family="ui-monospace, 'SF Mono', Menlo, Consolas, 'Liberation Mono', monospace" font-size="22"><tspan fill="#F6C84C">$</tspan><tspan fill="#FFF6E2"> hp --init</tspan></text>
 <rect x="58" y="120" width="161" height="40" fill="#1A1410" style="animation: t1 15.0s steps(10, end) infinite"/></g>
 <text x="209" y="148" font-family="ui-monospace, 'SF Mono', Menlo, Consolas, 'Liberation Mono', monospace" font-size="20" fill="#B3A58F" style="opacity:0; animation: n1 15.0s linear infinite"># answer a few questions</text><g style="animation: l2 15.0s linear infinite"><text x="44" y="192" font-family="ui-monospace, 'SF Mono', Menlo, Consolas, 'Liberation Mono', monospace" font-size="22"><tspan fill="#F6C84C">$</tspan><tspan fill="#FFF6E2"> docker-compose up -d cowrie</tspan></text>
 <rect x="58" y="164" width="398" height="40" fill="#1A1410" style="animation: t2 15.0s steps(28, end) infinite"/></g>

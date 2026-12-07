@@ -48,8 +48,8 @@ session state, so the attacker sees one consistent machine.
 ```bash
 git clone https://github.com/Kamolchanok-Saengtong/HydraPoT.git
 cd HydraPoT
-python -m venv .venv && source .venv/bin/activate
-pip install -e .
+python3.10 -m venv .venv && source .venv/bin/activate   # Python 3.10+
+pip install -e ".[local-model]"   # the extra compiles the local GGUF model's runtime
 
 hp --init                # 1. answer a few questions; writes config.yaml
 docker-compose up -d cowrie   # 2. start Cowrie only (Compose v2: docker compose up -d cowrie)
