@@ -35,7 +35,7 @@ python3.10 -m venv .venv && source .venv/bin/activate
 pip install -e ".[local-model]"       # drop [local-model] if you will not run a GGUF model
 cp .env.example .env                   # API keys go here, never in config.yaml
 hp --init                              # wizard -> config.yaml, ends with the Honey Router step
-docker compose up -d cowrie            # or docker-compose
+docker-compose up -d cowrie            # Compose v2: docker compose up -d cowrie
 hp --router                            # train + approve the Honey Router (if --init skipped it)
 hp --run                               # honeypot on port 2223 (preflight checks first)
 ```
@@ -56,11 +56,11 @@ This is the step to show: **edit `config.yaml`, then rebuild Cowrie's `fs.pickle
    `@HF_TOKEN@` in a decoy are replaced with random fakes. `@CANARY_URL@` becomes the canary link.
 2. Rebuild. **Easy way:** just run `hp --run`. It sees that config.yaml changed, prints
    "the machine in config.yaml changed - rebuilding what attackers see", regenerates the pickle
-   and restarts Cowrie.
+   and recreates the Cowrie container.
 3. **Manual way (to show what the pickle is):**
    ```bash
    python plugins/cowrie_fs.py          # writes plugins/cowrie/fs.pickle, prints one line per file
-   docker compose restart cowrie
+   docker-compose up -d --force-recreate cowrie     # Compose v2: docker compose ...
    ```
 4. Check it as an attacker would:
    ```bash
@@ -117,7 +117,7 @@ Then `./reset_soc_page.sh`.
 ### Canary trap setup (once, before step 1)
 ```bash
 export HYDRAPOT_CANARY_URL=http://<this-machine-ip>:8099/canary/<random-token>   # start.sh does this
-python plugins/cowrie_fs.py && docker compose restart cowrie                     # bake it into the pickle
+python plugins/cowrie_fs.py && docker-compose up -d --force-recreate cowrie   # bake the link into the pickle (Compose v2: docker compose ...)
 n8n import:workflow --input=demo/workflow_canary.json                            # start.sh does this
 ```
 It only shows a real address if the attacker's device can reach this machine. In the demo the
