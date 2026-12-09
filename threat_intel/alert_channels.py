@@ -190,6 +190,21 @@ class AlertManager:
             raise RuntimeError(f"env {cfg.get('webhook_env')} not set")
         self._post_json(url, {"content": f"**{msg['title']}**\n```{msg['body']}```"})
 
+    def _send_teams(self, cfg, msg, event):
+        """Microsoft Teams: a Power Automate / Workflows webhook takes an Adaptive Card."""
+        url = _env(cfg.get("webhook_env"))
+        if not url:
+            raise RuntimeError(f"env {cfg.get('webhook_env')} not set")
+        colour = {"critical": "Attention", "high": "Warning"}.get(msg["sev"], "Default")
+        facts = [{"title": k.strip(), "value": v.strip()}
+                 for k, _, v in (ln.partition(":") for ln in msg["body"].splitlines()) if v.strip()]
+        card = {"type": "AdaptiveCard", "version": "1.4",
+                "body": [{"type": "TextBlock", "size": "Large", "weight": "Bolder", "wrap": True,
+                          "color": colour, "text": msg["title"]},
+                         {"type": "FactSet", "facts": facts}]}
+        self._post_json(url, {"type": "message", "attachments": [
+            {"contentType": "application/vnd.microsoft.card.adaptive", "contentUrl": None, "content": card}]})
+
     def _send_telegram(self, cfg, msg, event):
         token = _env(cfg.get("bot_token_env"))
         chat = _env(cfg.get("chat_id_env"))

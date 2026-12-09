@@ -41,6 +41,14 @@ channels:
     enabled: false
     webhook_env: SLACK_WEBHOOK_URL
 
+  # ── Microsoft Teams ────────────────────────────────────────────────────────
+  # In Teams: channel > Workflows > "Post to a channel when a webhook request is
+  # received", copy the URL, then:
+  #   export TEAMS_WEBHOOK_URL="https://prod-xx.westus.logic.azure.com/workflows/..."
+  teams:
+    enabled: false
+    webhook_env: TEAMS_WEBHOOK_URL
+
   # ── Discord ────────────────────────────────────────────────────────────────
   # Server Settings > Integrations > Webhooks > New Webhook > Copy URL, then:
   #   export DISCORD_WEBHOOK_URL="https://discord.com/api/webhooks/..."
