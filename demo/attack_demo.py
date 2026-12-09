@@ -116,7 +116,7 @@ def open_bait(text):
     """The attacker pastes the link from the notes into a browser on THEIR machine,
     outside the SSH session: that request reaches the canary with their real address."""
     import re, urllib.request
-    m = re.search(r"http://\S+/canary/[0-9a-f]+", text)
+    m = re.search(r"http://\S+/r/[0-9a-f]+", text)
     if not m:
         return
     print(f"   [attacker's laptop] opening {m.group(0)}")

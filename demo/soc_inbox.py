@@ -6,9 +6,8 @@ from datetime import datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 CAT = json.load(open("/mnt/data-partition/honeypot/threat_intel/mitre_catalog.json"))
-BOX = {"soc": [], "firewall": [], "canary": []}
+BOX = {"soc": [], "firewall": []}
 FEED = {}      # indicator -> {"type","first_seen","why"}; served as /blocklist.txt
-N8N_CANARY = "http://127.0.0.1:5678/webhook/canary"
 # What the SOAR reports back goes to HydraPoT's production API; HydraSentinel's SOAR page reads it from there.
 API_REPORT = "http://127.0.0.1:8052/api/v1/soar/report"
 
@@ -71,16 +70,6 @@ def feed_text():
             "# pull this URL from any firewall, proxy or EDR that accepts a plain-text blocklist"]
     return "\n".join(head + [f"{v}  # {m['type']} {m['first_seen']} {m['why']}" for v, m in FEED.items()]) + "\n"
 
-def canary_forward(hit):
-    import threading, urllib.request
-    def go():
-        try:
-            urllib.request.urlopen(urllib.request.Request(N8N_CANARY, json.dumps(hit).encode(),
-                                   {"Content-Type": "application/json"}), timeout=10).read()
-        except Exception as exc:
-            print("canary forward failed:", exc, flush=True)
-    threading.Thread(target=go, daemon=True).start()
-
 PAGE = open(os.path.join(os.path.dirname(__file__), "page.html")).read()
 
 class H(BaseHTTPRequestHandler):
@@ -105,17 +94,15 @@ class H(BaseHTTPRequestHandler):
                 BOX["soc"].append({**d, "decision": "", "labels": ""})
             self._send(b'{"ok":true}', "application/json"); return
         if self.path.startswith("/blocklist"):
-            token = open(os.path.join(os.path.dirname(__file__), ".canary_token")).read().strip() if os.path.exists(os.path.join(os.path.dirname(__file__), ".canary_token")) else "-"
+            tf = "/mnt/data-partition/honeypot/data/canary_token"      # HydraPoT's own bait token
+            token = open(tf).read().strip() if os.path.exists(tf) else "-"
             # our own bait link and link-local metadata addresses are not attacker infrastructure
             vals = [v for v in d.get("iocs") or [] if token not in v and "169.254." not in v and "w3.org" not in v]
             added = feed_add([d.get("attacker_ip")] + vals, "alert " + str(d.get("key") or "")[-12:])
             soar_log({"type": "blocklist", "key": d.get("key"), "added": added, "total": len(FEED), "at": d["at"], "ts": d["ts"]})
             self._send(json.dumps({"ok": True, "added": added, "total": len(FEED)}).encode(), "application/json"); return
-        if self.path.startswith("/canary-report"):
-            soar_log({"type": "canary_report", "token": d.get("token"), "teams": d.get("teams"), "at": d["at"], "ts": d["ts"]})
-            self._send(b'{"ok":true}', "application/json"); return
         if self.path.startswith("/reset"):
-            BOX["soc"].clear(); BOX["firewall"].clear(); BOX["canary"].clear(); FEED.clear()
+            BOX["soc"].clear(); BOX["firewall"].clear(); FEED.clear()
         elif self.path.startswith("/report"):
             soar_log({"type": "report", "key": d.get("key"), "teams": d.get("teams"), "at": d["at"], "ts": d["ts"]})
         else:
@@ -139,17 +126,6 @@ class H(BaseHTTPRequestHandler):
     def do_GET(self):
         if self.path.startswith("/blocklist.txt"):
             self._send(feed_text().encode(), "text/plain; charset=utf-8")
-        elif self.path.startswith("/canary/"):
-            # The attacker opened the bait on their own machine: this request carries THEIR address.
-            h = self.headers
-            hit = {"token": self.path.split("/canary/")[1].split("?")[0], "ip": self.client_address[0],
-                   "forwarded_for": h.get("X-Forwarded-For", ""), "user_agent": h.get("User-Agent", ""),
-                   "language": h.get("Accept-Language", ""), "at": datetime.now().strftime("%H:%M:%S"),
-                   "ts": datetime.now().timestamp()}
-            BOX["canary"].append(hit)
-            soar_log({"type": "canary", **hit})
-            canary_forward(hit)
-            self._send(b"<html><body>Restoring archive... please wait.</body></html>", "text/html")
         elif self.path.startswith("/data"):
             self._send(json.dumps({"now": datetime.now().timestamp(), **BOX,
                                    "feed": [{"value": k, **v} for k, v in FEED.items()]}).encode(), "application/json")

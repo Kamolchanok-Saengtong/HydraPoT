@@ -9,17 +9,11 @@ up 8052 || (cd $HP && HP_IOC_TTL_SEC=5 nohup honeypot_new/bin/python -m uvicorn 
 if ! up 5678; then
   . $DEMO/n8n_env.sh
   $D/app/node_modules/.bin/n8n import:workflow --input=$DEMO/workflow.json >/dev/null 2>&1
-  $D/app/node_modules/.bin/n8n import:workflow --input=$DEMO/workflow_canary.json >/dev/null 2>&1
   $D/app/node_modules/.bin/n8n update:workflow --id=hydrapotsoar01 --active=true >/dev/null 2>&1
-  $D/app/node_modules/.bin/n8n update:workflow --id=hydrapotcanary01 --active=true >/dev/null 2>&1
   nohup $D/app/node_modules/.bin/n8n start > $D/n8n.log 2>&1 &
 fi
 if ! up 2223; then
-  # where the bait file phones home: this machine's address, port of the SOC page
-  [ -f $DEMO/.canary_token ] || python3 -c 'import uuid;print(uuid.uuid4().hex)' > $DEMO/.canary_token
-  export HYDRAPOT_CANARY_URL=http://$(hostname -I | cut -d' ' -f1):8099/canary/$(cat $DEMO/.canary_token)
-  echo $HYDRAPOT_CANARY_URL > $DEMO/.canary_url
-  cd $HP && export HYDRAPOT_CANARY_URL
+  cd $HP
   nohup honeypot_new/bin/hp --run > $D/hp_run.log 2>&1 &
 fi
 echo "n8n    http://<this-machine>:5678   (workflow: HydraPoT SOAR playbook)"

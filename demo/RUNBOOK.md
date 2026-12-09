@@ -13,8 +13,7 @@ cd /mnt/data-partition/honeypot && source honeypot_new/bin/activate
 | `start.sh` / `stop.sh` | Start / stop the demo stack (SOC page, API, n8n, honeypot) by port |
 | `attack_demo.py` | The one attack script. Run it **twice**. `--check` rule-tests it, `--last` re-checks the newest session |
 | `workflow.json` | n8n alert playbook (18 numbered nodes in 5 stages) |
-| `workflow_canary.json` | n8n canary-trap playbook |
-| `soc_inbox.py` + `page.html` | Stand-in SOC page (port 8099), threat feed `/blocklist.txt`, canary endpoint |
+| `soc_inbox.py` + `page.html` | Prototype SOC page (port 8099) and the threat feed `/blocklist.txt` |
 | `block_ip.sh` | Active defense. Dry run: prints `sudo ufw insert 1 deny from <ip>` |
 | `keys.env` | Git-ignored. Teams webhook URL (and optional AbuseIPDB / VirusTotal keys). Template: `keys.env.example` |
 | `reset_soc_page.sh` | Empty the SOC page and the feed before a take |
@@ -67,7 +66,7 @@ This is the step to show: **edit `config.yaml`, then rebuild Cowrie's `fs.pickle
    ssh -p 2223 root@127.0.0.1           # password: admin
    ls /home/mlops && cat /home/mlops/admin_backup_notes.txt
    ```
-**If you change `HYDRAPOT_CANARY_URL`, rebuild with the manual way** (the link is baked into the pickle).
+If you change the canary address in `config.yaml`, `hp --run` rebuilds the pickle by itself.
 
 ## 4. Connect the SOAR, the SOC page and Teams (production settings)
 All three destinations are HydraPoT alert channels, declared in `threat_intel/alerts.yml`.
@@ -120,25 +119,34 @@ Then `./reset_soc_page.sh`.
 7. **HydraSentinel, SOAR page (1 min):** every connection active, how many each has sent, and what
    information each carries.
 
-### Canary trap: which file is where
+### Canary trap (production feature, not demo)
+**Enable it:** `config.yaml`, at the bottom:
+```yaml
+canary:
+  enabled: true
+  port: 8097
+  public_url: ""     # blank = this machine's address; in production your public domain
+```
+Then `hp --run`. It rebuilds the fake filesystem with the bait link and starts the listener
+(`[HydraPot] canary listening on :8097  bait link http://<ip>:8097/r/<token>`).
+
 | What | Where |
 |---|---|
-| The bait the attacker sees | inside the honeypot: `/home/mlops/admin_backup_notes.txt` |
+| Settings | `config.yaml` -> `canary:` |
+| Bait the attacker sees | inside the honeypot: `/home/mlops/admin_backup_notes.txt` |
 | Its text, with the `@CANARY_URL@` placeholder | `plugins/decoys/admin_backup_notes.txt` |
-| Declares the file in the fake filesystem | `config.yaml` -> `filesystem: -> files: -> /home/mlops/admin_backup_notes.txt` |
-| Where the link points | env `HYDRAPOT_CANARY_URL` (`start.sh` sets it and saves it in `demo/.canary_url`; token in `demo/.canary_token`) |
-| Built into Cowrie | `plugins/cowrie/fs.pickle`, made by `plugins/cowrie_fs.py` (`hp --run` rebuilds when the URL changes) |
-| Listener that catches the open | `demo/soc_inbox.py` (`/canary/<token>`), the stand-in for a service such as Canarytokens |
-| n8n workflow that alerts | `demo/workflow_canary.json` ("HydraPoT canary trap") |
-| Where you see the result | SOC page "Canary trap" panel, Teams "CANARY TRIPPED" card, HydraSentinel SOAR page |
+| Declared as a file | `config.yaml` -> `filesystem: -> files:` |
+| Link and token | built by `core/canary.py`; token kept in `data/canary_token` |
+| Listener (runs inside `hp --run`) | `core/canary.py`, path `/r/<token>` |
+| Hits recorded in | `data/logs/canary_hits.jsonl` |
+| Alert on a trip | `canary-tripped`, sent to every enabled channel in `threat_intel/alerts.yml` |
+| Where you see it | Teams card, SOC page incident, HydraSentinel SOAR page "Canary trap" |
 
 How to show it:
-1. SSH in, `cat /home/mlops/admin_backup_notes.txt`, copy the link.
-2. Open the link in a browser on **another device** (your phone on the same Wi-Fi) or run `attack_demo.py`,
-   which opens it from "the attacker's laptop".
-3. The SOC page and Teams show the real IP, the browser and the language.
-To change the link: `export HYDRAPOT_CANARY_URL=...` and run `hp --run`; it notices and rebuilds.
-It only shows a real address if the opener can reach this machine; the demo's "laptop" is this machine.
+1. `ssh -p 2223 root@127.0.0.1`, `cat /home/mlops/admin_backup_notes.txt`, copy the link.
+2. Open the link on **another device** (your phone, same Wi-Fi), or let `attack_demo.py` open it.
+3. Teams and the SOC page show the real IP, browser and language.
+It only reveals a real address if the opener can reach this machine on port 8097.
 
 ## 7. Rule test (optional, shows the detection rules)
 ```bash
@@ -156,8 +164,8 @@ Sources: Atomic Red Team (Red Canary, MIT) and the AWS CLI reference; credited i
 | Teams card missing | No internet or wrong `TEAMS_WEBHOOK_URL`; check `data/logs/alert_deliveries.jsonl` for `teams` / `sent` |
 | `docker-compose ... ContainerConfig` error | Compose v1 bug on recreate: `docker rm -f honeypot_cowrie_1` then `docker-compose up -d cowrie` |
 | SOAR page not in HydraSentinel | Restart the dashboard (section 5) |
-| Canary link does not open | The device cannot reach this machine on port 8099; check the IP in `.canary_url` |
-| Canary link wrong or old | Re-export `HYDRAPOT_CANARY_URL`, rebuild the pickle (section 3) |
+| Canary link does not open | The device cannot reach this machine on port 8097; check the link in the bait file |
+| Canary link wrong or old | Change `canary.public_url` in config.yaml and run `hp --run` (it rebuilds) |
 | IOC list empty on the SOC card | API IOC cache; `start.sh` starts the API with `HP_IOC_TTL_SEC=5` |
 
 ## 9. Undo after the demo

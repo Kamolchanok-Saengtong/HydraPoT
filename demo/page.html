@@ -8,7 +8,7 @@ h1{font-size:28px;margin:0;letter-spacing:.3px}h1 b{color:var(--amber)}
 .live{margin-left:auto;display:flex;align-items:center;gap:10px;color:var(--mut);font-size:17px}
 .dot{width:12px;height:12px;border-radius:50%;background:var(--green);box-shadow:0 0 0 0 #5be3a188;animation:pulse 1.6s infinite}
 @keyframes pulse{70%{box-shadow:0 0 0 14px #5be3a100}100%{box-shadow:0 0 0 0 #5be3a100}}
-.tiles{display:grid;grid-template-columns:repeat(5,1fr);gap:18px;padding:24px 40px 0}
+.tiles{display:grid;grid-template-columns:repeat(4,1fr);gap:18px;padding:24px 40px 0}
 .tile{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px 22px}
 .tile .n{font-size:46px;font-weight:800;color:var(--amber);line-height:1}.tile .l{color:var(--mut);font-size:15px;letter-spacing:1.5px;margin-top:6px}
 main{display:grid;grid-template-columns:1.6fr 1fr;gap:24px;padding:24px 40px 40px}
@@ -42,19 +42,18 @@ h2{font-size:15px;letter-spacing:2px;color:var(--mut);margin:0 0 12px}
  <div class=tile><div class=n id=n2>0</div><div class=l>FIREWALL BLOCKS REQUESTED</div></div>
  <div class=tile><div class=n id=n3>0</div><div class=l>ATT&amp;CK TECHNIQUES SEEN</div></div>
  <div class=tile><div class=n id=n4>0</div><div class=l>INDICATORS IN THREAT FEED</div></div>
- <div class=tile><div class=n id=n5>0</div><div class=l>CANARY TRIPS</div></div>
 </div>
-<main><section><h2>INCIDENTS</h2><div id=soc></div></section><section><h2>FIREWALL — DENY RULES (simulated)</h2><div id=fw></div><h2 style="margin-top:26px">THREAT FEED: <a href="/blocklist.txt" style="color:var(--amber)">/blocklist.txt</a></h2><div id=feed></div><h2 style="margin-top:26px">CANARY TRAP: ATTACKER'S REAL ADDRESS</h2><div id=can></div></section></main>
+<main><section><h2>INCIDENTS</h2><div id=soc></div></section><section><h2>FIREWALL — DENY RULES (simulated)</h2><div id=fw></div><h2 style="margin-top:26px">THREAT FEED: <a href="/blocklist.txt" style="color:var(--amber)">/blocklist.txt</a></h2><div id=feed></div></section></main>
 <script>
 const e=s=>String(s??'').replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));
 let sig='',seen=new Set();
 async function tick(){
   const d=await (await fetch('/data')).json();
   document.getElementById('clock').textContent=new Date().toLocaleTimeString();
-  const ns=JSON.stringify([d.soc.map(i=>i.ts),d.firewall.map(i=>i.ts),d.feed.length,d.canary.map(i=>i.ts)]);
+  const ns=JSON.stringify([d.soc.map(i=>i.ts),d.firewall.map(i=>i.ts),d.feed.length]);
   if(ns===sig) return; sig=ns;
   const all=new Set();d.soc.forEach(i=>i.techniques.forEach(t=>all.add(t.id)));
-  n4.textContent=d.feed.length;n5.textContent=d.canary.length;n1.textContent=d.soc.length;n2.textContent=d.firewall.length;n3.textContent=all.size;
+  n4.textContent=d.feed.length;n1.textContent=d.soc.length;n2.textContent=d.firewall.length;n3.textContent=all.size;
   soc.innerHTML=d.soc.length?[...d.soc].reverse().map(i=>{
     const fresh=!seen.has(i.ts);
     const dec=(i.decision||'').toUpperCase();
@@ -73,7 +72,6 @@ async function tick(){
   d.soc.forEach(i=>seen.add(i.ts));
   fw.innerHTML=d.firewall.length?[...d.firewall].reverse().map(i=>`<div class=fw><div class=t>${e(i.title)}</div><div class=meta>${e(i.detail)}<br>${e(i.at)}</div></div>`).join(''):'<div class=empty>No block requests yet.</div>';
   feed.innerHTML=d.feed.length?`<div class=term><div class=th>pulled by other machines with: curl http://&lt;this-host&gt;:8099/blocklist.txt</div>${d.feed.map(f=>`<div class=row style="grid-template-columns:70px 1fr 90px"><span class=tc>${e(f.type)}</span><span class=cm>${e(f.value)}</span><span class=sq>${e(f.first_seen.slice(11))}</span></div>`).join('')}</div>`:'<div class=empty>Feed is empty. Indicators appear when an alert is handled.</div>';
-  can.innerHTML=d.canary.length?[...d.canary].reverse().map(c=>`<div class=fw style="border-left-color:var(--red)"><div class=t>BAIT OPENED · ${e(c.at)}</div><div class=kv><span>REAL IP</span><b>${e(c.ip)}</b><span>VIA PROXY</span><b>${e(c.forwarded_for||'none')}</b></div><div class=meta>${e(c.user_agent)}<br>lang ${e(c.language||'?')}</div></div>`).join(''):'<div class=empty>No bait opened yet. It fires when an attacker opens the link from admin_backup_notes.txt.</div>';
 }
 tick();setInterval(tick,1000);
 </script>
