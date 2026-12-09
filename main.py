@@ -173,7 +173,10 @@ def _machine_fingerprint() -> str:
             "system_state": raw.get("system_state"), "filesystem": raw.get("filesystem")}
     h = hashlib.sha256(repr(sorted(keep.items(), key=lambda kv: kv[0])).encode())
     # the canary link is baked into a decoy file, so a new address must rebuild the machine
-    h.update(os.environ.get("HYDRAPOT_CANARY_URL", "").encode())
+    from core import canary
+    from core.config_loader import load_config
+    _c = load_config().canary
+    h.update((canary.link(_c) if _c.enabled else "").encode())
     plugins = os.path.join(_HERE, "plugins")
     for base in ("decoys", os.path.join("cowrie", "processes.json"), "snapshot"):
         target = os.path.join(plugins, base)
@@ -402,6 +405,11 @@ def main():
         _start_alert_sweeper(plugins)
         print(f"[HydraPot] alert sweep every {ALERT_SWEEP_SEC}s -> "
               f"{', '.join(_am._enabled_channels())}")
+
+    if config.canary.enabled:
+        from core import canary
+        if canary.start(config.canary, _get_alert_manager()):
+            print(f"[HydraPot] canary listening on :{config.canary.port}  bait link {canary.link(config.canary)}")
 
     try:
         start_server(

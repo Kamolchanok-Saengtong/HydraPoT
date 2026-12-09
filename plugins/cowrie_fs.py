@@ -234,7 +234,12 @@ options edns0 trust-ad
 """
 
 
-def _fill_decoys(text: str, seed: str) -> str:
+def _canary_link(conf) -> str:
+    from core import canary
+    return canary.link(conf.canary) if conf.canary.enabled else ""
+
+
+def _fill_decoys(text: str, seed: str, canary_link: str = "") -> str:
     """Swap the @NAME@ placeholders in a decoy file for random fake values.
 
     Kept out of git on purpose: a literal key-shaped string, fake or not, is
@@ -255,8 +260,8 @@ def _fill_decoys(text: str, seed: str) -> str:
         rng = random.Random(f"{seed}{name}{k}")
         return prefix + "".join(rng.choice(alphabet) for _ in range(length))
     text = re.sub(r"@(" + "|".join(pools) + r")@", one, text)
-    # Canary bait: where the attacker's own machine phones home. Operator-supplied.
-    return text.replace("@CANARY_URL@", os.environ.get("HYDRAPOT_CANARY_URL", "http://backup.corp.invalid/restore"))
+    # Canary bait (core/canary.py): where the attacker's own machine phones home.
+    return text.replace("@CANARY_URL@", canary_link or "http://backup.corp.invalid/restore")
 
 
 _DEB_ARCH = {"x86_64": "amd64", "aarch64": "arm64"}
@@ -576,7 +581,7 @@ def main() -> None:
         if spec.get("source"):
             # contents kept as a file beside the generator, relative to plugins/
             with open(os.path.join(_HERE, spec.pop("source")), encoding="utf-8") as fh:
-                spec["content"] = _fill_decoys(fh.read(), conf.honeypot.hostname)
+                spec["content"] = _fill_decoys(fh.read(), conf.honeypot.hostname, _canary_link(conf))
         what = add_file(root, path, spec)
         size = spec.get("size", len(spec.get("content") or ""))
         print(f"  file   {path:<42} {what}, size {size}")
