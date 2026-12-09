@@ -22,6 +22,7 @@ from core import storage
 
 _ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 SOAR_LOG = os.path.join(_ROOT, "data", "logs", "soar_actions.jsonl")
+DELIVERY_LOG = os.path.join(_ROOT, "data", "logs", "alert_deliveries.jsonl")
 RULES_DIR = os.path.join(_ROOT, "threat_intel", "rules")
 CHANNELS = os.path.join(_ROOT, "threat_intel", "alerts.yml")
 
@@ -61,6 +62,25 @@ def _soar():
         elif r.get("key"):
             by_key.setdefault(r["key"], {}).update({k: v for k, v in r.items() if v not in (None, "")})
     return by_key, firewall
+
+
+def _deliveries():
+    """{channel: [sent, failed, last_time]} from HydraPoT's own delivery log."""
+    out = {}
+    try:
+        with open(DELIVERY_LOG, encoding="utf-8") as fh:
+            lines = fh.read().splitlines()
+    except OSError:
+        return out
+    for line in lines:
+        try:
+            r = json.loads(line)
+        except ValueError:
+            continue
+        c = out.setdefault(r.get("channel"), [0, 0, 0.0])
+        c[0 if r.get("result") == "sent" else 1] += 1
+        c[2] = max(c[2], r.get("ts") or 0)
+    return out
 
 
 def _rules_for(sink):
@@ -134,11 +154,17 @@ def build_response_page():
     hook_on = bool((sinks.get("channels") or {}).get("enabled")) and bool((chans.get("webhook") or {}).get("enabled"))
     reports = list(soar.values())
     playbook_on = bool(reports)
-    teams_on = bool(reports) and reports[-1].get("teams") == "delivered"
+    # config decides active; the dashboard process need not hold the webhook secret itself
+    teams_cfg = bool((chans.get("teams") or {}).get("enabled")) and bool((sinks.get("channels") or {}).get("enabled"))
+    teams_soar = sum(1 for r in reports if r.get("teams") == "delivered") + sum(1 for r in canary_rep if r.get("teams") == "delivered")
+    teams_on = teams_cfg or teams_soar > 0
     fw_on = bool(firewall)
+    deliv = _deliveries()
     sent = [a for a in alerts if a.get("routed_at") and a.get("alert_rule") in hook_rules]
+    hook_sent = deliv.get("webhook", [len(sent)])[0]
+    teams_own = deliv.get("teams", [0, 0, 0])[0]
     last = max((a["routed_at"] for a in sent), default=None)
-    teams_sent = sum(1 for r in reports if r.get("teams") == "delivered") + sum(1 for r in canary_rep if r.get("teams") == "delivered")
+    teams_sent = teams_own + teams_soar
     feed_on = bool(feed_ev)
     feed_total = feed_ev[-1].get("total", 0) if feed_ev else 0
     canary_on = bool(canary_rep) or bool(canary_ev)
@@ -148,7 +174,7 @@ def build_response_page():
         html.Div(className="metric-card", children=[html.Div("Connections active", className="metric-label"),
                                                     html.Div(f"{n_active} / 6", className="metric-value")]),
         html.Div(className="metric-card", children=[html.Div("Alerts sent to SOAR", className="metric-label"),
-                                                    html.Div(str(len(sent)), className="metric-value")]),
+                                                    html.Div(str(hook_sent), className="metric-value")]),
         html.Div(className="metric-card", children=[html.Div("Last alert sent", className="metric-label"),
                                                     html.Div(last[11:19] if last else "\u2014", className="metric-value")]),
         html.Div(className="metric-card", children=[html.Div("Teams cards sent", className="metric-label"),
@@ -176,9 +202,9 @@ def build_response_page():
                                       "distinct sources", "last seen"]),
                ("THE PLAYBOOK THEN PULLS FROM HYDRAPOT", ["attacker IP", "MITRE ATT&CK techniques", "ATT&CK tactics",
                                                           "extracted IOCs"], "var(--lav)")],
-              count=len(sent), count_label="alerts sent"),
-        _card("Microsoft Teams", "A summary card posted by the playbook", "mint", teams_on,
-              "delivered by the SOAR" if teams_on else "no delivery reported yet",
+              count=hook_sent, count_label="alerts sent"),
+        _card("Microsoft Teams", "HydraPoT's own alert card, plus the SOAR's response card", "mint", teams_on,
+              f"alerts.yml channel: {'enabled' if teams_cfg else 'off'} | HydraPoT sent {teams_own} | SOAR sent {teams_soar}",
               [("CARD CONTENTS", ["attacker IP", "MITRE ATT&CK tactics", "MITRE ATT&CK techniques",
                                   "triggering IOC", "threat-intel verdicts", "active-defense result",
                                   "playbook decision"])],
