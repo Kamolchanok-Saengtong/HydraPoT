@@ -99,6 +99,11 @@ class H(BaseHTTPRequestHandler):
         d["chain"] = chain(d.get("commands"))
         d["commands"] = None
         d["iocs"] = list(dict.fromkeys(re.findall(r'"value":\s*"([^"]+)"', str(d.get("iocs") or ""))))[:6]
+        if self.path.startswith("/soc") and d.get("source") == "hydrapot":
+            # HydraPoT's own soc channel: the incident appears at once; n8n adds enrichment to it later
+            if not any(i.get("key") == d.get("key") for i in BOX["soc"]):
+                BOX["soc"].append({**d, "decision": "", "labels": ""})
+            self._send(b'{"ok":true}', "application/json"); return
         if self.path.startswith("/blocklist"):
             token = open(os.path.join(os.path.dirname(__file__), ".canary_token")).read().strip() if os.path.exists(os.path.join(os.path.dirname(__file__), ".canary_token")) else "-"
             # our own bait link and link-local metadata addresses are not attacker infrastructure
@@ -122,7 +127,11 @@ class H(BaseHTTPRequestHandler):
                           "labels": [x for x in str(d.get("labels") or "").split("|") if x], "decision": d.get("decision"),
                           "block": d.get("block"), "abuse": d.get("abuse"), "vt": d.get("vt"), "ticket": d.get("ticket"),
                           "at": d["at"], "ts": d["ts"]})
-            BOX["firewall" if self.path.startswith("/firewall") else "soc"].append(d)
+            ex = next((i for i in BOX["soc"] if i.get("key") == d.get("key")), None) if self.path.startswith("/soc") else None
+            if ex is not None:                 # enrich the incident HydraPoT already opened
+                ex.update({k: v for k, v in d.items() if v not in (None, "", [], {})})
+            else:
+                BOX["firewall" if self.path.startswith("/firewall") else "soc"].append(d)
         print(self.path, d, flush=True)
         resp = {"ok": True}
         if d.get("chain"): resp["killchain"] = chain_text(d["chain"])

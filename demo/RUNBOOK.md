@@ -69,25 +69,27 @@ This is the step to show: **edit `config.yaml`, then rebuild Cowrie's `fs.pickle
    ```
 **If you change `HYDRAPOT_CANARY_URL`, rebuild with the manual way** (the link is baked into the pickle).
 
-## 4. Connect the SOAR and Teams (production settings)
-Everything here is HydraPoT's own alert pipeline. Nothing is demo-only except the SOC page.
+## 4. Connect the SOAR, the SOC page and Teams (production settings)
+All three destinations are HydraPoT alert channels, declared in `threat_intel/alerts.yml`.
 1. `threat_intel/rules/alert_sinks.yml`: the sink named `channels` -> `enabled: true`
-2. `threat_intel/alerts.yml`, under `channels:`
-   - `webhook -> enabled: true` (the SOAR; URL from `ALERT_WEBHOOK_URL`)
-   - `teams -> enabled: true` (Microsoft Teams; URL from `TEAMS_WEBHOOK_URL`)
-3. Put the two URLs in `.env` (or export them; `start.sh` does it from `demo/keys.env`):
+2. `threat_intel/alerts.yml`, under `channels:` set `enabled: true` on:
+   - `n8n` (the SOAR playbook; URL from `N8N_WEBHOOK_URL`)
+   - `soc` (the SOC incident page; URL from `SOC_INCIDENT_URL`)
+   - `teams` (Microsoft Teams; URL from `TEAMS_WEBHOOK_URL`)
+3. Put the three URLs in `.env` (or export them; `start.sh` does it, Teams from `demo/keys.env`):
    ```bash
-   export ALERT_WEBHOOK_URL=http://127.0.0.1:5678/webhook/hydrapot     # n8n: first node, "Production URL"
+   export N8N_WEBHOOK_URL=http://127.0.0.1:5678/webhook/hydrapot     # n8n: first node, "Production URL"
+   export SOC_INCIDENT_URL=http://127.0.0.1:8099/soc
    export TEAMS_WEBHOOK_URL='https://prod-..logic.azure.com/workflows/...'
    ```
-HydraPoT then sends every alert to **both** itself. Teams gets HydraPoT's own alert card; n8n enriches and
-responds, and posts a second card titled "SOAR response". Deliveries are logged in `data/logs/alert_deliveries.jsonl`.
+HydraPoT then sends every alert to all three itself. The SOC page opens the incident at once and n8n
+adds the enrichment to the same incident. Teams gets HydraPoT's own alert card, and n8n posts a second card titled "SOAR response". Deliveries are logged in `data/logs/alert_deliveries.jsonl`.
 The n8n playbook reports back through the production API: `POST /api/v1/soar/report`
 (logged in `data/logs/soar_actions.jsonl`), which the HydraSentinel SOAR page reads.
 
 Two more demo-only settings: `config.yaml` `dashboard.show_private_sources: true` (so attacks from
 this machine are not hidden) and `threat_intel/sweeper.py` `SWEEP_INTERVAL_SEC = 15` (shipped: 300).
-The incident website (SOC page, port 8099) is a prototype that n8n posts to; nothing to enable.
+The SOC page (port 8099) is a prototype; `start.sh` runs it.
 
 ## 5. Start everything
 ```bash
