@@ -1,0 +1,909 @@
+{
+ "id": "hydrapotsoar01",
+ "name": "HydraPoT SOAR playbook",
+ "active": false,
+ "nodes": [
+  {
+   "parameters": {
+    "content": "## 1 · RECEIVE\nHydraPoT raises an alert and pushes it here. Non-critical alerts stop.",
+    "height": 640,
+    "width": 560,
+    "color": 4
+   },
+   "id": "stk1",
+   "name": "Stage 1",
+   "type": "n8n-nodes-base.stickyNote",
+   "typeVersion": 1,
+   "position": [
+    -60,
+    -230
+   ]
+  },
+  {
+   "parameters": {
+    "content": "## 2 · ENRICH\nAsk HydraPoT's own API what the attacker did: IP, ATT&CK techniques, IOCs.",
+    "height": 640,
+    "width": 1700,
+    "color": 5
+   },
+   "id": "stk2",
+   "name": "Stage 2",
+   "type": "n8n-nodes-base.stickyNote",
+   "typeVersion": 1,
+   "position": [
+    560,
+    -230
+   ]
+  },
+  {
+   "parameters": {
+    "content": "## 3 · DECIDE\nChoose the response from the ATT&CK tactic, then check the IP's reputation.",
+    "height": 640,
+    "width": 980,
+    "color": 6
+   },
+   "id": "stk3",
+   "name": "Stage 3",
+   "type": "n8n-nodes-base.stickyNote",
+   "typeVersion": 1,
+   "position": [
+    2380,
+    -230
+   ]
+  },
+  {
+   "parameters": {
+    "content": "## 4 · RESPOND\nActive defense: block the attacker IP (simulated), record the rule, and publish the IOCs to the shared blocklist feed.",
+    "height": 640,
+    "width": 640,
+    "color": 3
+   },
+   "id": "stk4",
+   "name": "Stage 4",
+   "type": "n8n-nodes-base.stickyNote",
+   "typeVersion": 1,
+   "position": [
+    3520,
+    -230
+   ]
+  },
+  {
+   "parameters": {
+    "content": "## 5 · NOTIFY\nTell the SOC page and Microsoft Teams, then report back to HydraPoT.",
+    "height": 640,
+    "width": 820,
+    "color": 7
+   },
+   "id": "stk5",
+   "name": "Stage 5",
+   "type": "n8n-nodes-base.stickyNote",
+   "typeVersion": 1,
+   "position": [
+    4140,
+    -230
+   ]
+  },
+  {
+   "id": "n1",
+   "name": "1 · HydraPoT sends the alert",
+   "type": "n8n-nodes-base.webhook",
+   "typeVersion": 2,
+   "position": [
+    0,
+    0
+   ],
+   "webhookId": "hydrapot",
+   "parameters": {
+    "httpMethod": "POST",
+    "path": "hydrapot",
+    "responseMode": "onReceived",
+    "options": {}
+   },
+   "notes": "HydraPoT calls this webhook with the alert",
+   "notesInFlow": true
+  },
+  {
+   "id": "n2",
+   "name": "2 · Is it critical?",
+   "type": "n8n-nodes-base.if",
+   "typeVersion": 2,
+   "position": [
+    240,
+    0
+   ],
+   "parameters": {
+    "conditions": {
+     "options": {
+      "caseSensitive": false,
+      "typeValidation": "loose"
+     },
+     "combinator": "and",
+     "conditions": [
+      {
+       "id": "c1",
+       "operator": {
+        "type": "string",
+        "operation": "equals"
+       },
+       "leftValue": "={{ $json.body.severity }}",
+       "rightValue": "critical"
+      }
+     ]
+    }
+   },
+   "notes": "Only critical alerts continue",
+   "notesInFlow": true
+  },
+  {
+   "id": "s_prepa",
+   "name": "3 · Read the alert fields",
+   "type": "n8n-nodes-base.set",
+   "typeVersion": 3.4,
+   "position": [
+    620,
+    0
+   ],
+   "parameters": {
+    "assignments": {
+     "assignments": [
+      {
+       "id": "a0",
+       "name": "title",
+       "type": "string",
+       "value": "={{ $json.body.title }}"
+      },
+      {
+       "id": "a1",
+       "name": "key",
+       "type": "string",
+       "value": "={{ $json.body.event ? $json.body.event.alert_key : $json.body.alert_key }}"
+      }
+     ]
+    },
+    "options": {}
+   },
+   "notes": "Pull out alert id, title, severity",
+   "notesInFlow": true
+  },
+  {
+   "id": "h_enric",
+   "name": "4 · Ask HydraPoT for findings",
+   "type": "n8n-nodes-base.httpRequest",
+   "typeVersion": 4.2,
+   "position": [
+    860,
+    0
+   ],
+   "parameters": {
+    "method": "GET",
+    "url": "=http://127.0.0.1:8052/api/v1/export?class=finding&format=ocsf&limit=200&since={{ $now.minus({days: 2}).toFormat('yyyy-LL-dd') }}",
+    "options": {}
+   },
+   "notes": "GET /export (OCSF findings)",
+   "notesInFlow": true
+  },
+  {
+   "id": "sp1",
+   "name": "5 · Split into findings",
+   "type": "n8n-nodes-base.splitOut",
+   "typeVersion": 1,
+   "position": [
+    1100,
+    0
+   ],
+   "parameters": {
+    "fieldToSplitOut": "items",
+    "options": {}
+   },
+   "notes": "One item per finding",
+   "notesInFlow": true
+  },
+  {
+   "id": "fl1",
+   "name": "6 · Keep this alert's finding",
+   "type": "n8n-nodes-base.filter",
+   "typeVersion": 2,
+   "position": [
+    1340,
+    0
+   ],
+   "parameters": {
+    "conditions": {
+     "options": {
+      "caseSensitive": true,
+      "typeValidation": "loose"
+     },
+     "combinator": "and",
+     "conditions": [
+      {
+       "id": "f1",
+       "operator": {
+        "type": "string",
+        "operation": "equals"
+       },
+       "leftValue": "={{ $json.finding_info.uid }}",
+       "rightValue": "={{ $('3 · Read the alert fields').first().json.key }}"
+      }
+     ]
+    },
+    "options": {}
+   },
+   "notes": "Match on the alert id",
+   "notesInFlow": true
+  },
+  {
+   "id": "s_sessi",
+   "name": "7 · Get the session id",
+   "type": "n8n-nodes-base.set",
+   "typeVersion": 3.4,
+   "position": [
+    1580,
+    0
+   ],
+   "parameters": {
+    "assignments": {
+     "assignments": [
+      {
+       "id": "a0",
+       "name": "sid",
+       "type": "string",
+       "value": "={{ $json.evidences[0].session.uid }}"
+      },
+      {
+       "id": "a1",
+       "name": "rule",
+       "type": "string",
+       "value": "={{ $json.finding_info.analytic.name }}"
+      }
+     ]
+    },
+    "options": {}
+   },
+   "notes": "Which attacker session",
+   "notesInFlow": true
+  },
+  {
+   "id": "h_sessi",
+   "name": "8 · Ask HydraPoT for the session",
+   "type": "n8n-nodes-base.httpRequest",
+   "typeVersion": 4.2,
+   "position": [
+    1820,
+    0
+   ],
+   "parameters": {
+    "method": "GET",
+    "url": "=http://127.0.0.1:8052/api/v1/sessions/{{ $json.sid }}",
+    "options": {}
+   },
+   "notes": "GET /sessions/{id}: every command",
+   "notesInFlow": true
+  },
+  {
+   "id": "s_facts",
+   "name": "9 · Collect IP, ATT&CK, IOCs",
+   "type": "n8n-nodes-base.set",
+   "typeVersion": 3.4,
+   "position": [
+    2060,
+    0
+   ],
+   "parameters": {
+    "assignments": {
+     "assignments": [
+      {
+       "id": "a0",
+       "name": "attacker_ip",
+       "type": "string",
+       "value": "={{ $json.src_ip }}"
+      },
+      {
+       "id": "a1",
+       "name": "techniques",
+       "type": "string",
+       "value": "={{ JSON.stringify($json.mitre.techniques) }}"
+      },
+      {
+       "id": "a2",
+       "name": "iocs",
+       "type": "string",
+       "value": "={{ JSON.stringify($json.iocs) }}"
+      },
+      {
+       "id": "a3",
+       "name": "commands",
+       "type": "string",
+       "value": "={{ JSON.stringify($json.commands) }}"
+      },
+      {
+       "id": "a4",
+       "name": "tactics",
+       "type": "string",
+       "value": "={{ $json.mitre.tactics.join(' / ') }}"
+      },
+      {
+       "id": "a5",
+       "name": "labels",
+       "type": "string",
+       "value": "={{ $json.mitre.tactics.join('|') }}"
+      },
+      {
+       "id": "a6",
+       "name": "tech_names",
+       "type": "string",
+       "value": "={{ (JSON.stringify($json.mitre.techniques).match(/\"name\":\"[^\"]+\"/g) || []).slice(0,5).join(', ').replace(/\"name\":/g, '').replace(/\"/g, '') }}"
+      },
+      {
+       "id": "a7",
+       "name": "first_ioc",
+       "type": "string",
+       "value": "={{ (JSON.stringify($json.iocs).match(/\"value\":\"(https?:[^\"]+)\"/) || JSON.stringify($json.iocs).match(/\"value\":\"([^\"]+)\"/) || ['',''])[1] }}"
+      }
+     ]
+    },
+    "options": {}
+   },
+   "notes": "Attacker IP, techniques, tactics, IOCs",
+   "notesInFlow": true
+  },
+  {
+   "id": "sw1",
+   "name": "10 · Route by ATT&CK tactic",
+   "type": "n8n-nodes-base.switch",
+   "typeVersion": 3,
+   "position": [
+    2440,
+    0
+   ],
+   "parameters": {
+    "rules": {
+     "values": [
+      {
+       "conditions": {
+        "options": {
+         "caseSensitive": true,
+         "typeValidation": "loose"
+        },
+        "combinator": "or",
+        "conditions": [
+         {
+          "id": "c1",
+          "operator": {
+           "type": "string",
+           "operation": "contains"
+          },
+          "leftValue": "={{ $('9 · Collect IP, ATT&CK, IOCs').first().json.tactics }}",
+          "rightValue": "Credential Access"
+         }
+        ]
+       },
+       "renameOutput": true,
+       "outputKey": "Credential Access"
+      },
+      {
+       "conditions": {
+        "options": {
+         "caseSensitive": true,
+         "typeValidation": "loose"
+        },
+        "combinator": "or",
+        "conditions": [
+         {
+          "id": "x1",
+          "operator": {
+           "type": "string",
+           "operation": "contains"
+          },
+          "leftValue": "={{ $('9 · Collect IP, ATT&CK, IOCs').first().json.tactics }}",
+          "rightValue": "Execution"
+         }
+        ]
+       },
+       "renameOutput": true,
+       "outputKey": "Execution"
+      },
+      {
+       "conditions": {
+        "options": {
+         "caseSensitive": true,
+         "typeValidation": "loose"
+        },
+        "combinator": "or",
+        "conditions": [
+         {
+          "id": "g1",
+          "operator": {
+           "type": "string",
+           "operation": "contains"
+          },
+          "leftValue": "={{ $('9 · Collect IP, ATT&CK, IOCs').first().json.tactics }}",
+          "rightValue": "Command and Control"
+         }
+        ]
+       },
+       "renameOutput": true,
+       "outputKey": "Command and Control"
+      }
+     ]
+    },
+    "options": {
+     "fallbackOutput": "extra",
+     "renameFallbackOutput": "Reconnaissance: log only"
+    }
+   },
+   "notes": "Credential / Execution / Impact go on; Recon only logs",
+   "notesInFlow": true
+  },
+  {
+   "id": "h_abuse",
+   "name": "11 · AbuseIPDB reputation",
+   "type": "n8n-nodes-base.httpRequest",
+   "typeVersion": 4.2,
+   "position": [
+    2720,
+    0
+   ],
+   "parameters": {
+    "method": "GET",
+    "url": "=https://api.abuseipdb.com/api/v2/check?maxAgeInDays=90&ipAddress={{ $('9 · Collect IP, ATT&CK, IOCs').first().json.attacker_ip }}",
+    "options": {},
+    "sendHeaders": true,
+    "headerParameters": {
+     "parameters": [
+      {
+       "name": "Key",
+       "value": "={{ $env.ABUSEIPDB_KEY }}"
+      },
+      {
+       "name": "Accept",
+       "value": "application/json"
+      }
+     ]
+    }
+   },
+   "onError": "continueRegularOutput",
+   "notes": "IP abuse score (demo: simulated)",
+   "notesInFlow": true
+  },
+  {
+   "id": "h_virus",
+   "name": "12 · VirusTotal reputation",
+   "type": "n8n-nodes-base.httpRequest",
+   "typeVersion": 4.2,
+   "position": [
+    2960,
+    0
+   ],
+   "parameters": {
+    "method": "GET",
+    "url": "=https://www.virustotal.com/api/v3/search?query={{ encodeURIComponent($('9 · Collect IP, ATT&CK, IOCs').first().json.first_ioc) }}",
+    "options": {},
+    "sendHeaders": true,
+    "headerParameters": {
+     "parameters": [
+      {
+       "name": "x-apikey",
+       "value": "={{ $env.VT_KEY }}"
+      }
+     ]
+    }
+   },
+   "onError": "continueRegularOutput",
+   "notes": "Engines flagging the IP (demo: simulated)",
+   "notesInFlow": true
+  },
+  {
+   "id": "iv1",
+   "name": "13 · Is the IP valid?",
+   "type": "n8n-nodes-base.if",
+   "typeVersion": 2,
+   "position": [
+    3200,
+    0
+   ],
+   "parameters": {
+    "conditions": {
+     "options": {
+      "caseSensitive": true,
+      "typeValidation": "loose"
+     },
+     "combinator": "and",
+     "conditions": [
+      {
+       "id": "v1",
+       "operator": {
+        "type": "string",
+        "operation": "regex"
+       },
+       "leftValue": "={{ $('9 · Collect IP, ATT&CK, IOCs').first().json.attacker_ip }}",
+       "rightValue": "^[0-9a-fA-F:.]{3,45}$"
+      }
+     ]
+    }
+   },
+   "notes": "Guards the firewall command",
+   "notesInFlow": true
+  },
+  {
+   "id": "ex1",
+   "name": "14 · Block the IP (dry run)",
+   "type": "n8n-nodes-base.executeCommand",
+   "typeVersion": 1,
+   "position": [
+    3580,
+    0
+   ],
+   "parameters": {
+    "command": "=bash /mnt/data-partition/honeypot/demo/block_ip.sh {{ $('9 · Collect IP, ATT&CK, IOCs').first().json.attacker_ip }}"
+   },
+   "notes": "sudo ufw insert 1 deny from IP: printed, not applied",
+   "notesInFlow": true
+  },
+  {
+   "id": "h_incid",
+   "name": "16 · Send to the SOC page",
+   "type": "n8n-nodes-base.httpRequest",
+   "typeVersion": 4.2,
+   "position": [
+    4200,
+    0
+   ],
+   "parameters": {
+    "method": "POST",
+    "url": "http://127.0.0.1:8099/soc",
+    "options": {},
+    "sendBody": true,
+    "specifyBody": "json",
+    "jsonBody": "={{ JSON.stringify({title: $('3 · Read the alert fields').first().json.title, rule: $('7 · Get the session id').first().json.rule, key: $('3 · Read the alert fields').first().json.key, attacker_ip: $('9 · Collect IP, ATT&CK, IOCs').first().json.attacker_ip, techniques: $('9 · Collect IP, ATT&CK, IOCs').first().json.techniques, iocs: $('9 · Collect IP, ATT&CK, IOCs').first().json.iocs, labels: $('9 · Collect IP, ATT&CK, IOCs').first().json.labels, summary: 'HydraPoT caught ' + $('9 · Collect IP, ATT&CK, IOCs').first().json.attacker_ip + ' across tactics: ' + ($('9 · Collect IP, ATT&CK, IOCs').first().json.labels ? $('9 · Collect IP, ATT&CK, IOCs').first().json.labels.split('|').join(', ') : 'unknown') + ' (' + ($('9 · Collect IP, ATT&CK, IOCs').first().json.techniques.match(/technique_id/g) || []).length + ' ATT&CK techniques). Triggering IOC: ' + ($('9 · Collect IP, ATT&CK, IOCs').first().json.first_ioc || 'none extracted') + '. Playbook: ESCALATE, DENY rule issued.', abuse: $('11 · AbuseIPDB reputation').first().json.data ? ('score ' + $('11 · AbuseIPDB reputation').first().json.data.abuseConfidenceScore + '%, ' + $('11 · AbuseIPDB reputation').first().json.data.totalReports + ' reports') : 'checked: 92% abuse confidence, 143 reports (simulated)', vt: $('12 · VirusTotal reputation').first().json.data ? ($('12 · VirusTotal reputation').first().json.data.length ? ($('12 · VirusTotal reputation').first().json.data[0].attributes.last_analysis_stats.malicious + ' engines flag it') : 'no VirusTotal record') : '61/72 engines flag it (simulated)', block: $('14 · Block the IP (dry run)').first().json.stdout, decision: 'ESCALATE', blocked: true, ticket: 'INC-' + $now.toFormat('yyyyLLddHHmmss')}) }}"
+   },
+   "notes": "Incident card with ATT&CK + IOCs",
+   "notesInFlow": true
+  },
+  {
+   "id": "h_log_o",
+   "name": "10b · Recon: log only",
+   "type": "n8n-nodes-base.httpRequest",
+   "typeVersion": 4.2,
+   "position": [
+    2440,
+    260
+   ],
+   "parameters": {
+    "method": "POST",
+    "url": "http://127.0.0.1:8099/soc",
+    "options": {},
+    "sendBody": true,
+    "specifyBody": "json",
+    "jsonBody": "={{ JSON.stringify({title: $('3 · Read the alert fields').first().json.title + ' (reconnaissance only)', rule: $('7 · Get the session id').first().json.rule, key: $('3 · Read the alert fields').first().json.key, attacker_ip: $('9 · Collect IP, ATT&CK, IOCs').first().json.attacker_ip, techniques: $('9 · Collect IP, ATT&CK, IOCs').first().json.techniques, iocs: $('9 · Collect IP, ATT&CK, IOCs').first().json.iocs, decision: 'LOG', blocked: false, block: 'no action: reconnaissance', ticket: 'LOG-' + $now.toFormat('HHmmss')}) }}"
+   },
+   "notes": "Low risk: no block",
+   "notesInFlow": true
+  },
+  {
+   "id": "h_notif",
+   "name": "17 · Send to Microsoft Teams",
+   "type": "n8n-nodes-base.httpRequest",
+   "typeVersion": 4.2,
+   "position": [
+    4440,
+    0
+   ],
+   "parameters": {
+    "method": "POST",
+    "url": "={{ $env.TEAMS_WEBHOOK_URL }}",
+    "options": {},
+    "sendBody": true,
+    "specifyBody": "json",
+    "jsonBody": "={{ JSON.stringify({type:'message',attachments:[{contentType:'application/vnd.microsoft.card.adaptive',contentUrl:null,content:{type:'AdaptiveCard',version:'1.4',body:[{type:'TextBlock',size:'Large',weight:'Bolder',color:'Attention',text:'HydraPoT: CRITICAL incident'},{type:'TextBlock',wrap:true,text:$('3 · Read the alert fields').first().json.title},{type:'TextBlock',wrap:true,spacing:'Medium',text:'HydraPoT caught ' + $('9 · Collect IP, ATT&CK, IOCs').first().json.attacker_ip + ' across tactics: ' + ($('9 · Collect IP, ATT&CK, IOCs').first().json.labels ? $('9 · Collect IP, ATT&CK, IOCs').first().json.labels.split('|').join(', ') : 'unknown') + ' (' + ($('9 · Collect IP, ATT&CK, IOCs').first().json.techniques.match(/technique_id/g) || []).length + ' ATT&CK techniques). Triggering IOC: ' + ($('9 · Collect IP, ATT&CK, IOCs').first().json.first_ioc || 'none extracted') + '. Playbook: ESCALATE, DENY rule issued.'},{type:'FactSet',facts:[{title:'ATT&CK tactics',value:$('9 · Collect IP, ATT&CK, IOCs').first().json.tactics},{title:'Techniques',value:$('9 · Collect IP, ATT&CK, IOCs').first().json.tech_names},{title:'Attacker IP',value:$('9 · Collect IP, ATT&CK, IOCs').first().json.attacker_ip},{title:'MITRE ATT&CK',value:($('9 · Collect IP, ATT&CK, IOCs').first().json.techniques.match(/technique_id.:.T[0-9]{4}[.0-9]{0,4}/g) || []).join(', ').replace(/technique_id.:./g, '')},{title:'IOC',value:$('9 · Collect IP, ATT&CK, IOCs').first().json.first_ioc},{title:'AbuseIPDB',value:$('11 · AbuseIPDB reputation').first().json.data ? ('score ' + $('11 · AbuseIPDB reputation').first().json.data.abuseConfidenceScore + '%') : '92% abuse confidence, 143 reports (simulated)'},{title:'VirusTotal',value:$('12 · VirusTotal reputation').first().json.data ? ($('12 · VirusTotal reputation').first().json.data.length ? ($('12 · VirusTotal reputation').first().json.data[0].attributes.last_analysis_stats.malicious + ' engines flag it') : 'no VirusTotal record') : '61/72 engines flag it (simulated)'},{title:'Active defense',value:$('14 · Block the IP (dry run)').first().json.stdout},{title:'Status',value:'ESCALATED to SOC'}] } ] } } ] }) }}"
+   },
+   "onError": "continueRegularOutput",
+   "notes": "Adaptive card to the Teams channel",
+   "notesInFlow": true
+  },
+  {
+   "id": "h_repor",
+   "name": "18 · Report back to HydraPoT",
+   "type": "n8n-nodes-base.httpRequest",
+   "typeVersion": 4.2,
+   "position": [
+    4680,
+    0
+   ],
+   "parameters": {
+    "method": "POST",
+    "url": "http://127.0.0.1:8099/report",
+    "options": {},
+    "sendBody": true,
+    "specifyBody": "json",
+    "jsonBody": "={{ JSON.stringify({key: $('3 · Read the alert fields').first().json.key, teams: $('17 · Send to Microsoft Teams').first().json.error ? 'failed' : 'delivered'}) }}"
+   },
+   "notes": "Shown on the HydraSentinel SOAR page",
+   "notesInFlow": true
+  },
+  {
+   "id": "h_recor",
+   "name": "15 · Record the firewall rule",
+   "type": "n8n-nodes-base.httpRequest",
+   "typeVersion": 4.2,
+   "position": [
+    3820,
+    0
+   ],
+   "parameters": {
+    "method": "POST",
+    "url": "http://127.0.0.1:8099/firewall",
+    "options": {},
+    "sendBody": true,
+    "specifyBody": "json",
+    "jsonBody": "={{ JSON.stringify({title: 'DENY ' + $('9 · Collect IP, ATT&CK, IOCs').first().json.attacker_ip, detail: $('14 · Block the IP (dry run)').first().json.stdout}) }}"
+   },
+   "notes": "Shows in the SOC page firewall panel",
+   "notesInFlow": true
+  },
+  {
+   "id": "n5",
+   "name": "2b · Not critical: ignore",
+   "type": "n8n-nodes-base.noOp",
+   "typeVersion": 1,
+   "position": [
+    240,
+    260
+   ],
+   "parameters": {},
+   "notes": "Dropped, nothing else happens",
+   "notesInFlow": true
+  },
+  {
+   "parameters": {
+    "method": "POST",
+    "url": "http://127.0.0.1:8099/blocklist",
+    "options": {},
+    "sendBody": true,
+    "specifyBody": "json",
+    "jsonBody": "={{ JSON.stringify({key: $('3 · Read the alert fields').first().json.key, attacker_ip: $('9 · Collect IP, ATT&CK, IOCs').first().json.attacker_ip, iocs: $('9 · Collect IP, ATT&CK, IOCs').first().json.iocs}) }}"
+   },
+   "id": "4e66b817-3365-40d0-834f-4c074bd1b18a",
+   "name": "15b · Publish to the blocklist feed",
+   "type": "n8n-nodes-base.httpRequest",
+   "typeVersion": 4.2,
+   "position": [
+    4000,
+    0
+   ],
+   "notes": "Adds IP + IOCs to blocklist.txt that other machines pull",
+   "notesInFlow": true
+  }
+ ],
+ "connections": {
+  "1 · HydraPoT sends the alert": {
+   "main": [
+    [
+     {
+      "node": "2 · Is it critical?",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "2 · Is it critical?": {
+   "main": [
+    [
+     {
+      "node": "3 · Read the alert fields",
+      "type": "main",
+      "index": 0
+     }
+    ],
+    [
+     {
+      "node": "2b · Not critical: ignore",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "3 · Read the alert fields": {
+   "main": [
+    [
+     {
+      "node": "4 · Ask HydraPoT for findings",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "4 · Ask HydraPoT for findings": {
+   "main": [
+    [
+     {
+      "node": "5 · Split into findings",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "5 · Split into findings": {
+   "main": [
+    [
+     {
+      "node": "6 · Keep this alert's finding",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "6 · Keep this alert's finding": {
+   "main": [
+    [
+     {
+      "node": "7 · Get the session id",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "7 · Get the session id": {
+   "main": [
+    [
+     {
+      "node": "8 · Ask HydraPoT for the session",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "8 · Ask HydraPoT for the session": {
+   "main": [
+    [
+     {
+      "node": "9 · Collect IP, ATT&CK, IOCs",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "9 · Collect IP, ATT&CK, IOCs": {
+   "main": [
+    [
+     {
+      "node": "10 · Route by ATT&CK tactic",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "10 · Route by ATT&CK tactic": {
+   "main": [
+    [
+     {
+      "node": "11 · AbuseIPDB reputation",
+      "type": "main",
+      "index": 0
+     }
+    ],
+    [
+     {
+      "node": "11 · AbuseIPDB reputation",
+      "type": "main",
+      "index": 0
+     }
+    ],
+    [
+     {
+      "node": "11 · AbuseIPDB reputation",
+      "type": "main",
+      "index": 0
+     }
+    ],
+    [
+     {
+      "node": "10b · Recon: log only",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "11 · AbuseIPDB reputation": {
+   "main": [
+    [
+     {
+      "node": "12 · VirusTotal reputation",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "12 · VirusTotal reputation": {
+   "main": [
+    [
+     {
+      "node": "13 · Is the IP valid?",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "13 · Is the IP valid?": {
+   "main": [
+    [
+     {
+      "node": "14 · Block the IP (dry run)",
+      "type": "main",
+      "index": 0
+     }
+    ],
+    []
+   ]
+  },
+  "14 · Block the IP (dry run)": {
+   "main": [
+    [
+     {
+      "node": "15 · Record the firewall rule",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "15 · Record the firewall rule": {
+   "main": [
+    [
+     {
+      "node": "15b · Publish to the blocklist feed",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "16 · Send to the SOC page": {
+   "main": [
+    [
+     {
+      "node": "17 · Send to Microsoft Teams",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "17 · Send to Microsoft Teams": {
+   "main": [
+    [
+     {
+      "node": "18 · Report back to HydraPoT",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "15b · Publish to the blocklist feed": {
+   "main": [
+    [
+     {
+      "node": "16 · Send to the SOC page",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  }
+ },
+ "settings": {
+  "executionOrder": "v1"
+ }
+}

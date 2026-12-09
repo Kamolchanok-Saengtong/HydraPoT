@@ -1,0 +1,110 @@
+{
+ "id": "hydrapotcanary01",
+ "name": "HydraPoT canary trap",
+ "active": false,
+ "settings": {
+  "executionOrder": "v1"
+ },
+ "nodes": [
+  {
+   "parameters": {
+    "httpMethod": "POST",
+    "path": "canary",
+    "options": {}
+   },
+   "id": "50f1d99b-1091-4797-9816-b4e85b344db7",
+   "name": "1 · Canary tripped",
+   "type": "n8n-nodes-base.webhook",
+   "typeVersion": 2,
+   "position": [
+    0,
+    0
+   ],
+   "notes": "The bait link was opened",
+   "notesInFlow": true,
+   "webhookId": "hydrapot-canary"
+  },
+  {
+   "parameters": {
+    "method": "POST",
+    "url": "={{ $env.TEAMS_WEBHOOK_URL }}",
+    "options": {
+     "neverError": true
+    },
+    "sendBody": true,
+    "specifyBody": "json",
+    "jsonBody": "={{ JSON.stringify({type:'message',attachments:[{contentType:'application/vnd.microsoft.card.adaptive',contentUrl:null,content:{type:'AdaptiveCard',version:'1.4',body:[{type:'TextBlock',size:'Large',weight:'Bolder',color:'Attention',text:'HydraPoT: CANARY TRIPPED'},{type:'TextBlock',wrap:true,text:'The attacker opened the bait file on their own machine. This is their real network address, not the honeypot session.'},{type:'FactSet',facts:[{title:'Real IP',value:$('1 · Canary tripped').first().json.body.ip},{title:'Via proxy / VPN header',value:$('1 · Canary tripped').first().json.body.forwarded_for || 'none'},{title:'User-Agent',value:$('1 · Canary tripped').first().json.body.user_agent || 'unknown'},{title:'Language',value:$('1 · Canary tripped').first().json.body.language || 'unknown'},{title:'Bait',value:'admin_backup_notes.txt (token ' + $('1 · Canary tripped').first().json.body.token.slice(0,8) + ')'},{title:'Seen at',value:$('1 · Canary tripped').first().json.body.at}]}]} }]})}}"
+   },
+   "id": "d45e0fe5-2120-4f96-9223-8dac21268771",
+   "name": "2 · Send to Microsoft Teams",
+   "type": "n8n-nodes-base.httpRequest",
+   "typeVersion": 4.2,
+   "position": [
+    300,
+    0
+   ],
+   "notes": "Real IP + browser details to the SOC channel",
+   "notesInFlow": true
+  },
+  {
+   "parameters": {
+    "method": "POST",
+    "url": "http://127.0.0.1:8099/canary-report",
+    "options": {},
+    "sendBody": true,
+    "specifyBody": "json",
+    "jsonBody": "={{ JSON.stringify({token: $('1 · Canary tripped').first().json.body.token, teams: $('2 · Send to Microsoft Teams').first().json.error ? 'failed' : 'delivered'}) }}"
+   },
+   "id": "3c5b7c75-8add-4e02-a1ff-22a054394f5a",
+   "name": "3 · Report back to HydraPoT",
+   "type": "n8n-nodes-base.httpRequest",
+   "typeVersion": 4.2,
+   "position": [
+    600,
+    0
+   ],
+   "notes": "Shown on the HydraSentinel SOAR page",
+   "notesInFlow": true
+  },
+  {
+   "parameters": {
+    "content": "## CANARY TRAP\nThe bait file is planted in the honeypot. When the attacker opens its link on their own machine, the request reaches us from their real address, even behind a VPN or proxy that only covers their SSH session. n8n posts it to Microsoft Teams.",
+    "height": 300,
+    "width": 860,
+    "color": 4
+   },
+   "id": "stkc1",
+   "name": "Canary trap",
+   "type": "n8n-nodes-base.stickyNote",
+   "typeVersion": 1,
+   "position": [
+    -60,
+    -160
+   ]
+  }
+ ],
+ "connections": {
+  "1 · Canary tripped": {
+   "main": [
+    [
+     {
+      "node": "2 · Send to Microsoft Teams",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "2 · Send to Microsoft Teams": {
+   "main": [
+    [
+     {
+      "node": "3 · Report back to HydraPoT",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  }
+ }
+}

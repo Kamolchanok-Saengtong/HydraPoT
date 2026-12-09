@@ -1,0 +1,79 @@
+<!doctype html><meta charset=utf-8><title>SOC · Incident queue</title>
+<style>
+:root{--bg:#0f0d0a;--card:#1a1611;--line:#352d22;--cream:#fff6e2;--amber:#f6c84c;--mut:#a99d86;--red:#ff5d5d;--green:#5be3a1}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(1200px 600px at 70% -10%,#2a2112,transparent),var(--bg);color:var(--cream);font:20px/1.35 system-ui,sans-serif;min-height:100vh}
+header{display:flex;align-items:center;gap:18px;padding:22px 40px;border-bottom:1px solid var(--line);backdrop-filter:blur(6px)}
+.logo{width:46px;height:46px;border-radius:13px;background:var(--amber);color:#1a1200;font-weight:900;font-size:30px;display:grid;place-items:center;box-shadow:0 6px 0 #8a5a00}
+h1{font-size:28px;margin:0;letter-spacing:.3px}h1 b{color:var(--amber)}
+.live{margin-left:auto;display:flex;align-items:center;gap:10px;color:var(--mut);font-size:17px}
+.dot{width:12px;height:12px;border-radius:50%;background:var(--green);box-shadow:0 0 0 0 #5be3a188;animation:pulse 1.6s infinite}
+@keyframes pulse{70%{box-shadow:0 0 0 14px #5be3a100}100%{box-shadow:0 0 0 0 #5be3a100}}
+.tiles{display:grid;grid-template-columns:repeat(5,1fr);gap:18px;padding:24px 40px 0}
+.tile{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px 22px}
+.tile .n{font-size:46px;font-weight:800;color:var(--amber);line-height:1}.tile .l{color:var(--mut);font-size:15px;letter-spacing:1.5px;margin-top:6px}
+main{display:grid;grid-template-columns:1.6fr 1fr;gap:24px;padding:24px 40px 40px}
+h2{font-size:15px;letter-spacing:2px;color:var(--mut);margin:0 0 12px}
+.inc{background:var(--card);border:1px solid var(--line);border-left:7px solid var(--red);border-radius:16px;padding:18px 22px;margin-bottom:16px}
+.inc.fresh{animation:in .6s ease-out,flash 2.4s ease-out;box-shadow:0 0 40px #ff5d5d55}
+@keyframes in{from{opacity:0;transform:translateY(-18px) scale(.98)}}
+@keyframes flash{0%,40%{background:#3a1a1a}100%{background:var(--card)}}
+.top{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.badge{font-size:13px;font-weight:800;letter-spacing:1.5px;padding:4px 12px;border-radius:999px}
+.crit{background:var(--red);color:#2a0000}.esc{background:var(--amber);color:#1a1200}.rev{background:#4b3f2a;color:var(--cream)}
+.title{font-size:25px;font-weight:700;margin:8px 0 2px}.meta{color:var(--mut);font:15px ui-monospace,monospace}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}
+.chip{background:#241e16;border:1px solid var(--line);border-radius:10px;padding:5px 11px;font-size:15px}.chip b{color:var(--amber);font-family:ui-monospace,monospace;margin-right:6px}.chip i{color:var(--mut);font-style:normal;font-size:13px;margin-left:6px}
+.trail{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px;font-size:14px;color:var(--mut)}
+.step{display:flex;align-items:center;gap:6px}.step:not(:last-child):after{content:"›";color:var(--line);margin-left:6px}.tick{color:var(--green);font-weight:800}
+.fw{background:var(--card);border:1px solid var(--line);border-left:7px solid var(--amber);border-radius:14px;padding:14px 18px;margin-bottom:12px}
+.fw .t{font-weight:700}.empty{color:#6f6552;padding:10px 2px}
+.kv{display:grid;grid-template-columns:auto 1fr auto auto;gap:6px 14px;margin:10px 0;align-items:center}.kv span{color:var(--mut);font-size:13px;letter-spacing:1.5px}.kv b{font-family:ui-monospace,monospace;font-size:20px}.kv b.bad{color:var(--red)}
+.chip.ioc b{color:#7dc4ff}.intel{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:8px 0}.intel div{background:#241e16;border:1px solid var(--line);border-radius:10px;padding:8px 12px;font-size:16px}.intel span{display:block;color:var(--mut);font-size:12px;letter-spacing:1.5px}
+.cmd{font:15px ui-monospace,monospace;color:var(--amber);background:#120f0a;border:1px dashed var(--line);border-radius:8px;padding:8px 12px;margin:8px 0}
+.chip.threat{background:#3a1414;border-color:#8a2a2a;color:#ff9a9a;font-weight:800;letter-spacing:1px;font-size:14px}
+.term{background:#0c0a07;border:1px solid var(--line);border-radius:12px;margin:10px 0;padding:10px 14px;font:14px ui-monospace,monospace}.th{color:var(--mut);font-size:12px;letter-spacing:1.5px;margin-bottom:6px}
+.row{display:grid;grid-template-columns:34px 1fr 90px 78px;gap:8px;padding:2px 0;color:#d8cfb8}.row.dg .cm{color:#ff8a8a;font-weight:700}.sq{color:#6f6552}.tc{color:var(--amber)}
+.ag{text-align:center;border-radius:6px;font-size:12px;padding:1px 4px}.ag.cowrie{background:#1d2a20;color:#7be3a8}.ag.on_device{background:#1d2540;color:#8fb4ff}.ag.cloud{background:#33203d;color:#d9a0ff}
+.summ{background:#241e16;border-left:4px solid var(--amber);border-radius:8px;padding:10px 14px;margin:10px 0;font-size:17px;line-height:1.45}
+</style>
+<header><div class=logo>H</div><h1>SOC <b>Incident queue</b></h1><div class=live><span class=dot></span>connected to n8n playbook · <span id=clock></span></div></header>
+<div class=tiles>
+ <div class=tile><div class=n id=n1>0</div><div class=l>INCIDENTS PAGED</div></div>
+ <div class=tile><div class=n id=n2>0</div><div class=l>FIREWALL BLOCKS REQUESTED</div></div>
+ <div class=tile><div class=n id=n3>0</div><div class=l>ATT&amp;CK TECHNIQUES SEEN</div></div>
+ <div class=tile><div class=n id=n4>0</div><div class=l>INDICATORS IN THREAT FEED</div></div>
+ <div class=tile><div class=n id=n5>0</div><div class=l>CANARY TRIPS</div></div>
+</div>
+<main><section><h2>INCIDENTS</h2><div id=soc></div></section><section><h2>FIREWALL — DENY RULES (simulated)</h2><div id=fw></div><h2 style="margin-top:26px">THREAT FEED: <a href="/blocklist.txt" style="color:var(--amber)">/blocklist.txt</a></h2><div id=feed></div><h2 style="margin-top:26px">CANARY TRAP: ATTACKER'S REAL ADDRESS</h2><div id=can></div></section></main>
+<script>
+const e=s=>String(s??'').replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));
+let sig='',seen=new Set();
+async function tick(){
+  const d=await (await fetch('/data')).json();
+  document.getElementById('clock').textContent=new Date().toLocaleTimeString();
+  const ns=JSON.stringify([d.soc.map(i=>i.ts),d.firewall.map(i=>i.ts),d.feed.length,d.canary.map(i=>i.ts)]);
+  if(ns===sig) return; sig=ns;
+  const all=new Set();d.soc.forEach(i=>i.techniques.forEach(t=>all.add(t.id)));
+  n4.textContent=d.feed.length;n5.textContent=d.canary.length;n1.textContent=d.soc.length;n2.textContent=d.firewall.length;n3.textContent=all.size;
+  soc.innerHTML=d.soc.length?[...d.soc].reverse().map(i=>{
+    const fresh=!seen.has(i.ts);
+    const dec=(i.decision||'').toUpperCase();
+    return `<div class="inc ${fresh?'fresh':''}"><div class=top><span class="badge crit">CRITICAL</span>
+      <span class="badge ${dec==='ESCALATE'?'esc':'rev'}">${e(dec||'REVIEW')}</span><span class=meta>${e(i.ticket||'')} · ${e(i.at)}</span></div>
+      <div class=title>${e(i.title)}</div><div class=meta>rule ${e(i.rule||'')} · alert ${e((i.key||'').slice(-12))}</div>
+      <div class=chips>${(i.labels||'').split('|').filter(Boolean).map(x=>`<span class="chip threat">${e(x)}</span>`).join('')}</div>
+      <div class=kv><span>ATTACKER</span><b>${e(i.attacker_ip||'?')}</b><span>STATUS</span><b class="${i.blocked?'bad':''}">${i.blocked?'BLOCKED':'LOGGED'}</b></div>
+      <div class=chips>${i.techniques.map(t=>`<span class=chip><b>${e(t.id)}</b>${e(t.name)}<i>${e(t.tactic)}</i></span>`).join('')}</div>
+      <div class=chips>${(i.iocs||[]).map(x=>`<span class="chip ioc"><b>IOC</b>${e(x)}</span>`).join('')}</div>
+      <div class=intel><div><span>AbuseIPDB</span>${e(i.abuse||'-')}</div><div><span>VirusTotal</span>${e(i.vt||'-')}</div></div>
+      <div class=cmd>${e(i.block||'')}</div>
+      ${i.summary?`<div class=summ>${e(i.summary)}</div>`:''}
+      <div class=trail>${['Alert received','Enriched: IP + ATT&CK + IOCs','Routed by MITRE','Threat intel checked',i.blocked?'Active defense: block':'Log only','SOC card sent'].map(s=>`<span class=step><span class=tick>✓</span>${e(s)}</span>`).join('')}</div></div>`}).join('')
+    :'<div class=empty>No incidents yet. Waiting for HydraPoT…</div>';
+  d.soc.forEach(i=>seen.add(i.ts));
+  fw.innerHTML=d.firewall.length?[...d.firewall].reverse().map(i=>`<div class=fw><div class=t>${e(i.title)}</div><div class=meta>${e(i.detail)}<br>${e(i.at)}</div></div>`).join(''):'<div class=empty>No block requests yet.</div>';
+  feed.innerHTML=d.feed.length?`<div class=term><div class=th>pulled by other machines with: curl http://&lt;this-host&gt;:8099/blocklist.txt</div>${d.feed.map(f=>`<div class=row style="grid-template-columns:70px 1fr 90px"><span class=tc>${e(f.type)}</span><span class=cm>${e(f.value)}</span><span class=sq>${e(f.first_seen.slice(11))}</span></div>`).join('')}</div>`:'<div class=empty>Feed is empty. Indicators appear when an alert is handled.</div>';
+  can.innerHTML=d.canary.length?[...d.canary].reverse().map(c=>`<div class=fw style="border-left-color:var(--red)"><div class=t>BAIT OPENED · ${e(c.at)}</div><div class=kv><span>REAL IP</span><b>${e(c.ip)}</b><span>VIA PROXY</span><b>${e(c.forwarded_for||'none')}</b></div><div class=meta>${e(c.user_agent)}<br>lang ${e(c.language||'?')}</div></div>`).join(''):'<div class=empty>No bait opened yet. It fires when an attacker opens the link from admin_backup_notes.txt.</div>';
+}
+tick();setInterval(tick,1000);
+</script>
