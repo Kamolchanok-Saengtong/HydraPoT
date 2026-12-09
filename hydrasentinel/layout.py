@@ -22,6 +22,7 @@ from hydrasentinel.pages.mitre import build_mitre_page
 from hydrasentinel.pages.investigate import build_investigate_page
 from hydrasentinel.pages.database import build_database_page
 from hydrasentinel.pages.threat_intel import build_threat_intel_page
+from hydrasentinel.pages.response import build_response_page
 
 REFRESH_MS   = 1000    # safe again: the tick now refreshes ONLY the live feed
 # For state that changes at human speed (alert acknowledgements), not machine
@@ -43,6 +44,7 @@ sidebar = html.Div(className="sidebar", id="sidebar", children=[
     html.Button("Live", id="nav-live", className="nav-pill", n_clicks=0),
     html.Button("Threat Intel", id="nav-intel", className="nav-pill", n_clicks=0),
     html.Button("MITRE ATT&CK", id="nav-mitre", className="nav-pill", n_clicks=0),
+    html.Button("SOAR", id="nav-response", className="nav-pill", n_clicks=0),
     html.Button("Database", id="nav-db", className="nav-pill", n_clicks=0),
     html.Div(className="sidebar-spacer"),
     html.Div(className="toggle-row", children=[
@@ -166,12 +168,14 @@ app.layout = html.Div(className="app-shell", children=[
     Output("nav-intel", "className"),
     Output("nav-mitre", "className"),
     Output("nav-db", "className"),
+    Output("nav-response", "className"),
     Input("nav-summary", "n_clicks"),
     Input("nav-investigate", "n_clicks"),
     Input("nav-live", "n_clicks"),
     Input("nav-intel", "n_clicks"),
     Input("nav-mitre", "n_clicks"),
     Input("nav-db", "n_clicks"),
+    Input("nav-response", "n_clicks"),
     # Summary's Investigate block points at the pages that own the detail.
     # Routed through this same callback rather than a second navigation
     # mechanism, so there is one place that decides what page is showing.
@@ -190,7 +194,7 @@ app.layout = html.Div(className="app-shell", children=[
     Input({"type": "page-nav", "target": ALL, "src": ALL}, "n_clicks"),
     prevent_initial_call=True,
 )
-def switch_page(n_summary, n_investigate, n_live, n_intel, n_mitre, n_db, n_page_nav):
+def switch_page(n_summary, n_investigate, n_live, n_intel, n_mitre, n_db, n_response, n_page_nav):
     # A pattern-matching Input also fires when its components are CREATED, with
     # n_clicks=0 -- so re-rendering the Attention Queue spawned fresh
     # "Investigate →" buttons and navigated the user to Session Explorer
@@ -203,24 +207,26 @@ def switch_page(n_summary, n_investigate, n_live, n_intel, n_mitre, n_db, n_page
     on = "nav-pill active"
     if isinstance(triggered, dict) and triggered.get("type") == "page-nav":
         target = (triggered.get("target") or "").strip()
-        flags = {"Investigation": (off, on, off, off, off, off),
-                 "Live": (off, off, on, off, off, off),
-                 "Threat Intel": (off, off, off, on, off, off),
-                 "MITRE ATT&CK": (off, off, off, off, on, off)}
+        flags = {"Investigation": (off, on, off, off, off, off, off),
+                 "Live": (off, off, on, off, off, off, off),
+                 "Threat Intel": (off, off, off, on, off, off, off),
+                 "MITRE ATT&CK": (off, off, off, off, on, off, off)}
         if target in flags:
             return (target,) + flags[target]
-        return "Summary", on, off, off, off, off, off
+        return "Summary", on, off, off, off, off, off, off
     if triggered == "nav-investigate":
-        return "Investigation", off, on, off, off, off, off
+        return "Investigation", off, on, off, off, off, off, off
     if triggered == "nav-live":
-        return "Live", off, off, on, off, off, off
+        return "Live", off, off, on, off, off, off, off
     if triggered == "nav-intel":
-        return "Threat Intel", off, off, off, on, off, off
+        return "Threat Intel", off, off, off, on, off, off, off
     if triggered == "nav-mitre":
-        return "MITRE ATT&CK", off, off, off, off, on, off
+        return "MITRE ATT&CK", off, off, off, off, on, off, off
     if triggered == "nav-db":
-        return "Database", off, off, off, off, off, on
-    return "Summary", on, off, off, off, off, off
+        return "Database", off, off, off, off, off, on, off
+    if triggered == "nav-response":
+        return "Response", off, off, off, off, off, off, on
+    return "Summary", on, off, off, off, off, off, off
 
 
 # ── Manual refresh just clears cache so next interval tick reloads fresh ───────
@@ -310,6 +316,11 @@ def render_router(page, sensor_filter, rng, iv_focus):
         # its own callback (pages/live_feed.py) is what actually refreshes the
         # feed body, so this only has to hand back the shell.
         return build_live_page(sensor_filter or "all")
+    if page == "Response":
+        # Built fresh on navigation: it shows what was delivered *now*.
+        if ctx.triggered_id in ("interval", "sensor-filter-store"):
+            raise PreventUpdate
+        return build_response_page()
     if page == "Database":
         # Not cached: the whole point is to show what is in the DB *now*, and
         # it is cheap anyway (one page of rows, not the full dataset).
