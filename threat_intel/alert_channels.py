@@ -147,6 +147,8 @@ class AlertManager:
             lines.append(f"Related  : {alert['link_type']}")
         if alert.get("last_seen"):
             lines.append(f"Last seen: {alert['last_seen']}")
+        for k, v in (alert.get("evidence") or {}).items():
+            lines.append(f"{k}: {v}")
         if alert.get("alert_key"):
             lines.append(f"ID       : {alert['alert_key']}")
         return {"title": title, "body": "\n".join(lines),
