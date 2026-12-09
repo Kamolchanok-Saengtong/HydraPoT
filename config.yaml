@@ -983,3 +983,25 @@ power_tariff:
     rate_thb_per_unit: 4.4217
   ft_surcharge_thb_per_unit: 0.1623
   vat_rate: 0.07
+static_commands:
+- nmap
+- ping
+- traceroute
+- tracepath
+- top
+- htop
+- watch
+- tail
+- vim
+- vi
+- nano
+- emacs
+- less
+- more
+
+# Canary: a bait link in /home/mlops/admin_backup_notes.txt. An attacker who opens it on their own
+# machine reveals their real address; the trip is an alert through threat_intel/alerts.yml.
+canary:
+  enabled: false
+  port: 8097
+  public_url: ""     # blank = this machine's address; in production your public domain

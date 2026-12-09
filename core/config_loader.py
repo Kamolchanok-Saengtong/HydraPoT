@@ -472,6 +472,20 @@ class GitCloneCfg:
 
 
 @dataclass
+class CanaryCfg:
+    """A bait link in a decoy file; opened on the attacker's own machine, it reveals their real address.
+
+    See core/canary.py. Off by default. `public_url` is the address an attacker's browser can
+    reach (your domain in production); blank means this machine's network address.
+    """
+    enabled: bool = False
+    host: str = "0.0.0.0"
+    port: int = 8097
+    public_url: str = ""
+    token: str = ""            # blank: generated once and kept in data/canary_token
+
+
+@dataclass
 class Config:
     honeypot: HoneypotCfg = field(default_factory=HoneypotCfg)
     agents: AgentsCfg = field(default_factory=AgentsCfg)
@@ -481,6 +495,7 @@ class Config:
     guardrail: GuardrailCfg = field(default_factory=GuardrailCfg)
     dashboard: DashboardCfg = field(default_factory=DashboardCfg)
     git_clone: GitCloneCfg = field(default_factory=GitCloneCfg)
+    canary: CanaryCfg = field(default_factory=CanaryCfg)
     logging: LoggingCfg = field(default_factory=LoggingCfg)
     static_commands: list = field(default_factory=lambda: [...])
     # MEA/PEA residential tariff (ประเภท 1.2) — plain dict like system_state
@@ -797,6 +812,7 @@ def load_config(path: str = CONFIG_PATH) -> Config:
         guardrail=guardrail,
         dashboard=dashboard,
         logging=logging_,
+        canary=_merge_dict_into_dataclass(CanaryCfg, raw.get("canary")),
         static_commands=static_cmds,
         system_state=system_state,
         filesystem=raw.get("filesystem") or Config().filesystem,
