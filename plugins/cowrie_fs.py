@@ -254,7 +254,9 @@ def _fill_decoys(text: str, seed: str) -> str:
         seen[name] = k = seen.get(name, 0) + 1           # same secret in every file that names it
         rng = random.Random(f"{seed}{name}{k}")
         return prefix + "".join(rng.choice(alphabet) for _ in range(length))
-    return re.sub(r"@(" + "|".join(pools) + r")@", one, text)
+    text = re.sub(r"@(" + "|".join(pools) + r")@", one, text)
+    # Canary bait: where the attacker's own machine phones home. Operator-supplied.
+    return text.replace("@CANARY_URL@", os.environ.get("HYDRAPOT_CANARY_URL", "http://backup.corp.invalid/restore"))
 
 
 _DEB_ARCH = {"x86_64": "amd64", "aarch64": "arm64"}

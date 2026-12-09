@@ -507,6 +507,12 @@ filesystem:
       mtime: 2026-10-02 18:44
       source: decoys/crypto_start.sh
     /opt/ai-training/.env:
+    /home/mlops/admin_backup_notes.txt:
+      uid: 1001
+      gid: 1001
+      perms: '0640'
+      mtime: 2026-12-01 09:05
+      source: decoys/admin_backup_notes.txt
       uid: 1001
       gid: 1001
       perms: '0600'
