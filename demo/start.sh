@@ -19,6 +19,7 @@ if ! up 2223; then
   [ -f $DEMO/.canary_token ] || python3 -c 'import uuid;print(uuid.uuid4().hex)' > $DEMO/.canary_token
   export HYDRAPOT_CANARY_URL=http://$(hostname -I | cut -d' ' -f1):8099/canary/$(cat $DEMO/.canary_token)
   echo $HYDRAPOT_CANARY_URL > $DEMO/.canary_url
+  [ -f $DEMO/keys.env ] && . $DEMO/keys.env      # TEAMS_WEBHOOK_URL: read by HydraPoT's own Teams channel
   cd $HP && export ALERT_WEBHOOK_URL=http://127.0.0.1:5678/webhook/hydrapot
   nohup honeypot_new/bin/hp --run > $D/hp_run.log 2>&1 &
 fi

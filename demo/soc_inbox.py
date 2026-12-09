@@ -9,13 +9,16 @@ CAT = json.load(open("/mnt/data-partition/honeypot/threat_intel/mitre_catalog.js
 BOX = {"soc": [], "firewall": [], "canary": []}
 FEED = {}      # indicator -> {"type","first_seen","why"}; served as /blocklist.txt
 N8N_CANARY = "http://127.0.0.1:5678/webhook/canary"
-# What the SOAR reports back to HydraPoT; HydraSentinel's Response page reads this file.
-SOAR_LOG = "/mnt/data-partition/honeypot/data/logs/soar_actions.jsonl"
+# What the SOAR reports back goes to HydraPoT's production API; HydraSentinel's SOAR page reads it from there.
+API_REPORT = "http://127.0.0.1:8052/api/v1/soar/report"
 
 def soar_log(rec):
-    os.makedirs(os.path.dirname(SOAR_LOG), exist_ok=True)
-    with open(SOAR_LOG, "a") as fh:
-        fh.write(json.dumps(rec) + "\n")
+    import urllib.request
+    try:
+        urllib.request.urlopen(urllib.request.Request(API_REPORT, json.dumps(rec, default=str).encode(),
+                               {"Content-Type": "application/json"}), timeout=5).read()
+    except Exception as exc:
+        print("report-back to the HydraPoT API failed:", exc, flush=True)
 
 def techs(s):
     import re

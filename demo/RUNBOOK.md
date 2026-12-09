@@ -60,7 +60,7 @@ This is the step to show: **edit `config.yaml`, then rebuild Cowrie's `fs.pickle
 3. **Manual way (to show what the pickle is):**
    ```bash
    python plugins/cowrie_fs.py          # writes plugins/cowrie/fs.pickle, prints one line per file
-   docker-compose up -d --force-recreate cowrie     # Compose v2: docker compose ...
+   docker rm -f honeypot_cowrie_1 && docker-compose up -d cowrie     # Compose v1; v2: docker compose up -d --force-recreate cowrie
    ```
 4. Check it as an attacker would:
    ```bash
@@ -69,21 +69,25 @@ This is the step to show: **edit `config.yaml`, then rebuild Cowrie's `fs.pickle
    ```
 **If you change `HYDRAPOT_CANARY_URL`, rebuild with the manual way** (the link is baked into the pickle).
 
-## 4. Connect the SOAR (webhook)
-Three switches, all needed (these are the temporary demo settings, section 9 undoes them):
-1. `threat_intel/alerts.yml`: `channels -> webhook -> enabled: true`
-2. `threat_intel/rules/alert_sinks.yml`: the sink named `channels` -> `enabled: true`
-3. The n8n URL, exported before `hp --run` (`start.sh` does this for you):
+## 4. Connect the SOAR and Teams (production settings)
+Everything here is HydraPoT's own alert pipeline. Nothing is demo-only except the SOC page.
+1. `threat_intel/rules/alert_sinks.yml`: the sink named `channels` -> `enabled: true`
+2. `threat_intel/alerts.yml`, under `channels:`
+   - `webhook -> enabled: true` (the SOAR; URL from `ALERT_WEBHOOK_URL`)
+   - `teams -> enabled: true` (Microsoft Teams; URL from `TEAMS_WEBHOOK_URL`)
+3. Put the two URLs in `.env` (or export them; `start.sh` does it from `demo/keys.env`):
    ```bash
-   export ALERT_WEBHOOK_URL=http://127.0.0.1:5678/webhook/hydrapot
+   export ALERT_WEBHOOK_URL=http://127.0.0.1:5678/webhook/hydrapot     # n8n: first node, "Production URL"
+   export TEAMS_WEBHOOK_URL='https://prod-..logic.azure.com/workflows/...'
    ```
-   Find it in n8n: first node, "1 - HydraPoT sends the alert", "Production URL".
+HydraPoT then sends every alert to **both** itself. Teams gets HydraPoT's own alert card; n8n enriches and
+responds, and posts a second card titled "SOAR response". Deliveries are logged in `data/logs/alert_deliveries.jsonl`.
+The n8n playbook reports back through the production API: `POST /api/v1/soar/report`
+(logged in `data/logs/soar_actions.jsonl`), which the HydraSentinel SOAR page reads.
 
 Two more demo-only settings: `config.yaml` `dashboard.show_private_sources: true` (so attacks from
 this machine are not hidden) and `threat_intel/sweeper.py` `SWEEP_INTERVAL_SEC = 15` (shipped: 300).
-
-Teams: put the Power Automate / Teams webhook URL in `keys.env` as `TEAMS_WEBHOOK_URL=...`.
-The incident website (SOC page) needs nothing enabled in HydraPoT: n8n posts to it.
+The incident website (SOC page, port 8099) is a prototype that n8n posts to; nothing to enable.
 
 ## 5. Start everything
 ```bash
@@ -114,14 +118,25 @@ Then `./reset_soc_page.sh`.
 7. **HydraSentinel, SOAR page (1 min):** every connection active, how many each has sent, and what
    information each carries.
 
-### Canary trap setup (once, before step 1)
-```bash
-export HYDRAPOT_CANARY_URL=http://<this-machine-ip>:8099/canary/<random-token>   # start.sh does this
-python plugins/cowrie_fs.py && docker-compose up -d --force-recreate cowrie   # bake the link into the pickle (Compose v2: docker compose ...)
-n8n import:workflow --input=demo/workflow_canary.json                            # start.sh does this
-```
-It only shows a real address if the attacker's device can reach this machine. In the demo the
-"attacker laptop" is this machine, so the IP shown is this machine's.
+### Canary trap: which file is where
+| What | Where |
+|---|---|
+| The bait the attacker sees | inside the honeypot: `/home/mlops/admin_backup_notes.txt` |
+| Its text, with the `@CANARY_URL@` placeholder | `plugins/decoys/admin_backup_notes.txt` |
+| Declares the file in the fake filesystem | `config.yaml` -> `filesystem: -> files: -> /home/mlops/admin_backup_notes.txt` |
+| Where the link points | env `HYDRAPOT_CANARY_URL` (`start.sh` sets it and saves it in `demo/.canary_url`; token in `demo/.canary_token`) |
+| Built into Cowrie | `plugins/cowrie/fs.pickle`, made by `plugins/cowrie_fs.py` (`hp --run` rebuilds when the URL changes) |
+| Listener that catches the open | `demo/soc_inbox.py` (`/canary/<token>`), the stand-in for a service such as Canarytokens |
+| n8n workflow that alerts | `demo/workflow_canary.json` ("HydraPoT canary trap") |
+| Where you see the result | SOC page "Canary trap" panel, Teams "CANARY TRIPPED" card, HydraSentinel SOAR page |
+
+How to show it:
+1. SSH in, `cat /home/mlops/admin_backup_notes.txt`, copy the link.
+2. Open the link in a browser on **another device** (your phone on the same Wi-Fi) or run `attack_demo.py`,
+   which opens it from "the attacker's laptop".
+3. The SOC page and Teams show the real IP, the browser and the language.
+To change the link: `export HYDRAPOT_CANARY_URL=...` and run `hp --run`; it notices and rebuilds.
+It only shows a real address if the opener can reach this machine; the demo's "laptop" is this machine.
 
 ## 7. Rule test (optional, shows the detection rules)
 ```bash
@@ -136,7 +151,8 @@ Sources: Atomic Red Team (Red Canary, MIT) and the AWS CLI reference; credited i
 |---|---|
 | Port 2223 never opens | `tail /mnt/data-partition/n8n/hp_run.log`; `./stop.sh && ./start.sh` |
 | No n8n execution | Second run missing; webhook not enabled (section 4); wait 15 s; `ss -ltn | grep 5678` |
-| Teams card missing | No internet or wrong `TEAMS_WEBHOOK_URL` in `keys.env`; SOC page still works |
+| Teams card missing | No internet or wrong `TEAMS_WEBHOOK_URL`; check `data/logs/alert_deliveries.jsonl` for `teams` / `sent` |
+| `docker-compose ... ContainerConfig` error | Compose v1 bug on recreate: `docker rm -f honeypot_cowrie_1` then `docker-compose up -d cowrie` |
 | SOAR page not in HydraSentinel | Restart the dashboard (section 5) |
 | Canary link does not open | The device cannot reach this machine on port 8099; check the IP in `.canary_url` |
 | Canary link wrong or old | Re-export `HYDRAPOT_CANARY_URL`, rebuild the pickle (section 3) |
