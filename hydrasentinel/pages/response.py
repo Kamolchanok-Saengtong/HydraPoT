@@ -147,7 +147,9 @@ def build_response_page():
     sinks = {s.get("name"): s for s in (_yaml(os.path.join(RULES_DIR, "alert_sinks.yml")).get("sinks") or [])}
     chans = _yaml(CHANNELS).get("channels") or {}
     soar, firewall = _soar()
-    feed_ev, canary_ev, canary_rep = _EVENTS.get("blocklist", []), _EVENTS.get("canary", []), _EVENTS.get("canary_report", [])
+    from core import canary as _canary
+    feed_ev, canary_ev, canary_rep = _EVENTS.get("blocklist", []), _canary.hits(), []
+    canary_cfg = _yaml(os.path.join(_ROOT, "config.yaml")).get("canary") or {}
     alerts = _alerts()
     hook_rules = _rules_for("channels")
 
@@ -169,7 +171,7 @@ def build_response_page():
     teams_sent = teams_own + teams_soar
     feed_on = bool(feed_ev)
     feed_total = feed_ev[-1].get("total", 0) if feed_ev else 0
-    canary_on = bool(canary_rep) or bool(canary_ev)
+    canary_on = bool(canary_cfg.get("enabled"))
     n_active = sum([hook_on, soc_on, playbook_on, teams_on, fw_on, feed_on, canary_on])
 
     metrics = html.Div(className="metric-row", children=[
@@ -227,9 +229,9 @@ def build_response_page():
                ("USED BY", ["firewalls", "proxies", "EDR agents on other hosts"], "var(--sun)")],
               count=feed_total, count_label="indicators published"),
         _card("Canary trap", "A bait file reveals the attacker's own machine", "rose", canary_on,
-              "bait: admin_backup_notes.txt" if canary_on else "armed, no one has opened the bait yet",
+              ("bait /home/mlops/admin_backup_notes.txt, listener :%s" % canary_cfg.get("port", 8097)) if canary_on else "off: canary.enabled in config.yaml",
               [("CAPTURED WHEN OPENED", ["real IP address", "proxy / VPN header", "browser User-Agent", "language", "time"]),
-               ("SENT TO", ["Microsoft Teams"], "var(--sun)")],
+               ("ALERT GOES TO", ["every channel in alerts.yml (Teams, n8n, SOC page)"], "var(--sun)")],
               count=len(canary_ev), count_label="trips"),
     ])
 
