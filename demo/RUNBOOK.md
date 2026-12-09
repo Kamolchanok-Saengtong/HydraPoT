@@ -112,7 +112,9 @@ Then `./reset_soc_page.sh`.
    lights up the stages Receive, Enrich, Decide, Respond, Notify.
 4. **SOC page (1 min):** incident with ATT&CK techniques, IOCs, threat-intel verdicts,
    ESCALATE, the dry-run `ufw` block. Show the threat feed `/blocklist.txt`.
-5. **Teams (1 min):** the incident card.
+5. **Another machine protects itself (30 s):** `demo/pull_feed.sh` pulls `blocklist.txt` and prints the
+   firewall / proxy rules it would apply (dry run). This closes the loop: attack, alert, a second machine protected.
+6. **Teams (1 min):** the incident card.
 6. **Canary trap (1 min):** the attack script opens the bait link from "the attacker's laptop"
    (you can also open it on your phone). The SOC page shows REAL IP, proxy header, user agent;
    Teams gets a "CANARY TRIPPED" card.
