@@ -529,7 +529,9 @@ def _banner():
     console.print()
 
 
-def _interactive():
+def _interactive(start: str = ""):
+    """start="review" opens the omega list of the trained policy, "train" starts
+    training; both skip the menu."""
     import questionary
     _banner()
     style = questionary.Style(_STYLE_ARGS)
@@ -539,7 +541,7 @@ def _interactive():
     s = print_status()
 
     Choice = questionary.Choice
-    action = select(
+    action = {"review": "Review a trained policy", "train": "Train (all phases)"}.get(start) or select(
         "What now?", qmark="◆", pointer="➤", instruction=_MOVE,
         choices=[
             Choice("🍯  Train all phases          learn the router from scratch (~2 min)",

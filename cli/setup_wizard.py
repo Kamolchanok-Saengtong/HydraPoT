@@ -1133,6 +1133,29 @@ def show_summary(config_dict: dict):
     print()
 
 
+def router_step(config_dict: dict) -> None:
+    """V2 routes with a trained Honey Router, so setup ends where `hp --router`
+    starts: status, training, the omega sweep and approval."""
+    if config_dict.get("routing", {}).get("mode", "smart_router") != "smart_router":
+        return
+    try:
+        from honeyrouter import cli as router_cli
+        st = router_cli.status()
+    except ImportError as exc:
+        _print(f"Honey Router needs its training packages ({exc.name}); "
+               f"install them, then run `hp --router`.\n", style="yellow")
+        return
+    # Weights on disk -> go to the omega list; missing -> train first.
+    if not st["missing"]:
+        router_cli._interactive(start="review")
+        return
+    router_cli.print_status()
+    if _confirm("The router is not trained yet. Train it now?", default=True):
+        router_cli._interactive(start="train")
+    else:
+        _print("Skipped. Run `hp --router` before `hp --run`.\n", style="yellow")
+
+
 # ─── "What now?" menu ────────────────────────────────────────────────────────
 
 def what_now_menu():
@@ -1497,6 +1520,7 @@ def run_wizard():
 
         save_config(config_dict)
         show_summary(config_dict)
+        router_step(config_dict)
 
         result = what_now_menu()
         if result == "rerun":
