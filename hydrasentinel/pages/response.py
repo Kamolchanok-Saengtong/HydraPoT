@@ -151,7 +151,7 @@ def build_response_page():
     alerts = _alerts()
     hook_rules = _rules_for("channels")
 
-    hook_on = bool((sinks.get("channels") or {}).get("enabled")) and bool((chans.get("webhook") or {}).get("enabled"))
+    hook_on = bool((sinks.get("channels") or {}).get("enabled")) and bool((chans.get("n8n") or {}).get("enabled"))
     reports = list(soar.values())
     playbook_on = bool(reports)
     # config decides active; the dashboard process need not hold the webhook secret itself
@@ -161,18 +161,20 @@ def build_response_page():
     fw_on = bool(firewall)
     deliv = _deliveries()
     sent = [a for a in alerts if a.get("routed_at") and a.get("alert_rule") in hook_rules]
-    hook_sent = deliv.get("webhook", [len(sent)])[0]
+    hook_sent = deliv.get("n8n", [len(sent)])[0]
     teams_own = deliv.get("teams", [0, 0, 0])[0]
+    soc_on = bool((chans.get("soc") or {}).get("enabled")) and bool((sinks.get("channels") or {}).get("enabled"))
+    soc_sent = deliv.get("soc", [0, 0, 0])[0]
     last = max((a["routed_at"] for a in sent), default=None)
     teams_sent = teams_own + teams_soar
     feed_on = bool(feed_ev)
     feed_total = feed_ev[-1].get("total", 0) if feed_ev else 0
     canary_on = bool(canary_rep) or bool(canary_ev)
-    n_active = sum([hook_on, playbook_on, teams_on, fw_on, feed_on, canary_on])
+    n_active = sum([hook_on, soc_on, playbook_on, teams_on, fw_on, feed_on, canary_on])
 
     metrics = html.Div(className="metric-row", children=[
         html.Div(className="metric-card", children=[html.Div("Connections active", className="metric-label"),
-                                                    html.Div(f"{n_active} / 6", className="metric-value")]),
+                                                    html.Div(f"{n_active} / 7", className="metric-value")]),
         html.Div(className="metric-card", children=[html.Div("Alerts sent to SOAR", className="metric-label"),
                                                     html.Div(str(hook_sent), className="metric-value")]),
         html.Div(className="metric-card", children=[html.Div("Last alert sent", className="metric-label"),
@@ -195,7 +197,7 @@ def build_response_page():
     ])
 
     cards = html.Div(style={"display": "flex", "gap": "20px", "flexWrap": "wrap"}, children=[
-        _card("Webhook to SOAR", "HydraPoT sends each alert to the playbook", "blue", hook_on,
+        _card("n8n SOAR playbook", "HydraPoT's n8n channel sends each alert to the playbook webhook", "blue", hook_on,
               "last alert sent " + last if last else None,
               [("RULES THAT SEND ALERTS HERE", hook_rules, "var(--sun)"),
                ("SENT IN THE ALERT", ["alert id", "title", "severity", "alert rule applied", "sessions",
@@ -203,6 +205,12 @@ def build_response_page():
                ("THE PLAYBOOK THEN PULLS FROM HYDRAPOT", ["attacker IP", "MITRE ATT&CK techniques", "ATT&CK tactics",
                                                           "extracted IOCs"], "var(--lav)")],
               count=hook_sent, count_label="alerts sent"),
+        _card("SOC incident page", "HydraPoT's soc channel opens the incident; the playbook enriches it", "sun", soc_on,
+              f"alerts.yml channel: {'enabled' if soc_on else 'off'}",
+              [("INCIDENT SHOWS", ["alert title", "severity", "alert rule applied", "summary"]),
+               ("ADDED BY THE PLAYBOOK", ["attacker IP", "ATT&CK techniques", "IOCs", "threat-intel verdicts",
+                                          "block decision"], "var(--lav)")],
+              count=soc_sent, count_label="incidents opened"),
         _card("Microsoft Teams", "HydraPoT's own alert card, plus the SOAR's response card", "mint", teams_on,
               f"alerts.yml channel: {'enabled' if teams_cfg else 'off'} | HydraPoT sent {teams_own} | SOAR sent {teams_soar}",
               [("CARD CONTENTS", ["attacker IP", "MITRE ATT&CK tactics", "MITRE ATT&CK techniques",
