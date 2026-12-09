@@ -172,6 +172,8 @@ def _machine_fingerprint() -> str:
             "kernel": [(raw.get("honeypot") or {}).get(k) for k in ("kernel", "kernel_build", "arch")],
             "system_state": raw.get("system_state"), "filesystem": raw.get("filesystem")}
     h = hashlib.sha256(repr(sorted(keep.items(), key=lambda kv: kv[0])).encode())
+    # the canary link is baked into a decoy file, so a new address must rebuild the machine
+    h.update(os.environ.get("HYDRAPOT_CANARY_URL", "").encode())
     plugins = os.path.join(_HERE, "plugins")
     for base in ("decoys", os.path.join("cowrie", "processes.json"), "snapshot"):
         target = os.path.join(plugins, base)
