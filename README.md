@@ -350,9 +350,10 @@ authors; see each project for its license.
 |---|---|
 | [SigmaHQ](https://github.com/SigmaHQ/sigma) | 180 upstream detection rules (`threat_intel/rules/upstream/`) |
 | [MITRE ATT&CK](https://github.com/mitre-attack/attack-stix-data) | Technique and tactic catalog |
+| [AWS CLI reference](https://docs.aws.amazon.com/cli/latest/reference/) | Command names behind the T1098.003 and T1087.004 cloud rules |
 | [MISP Warninglists](https://github.com/MISP/misp-warninglists) | Filtering known-benign indicators |
 | [IANA TLD list](https://data.iana.org/TLD/tlds-alpha-by-domain.txt) | Rejecting non-existent domains |
-| [Atomic Red Team](https://github.com/redcanaryco/atomic-red-team) | Ground truth for measuring ATT&CK mapping accuracy |
+| [Atomic Red Team](https://github.com/redcanaryco/atomic-red-team) | Ground truth for measuring ATT&CK mapping accuracy; the command forms behind the cloud rules (T1552.005, T1530, T1619, T1136.003) come from its atomics (Red Canary, MIT license) |
 | [MITRE CAR](https://github.com/mitre-attack/car) | Validation only; never tags at runtime |
 | [msticpy](https://github.com/microsoft/msticpy) | Design reference for IOC extraction; not installed, no code used |
 

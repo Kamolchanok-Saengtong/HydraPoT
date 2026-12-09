@@ -1,0 +1,29 @@
+id: 84d9a101-1e7b-458c-8a3c-7f500b68a4cb
+title: 'Cloud Storage Object Discovery'
+status: experimental
+description: >-
+  Buckets and the objects inside them are listed with the AWS CLI.
+references:
+  - https://attack.mitre.org/techniques/T1619
+  - https://github.com/redcanaryco/atomic-red-team/blob/master/atomics/T1619/T1619.yaml  # Atomic Red Team (c) Red Canary, MIT license: AWS S3 Enumeration
+  - https://docs.aws.amazon.com/cli/latest/reference/s3/ls.html
+author: HydraPoT
+date: 2026-12-09
+technique: T1619
+technique_name: 'Cloud Storage Object Discovery'
+tactic: 'Discovery'
+priority: 15
+confidence: high
+# DERIVATION. ART atomic T1619 loops aws s3 ls and aws s3api list-objects-v2 ; this pattern is those forms.
+logsource:
+  product: cowrie
+  category: command
+detection:
+  selection:
+    command|re:
+      - '\baws\b[^|;]*\bs3\s+ls\b'
+      - '\baws\b[^|;]*\bs3api\s+(?:list-buckets|list-objects(?:-v2)?)\b'
+  condition: selection
+tags:
+  - attack.discovery
+  - attack.t1619

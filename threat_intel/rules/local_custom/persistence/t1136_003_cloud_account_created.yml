@@ -1,0 +1,28 @@
+id: d0bc3d91-fee8-4049-ba96-b91a15546333
+title: 'Create Account: Cloud Account'
+status: experimental
+description: >-
+  A new cloud IAM user is created with the AWS CLI.
+references:
+  - https://attack.mitre.org/techniques/T1136/003
+  - https://github.com/redcanaryco/atomic-red-team/blob/master/atomics/T1136.003/T1136.003.yaml  # Atomic Red Team (c) Red Canary, MIT license: aws iam create-user
+  - https://docs.aws.amazon.com/cli/latest/reference/iam/create-user.html
+author: HydraPoT
+date: 2026-12-09
+technique: T1136.003
+technique_name: 'Cloud Account'
+tactic: 'Persistence'
+priority: 15
+confidence: high
+# DERIVATION. ART atomic T1136.003 'AWS - Create a new IAM user' runs: aws iam create-user --user-name <name> .
+logsource:
+  product: cowrie
+  category: command
+detection:
+  selection:
+    command|re:
+      - '\baws\b[^|;]*\biam\s+create-user\b'
+  condition: selection
+tags:
+  - attack.persistence
+  - attack.t1136.003

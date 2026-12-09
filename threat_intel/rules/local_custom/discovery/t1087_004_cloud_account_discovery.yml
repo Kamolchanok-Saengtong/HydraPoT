@@ -1,0 +1,29 @@
+id: 9b280b4b-24a0-48a0-a690-ce7d7d9f4a8a
+title: 'Account Discovery: Cloud Account'
+status: experimental
+description: >-
+  The attacker asks AWS who the stolen credentials belong to, or lists IAM users and roles.
+references:
+  - https://attack.mitre.org/techniques/T1087/004
+  - https://docs.aws.amazon.com/cli/latest/reference/sts/get-caller-identity.html
+  - https://docs.aws.amazon.com/cli/latest/reference/iam/list-users.html
+author: HydraPoT
+date: 2026-12-09
+technique: T1087.004
+technique_name: 'Cloud Account'
+tactic: 'Discovery'
+priority: 15
+confidence: medium
+# DERIVATION. ART has no atomic file for T1087.004. The pattern comes from MITRE's technique text and the AWS CLI reference for the commands that list accounts and identity, hence medium confidence.
+logsource:
+  product: cowrie
+  category: command
+detection:
+  selection:
+    command|re:
+      - '\baws\b[^|;]*\bsts\s+get-caller-identity\b'
+      - '\baws\b[^|;]*\biam\s+(?:list-users|list-roles|get-user|list-access-keys)\b'
+  condition: selection
+tags:
+  - attack.discovery
+  - attack.t1087.004

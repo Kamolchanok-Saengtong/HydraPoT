@@ -1,0 +1,28 @@
+id: b7fe16f4-73f2-497b-98b6-327f9cd504fc
+title: 'Unsecured Credentials: Cloud Instance Metadata API'
+status: experimental
+description: >-
+  The instance metadata service (169.254.169.254) is queried for IAM role credentials. Ranked above the generic tool-download rule because the target, not the curl, is the behaviour.
+references:
+  - https://attack.mitre.org/techniques/T1552/005
+  - https://github.com/redcanaryco/atomic-red-team/blob/master/atomics/T1552.005/T1552.005.yaml  # Atomic Red Team (c) Red Canary, MIT license: Linux atomic, AWS IMDSv2 role credentials
+author: HydraPoT
+date: 2026-12-09
+technique: T1552.005
+technique_name: 'Cloud Instance Metadata API'
+tactic: 'Credential Access'
+priority: 10
+confidence: high
+# DERIVATION. ART atomic T1552.005 curls <endpoint>/latest/meta-data/iam/security-credentials/ ; this pattern is that command form. 169.254.169.254 and fd00:ec2::254 are AWS's documented IMDS addresses.
+logsource:
+  product: cowrie
+  category: command
+detection:
+  selection:
+    command|re:
+      - '\b(?:curl|wget)\b[^|;]*169\.254\.169\.254[^|;]*(?:iam/security-credentials|api/token|identity-credentials)'
+      - '\b(?:curl|wget)\b[^|;]*fd00:ec2::254[^|;]*(?:iam/security-credentials|api/token)'
+  condition: selection
+tags:
+  - attack.credential-access
+  - attack.t1552.005

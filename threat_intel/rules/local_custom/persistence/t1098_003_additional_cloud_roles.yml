@@ -1,0 +1,29 @@
+id: fa6acab2-c04c-450e-a2b4-3a524a97b233
+title: 'Account Manipulation: Additional Cloud Roles'
+status: experimental
+description: >-
+  A policy is attached to an IAM user, role or group with the AWS CLI, giving it more permissions.
+references:
+  - https://attack.mitre.org/techniques/T1098/003
+  - https://docs.aws.amazon.com/cli/latest/reference/iam/attach-user-policy.html
+  - https://docs.aws.amazon.com/cli/latest/reference/iam/put-user-policy.html
+author: HydraPoT
+date: 2026-12-09
+technique: T1098.003
+technique_name: 'Additional Cloud Roles'
+tactic: 'Persistence'
+priority: 15
+confidence: medium
+# DERIVATION. No ART Linux/AWS atomic exists for T1098.003 (its atomics are Azure AD only). The pattern comes from MITRE's technique text and the AWS CLI reference for the commands that do it, hence medium confidence.
+logsource:
+  product: cowrie
+  category: command
+detection:
+  selection:
+    command|re:
+      - '\baws\b[^|;]*\biam\s+(?:attach|put)-(?:user|role|group)-policy\b'
+      - '\baws\b[^|;]*\biam\s+add-user-to-group\b'
+  condition: selection
+tags:
+  - attack.persistence
+  - attack.t1098.003

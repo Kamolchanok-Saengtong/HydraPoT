@@ -1,0 +1,29 @@
+id: 5e2f3660-7dd5-40cc-babc-9fc95e6d0671
+title: 'Data from Cloud Storage'
+status: experimental
+description: >-
+  Objects are copied or synced down from a cloud storage bucket with the AWS CLI.
+references:
+  - https://attack.mitre.org/techniques/T1530
+  - https://github.com/redcanaryco/atomic-red-team/blob/master/atomics/T1530/T1530.yaml  # Atomic Red Team (c) Red Canary, MIT license: AWS s3 cp --recursive
+  - https://docs.aws.amazon.com/cli/latest/reference/s3/cp.html
+author: HydraPoT
+date: 2026-12-09
+technique: T1530
+technique_name: 'Data from Cloud Storage'
+tactic: 'Collection'
+priority: 15
+confidence: high
+# DERIVATION. ART atomic T1530 runs: aws --no-sign-request s3 cp --recursive s3://<bucket> /tmp/<bucket> . s3 sync and s3api get-object are the same action per the AWS CLI reference.
+logsource:
+  product: cowrie
+  category: command
+detection:
+  selection:
+    command|re:
+      - '\baws\b[^|;]*\bs3\s+(?:cp|sync|mv)\b[^|;]*s3://'
+      - '\baws\b[^|;]*\bs3api\s+get-object\b'
+  condition: selection
+tags:
+  - attack.collection
+  - attack.t1530
