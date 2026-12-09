@@ -41,6 +41,22 @@ channels:
     enabled: false
     webhook_env: SLACK_WEBHOOK_URL
 
+  # ── SOAR playbook (n8n, Shuffle, Tines ...) ────────────────────────────────
+  # The playbook's webhook trigger URL. It receives the whole alert record and
+  # pulls the attacker IP, ATT&CK techniques and IOCs from the HydraPoT API.
+  #   export N8N_WEBHOOK_URL="http://127.0.0.1:5678/webhook/hydrapot"
+  n8n:
+    enabled: false
+    url_env: N8N_WEBHOOK_URL
+
+  # ── SOC incident page ──────────────────────────────────────────────────────
+  # The incident queue the SOC watches. HydraPoT posts the alert; the SOAR
+  # playbook later adds enrichment to the same incident (matched by alert id).
+  #   export SOC_INCIDENT_URL="http://127.0.0.1:8099/soc"
+  soc:
+    enabled: false
+    url_env: SOC_INCIDENT_URL
+
   # ── Microsoft Teams ────────────────────────────────────────────────────────
   # In Teams: channel > Workflows > "Post to a channel when a webhook request is
   # received", copy the URL, then:

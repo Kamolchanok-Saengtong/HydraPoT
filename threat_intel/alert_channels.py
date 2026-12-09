@@ -190,6 +190,18 @@ class AlertManager:
             raise RuntimeError(f"env {cfg.get('webhook_env')} not set")
         self._post_json(url, {"content": f"**{msg['title']}**\n```{msg['body']}```"})
 
+    def _send_n8n(self, cfg, msg, event):
+        """The SOAR playbook (n8n): the full alert record, which the playbook enriches from the API."""
+        self._send_webhook(cfg, msg, event)
+
+    def _send_soc(self, cfg, msg, event):
+        """The SOC incident page: a short incident the SOC analyst sees at once."""
+        url = _env(cfg.get("url_env"))
+        if not url:
+            raise RuntimeError(f"env {cfg.get('url_env')} not set")
+        self._post_json(url, {"source": "hydrapot", "key": event.get("alert_key"), "title": msg["title"],
+                              "severity": msg["sev"], "rule": event.get("alert_rule"), "summary": msg["body"]})
+
     def _send_teams(self, cfg, msg, event):
         """Microsoft Teams: a Power Automate / Workflows webhook takes an Adaptive Card."""
         url = _env(cfg.get("webhook_env"))
