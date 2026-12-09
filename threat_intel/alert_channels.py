@@ -57,6 +57,15 @@ def _env(name: str) -> str:
     return os.environ.get(name or "", "").strip()
 
 
+def _url(cfg: dict, env_key: str) -> str:
+    """The channel's address: `url:` written in alerts.yml, else the variable that `env_key` names.
+
+    `url:` is for endpoints that are not secret (a local playbook, an internal page).
+    A URL that carries a secret (Slack, Teams) stays in .env.
+    """
+    return (cfg.get("url") or "").strip() or _env(cfg.get(env_key))
+
+
 class AlertManager:
     def __init__(self, config_path: str = DEFAULT_CONFIG):
         self.config = {}
@@ -196,7 +205,7 @@ class AlertManager:
 
     def _send_soc(self, cfg, msg, event):
         """The SOC incident page: a short incident the SOC analyst sees at once."""
-        url = _env(cfg.get("url_env"))
+        url = _url(cfg, "url_env")
         if not url:
             raise RuntimeError(f"env {cfg.get('url_env')} not set")
         self._post_json(url, {"source": "hydrapot", "key": event.get("alert_key"), "title": msg["title"],
@@ -204,7 +213,7 @@ class AlertManager:
 
     def _send_teams(self, cfg, msg, event):
         """Microsoft Teams: a Power Automate / Workflows webhook takes an Adaptive Card."""
-        url = _env(cfg.get("webhook_env"))
+        url = _url(cfg, "webhook_env")
         if not url:
             raise RuntimeError(f"env {cfg.get('webhook_env')} not set")
         colour = {"critical": "Attention", "high": "Warning"}.get(msg["sev"], "Default")
@@ -227,7 +236,7 @@ class AlertManager:
                               "text": f"{msg['title']}\n\n{msg['body']}"})
 
     def _send_webhook(self, cfg, msg, event):
-        url = _env(cfg.get("url_env"))
+        url = _url(cfg, "url_env")
         if not url:
             raise RuntimeError(f"env {cfg.get('url_env')} not set")
         self._post_json(url, {"title": msg["title"], "severity": msg["sev"],

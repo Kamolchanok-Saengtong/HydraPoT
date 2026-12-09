@@ -44,23 +44,26 @@ channels:
   # ── SOAR playbook (n8n, Shuffle, Tines ...) ────────────────────────────────
   # The playbook's webhook trigger URL. It receives the whole alert record and
   # pulls the attacker IP, ATT&CK techniques and IOCs from the HydraPoT API.
-  #   export N8N_WEBHOOK_URL="http://127.0.0.1:5678/webhook/hydrapot"
+  # The URL is not secret, so it is written here. (Or leave `url:` out and set the
+  # variable named by url_env.)
   n8n:
     enabled: false
+    url: http://127.0.0.1:5678/webhook/hydrapot
     url_env: N8N_WEBHOOK_URL
 
   # ── SOC incident page ──────────────────────────────────────────────────────
   # The incident queue the SOC watches. HydraPoT posts the alert; the SOAR
   # playbook later adds enrichment to the same incident (matched by alert id).
-  #   export SOC_INCIDENT_URL="http://127.0.0.1:8099/soc"
   soc:
     enabled: false
+    url: http://127.0.0.1:8099/soc
     url_env: SOC_INCIDENT_URL
 
   # ── Microsoft Teams ────────────────────────────────────────────────────────
   # In Teams: channel > Workflows > "Post to a channel when a webhook request is
   # received", copy the URL, then:
-  #   export TEAMS_WEBHOOK_URL="https://prod-xx.westus.logic.azure.com/workflows/..."
+  #   TEAMS_WEBHOOK_URL="https://prod-xx.westus.logic.azure.com/workflows/..."   (in .env)
+  # This URL carries a secret signature, so it lives in .env, never in this tracked file.
   teams:
     enabled: false
     webhook_env: TEAMS_WEBHOOK_URL
