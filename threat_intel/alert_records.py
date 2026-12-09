@@ -384,6 +384,27 @@ def _send_syslog(sink, alert) -> bool:
     return True
 
 
+DELIVERY_LOG = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+                            "data", "logs", "alert_deliveries.jsonl")
+
+
+def _log_deliveries(alert, results) -> None:
+    """One line per channel attempt, so the dashboard can show what went where.
+
+    Never fatal: a full disk must not turn a delivered alert into a failed one.
+    """
+    import time
+    try:
+        os.makedirs(os.path.dirname(DELIVERY_LOG), exist_ok=True)
+        with open(DELIVERY_LOG, "a", encoding="utf-8") as fh:
+            for channel, result in (results or {}).items():
+                fh.write(json.dumps({"ts": time.time(), "alert_key": alert.get("alert_key"),
+                                     "severity": alert.get("severity"), "rule": alert.get("alert_rule"),
+                                     "channel": channel, "result": result}) + "\n")
+    except OSError as exc:
+        print(f"[alert] could not log deliveries: {exc}")
+
+
 def _send_channels(sink, alert) -> bool:
     """Push to the human notification channels (Slack/Discord/Telegram/email).
 
@@ -397,6 +418,7 @@ def _send_channels(sink, alert) -> bool:
     if _alert_manager is None:
         _alert_manager = AlertManager(sink["config"]) if sink.get("config") else AlertManager()
     results = _alert_manager.notify(alert)
+    _log_deliveries(alert, results)
     if not results:
         return False        # no channel enabled -> not delivered, so not stamped
     return all(v == "sent" for v in results.values())
