@@ -594,7 +594,7 @@ async def _run_server(handler_factory, host, port, hostname, os_banner,
         **kwargs,
     )
     print(f"[HydraPot] SSH server listening on {host}:{port}")
-    print(f"[HydraPot] Test with: ssh root@{host} -p {port}")
+    print(f"[HydraPot] Test with: ssh {_cfg.agents.cowrie.username}@{host} -p {port}")
 
 
 def start_server(handler_factory, host="127.0.0.1", port=2223,

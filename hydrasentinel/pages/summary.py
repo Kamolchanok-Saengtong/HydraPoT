@@ -56,8 +56,9 @@ def _no_sessions_yet():
         from core.config_loader import load_config
         cfg = load_config()
         host, port = cfg.honeypot.host, cfg.honeypot.port
+        user = cfg.agents.cowrie.username
     except Exception:
-        host, port = "127.0.0.1", 2222
+        host, port, user = "127.0.0.1", 2222, "root"
 
     # Cheap COUNT, not the filtered DataFrame that already came back empty.
     total = 0
@@ -86,7 +87,7 @@ def _no_sessions_yet():
                  "until someone connects to the honeypot.",
                  style={"marginTop": "6px", "opacity": 0.75}),
         html.Div("Try it yourself:", style={"marginTop": "14px"}),
-        html.Code(f"ssh root@{host} -p {port}",
+        html.Code(f"ssh {user}@{host} -p {port}",
                   style={"display": "inline-block", "marginTop": "4px"}),
     ])
 
