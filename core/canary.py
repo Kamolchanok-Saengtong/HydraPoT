@@ -103,6 +103,18 @@ def _deliver(hit: dict, tok: str, manager) -> None:
         print(f"[canary] delivery failed: {exc}")
 
 
+
+# What the opener sees: an ordinary restore page that never finishes, so they wait while the alert goes out.
+_PAGE = b"""<!doctype html><html><head><meta charset="utf-8"><title>Nexa ML - Backup restore</title>
+<style>body{font:15px system-ui,sans-serif;background:#f4f5f7;color:#222;display:flex;justify-content:center;padding-top:12vh}
+.c{background:#fff;border:1px solid #d9dce1;border-radius:8px;padding:28px 36px;width:460px;box-shadow:0 2px 8px #0001}
+h1{font-size:18px;margin:0 0 4px}p{color:#555;margin:6px 0}.bar{height:8px;background:#e3e6ea;border-radius:4px;overflow:hidden;margin:18px 0 10px}
+.bar i{display:block;height:100%;width:35%;background:#2d6cdf;animation:m 2.4s ease-in-out infinite}
+@keyframes m{0%{margin-left:-35%}100%{margin-left:100%}}small{color:#888}</style></head>
+<body><div class="c"><h1>Restoring encrypted archive</h1><p>llama3-70b / step-15000 &middot; offsite backup</p>
+<div class="bar"><i></i></div><p>Verifying checksum and requesting access to the storage node&hellip;</p>
+<small>This can take several minutes. Keep this tab open.</small></div></body></html>"""
+
 def start(cfg, manager=None) -> bool:
     """Run the listener in a background thread. False if the port is taken."""
     tok = token(cfg)
@@ -123,7 +135,7 @@ def start(cfg, manager=None) -> bool:
             with open(HITS_LOG, "a", encoding="utf-8") as fh:
                 fh.write(json.dumps(hit) + "\n")
             threading.Thread(target=_deliver, args=(hit, tok, manager), daemon=True).start()
-            body = b"<html><body>Restoring archive... please wait.</body></html>"
+            body = _PAGE
             self.send_response(200)
             self.send_header("Content-Type", "text/html")
             self.send_header("Content-Length", str(len(body)))
