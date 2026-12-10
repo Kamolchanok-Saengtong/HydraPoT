@@ -1,6 +1,4 @@
 #!/usr/bin/env bash
-# Stop only what start.sh started, found by listening port (never by name).
-for port in 8099 5678 2223; do
-  pid=$(ss -ltnp 2>/dev/null | grep ":$port " | sed -n 's/.*pid=\([0-9]*\).*/\1/p' | head -1)
-  [ -n "$pid" ] && kill -TERM "$pid" && echo "stopped :$port (pid $pid)"
-done
+# Stop the demo's SOC page, found by its port (never by name).
+pid=$(ss -ltnp 2>/dev/null | grep ":8099 " | sed -n 's/.*pid=\([0-9]*\).*/\1/p' | head -1)
+[ -n "$pid" ] && kill -TERM "$pid" && echo "stopped SOC page :8099 (pid $pid)"

@@ -10,7 +10,7 @@ cd /mnt/data-partition/honeypot && source honeypot_new/bin/activate
 ## 0. What is in this folder
 | File | What it is |
 |---|---|
-| `start.sh` / `stop.sh` | Start / stop the demo stack (SOC page, API, n8n, honeypot) by port |
+| `start.sh` / `stop.sh` | Start / stop only the SOC page (port 8099); everything else you start by hand |
 | `attack_demo.py` | The one attack script. Run it **twice**. `--check` rule-tests it, `--last` re-checks the newest session |
 | `workflow.json` | n8n alert playbook (18 numbered nodes in 5 stages) |
 | `soc_inbox.py` + `page.html` | Prototype SOC page (port 8099) and the threat feed `/blocklist.txt` |
@@ -75,7 +75,7 @@ All three destinations are HydraPoT alert channels, declared in `threat_intel/al
    - `n8n` (the SOAR playbook; URL from `N8N_WEBHOOK_URL`)
    - `soc` (the SOC incident page; URL from `SOC_INCIDENT_URL`)
    - `teams` (Microsoft Teams; URL from `TEAMS_WEBHOOK_URL`)
-3. Put the three URLs in `.env` (or export them; `start.sh` does it, Teams from `demo/keys.env`):
+3. Put the three URLs in `.env` (or export them):
    ```bash
    export N8N_WEBHOOK_URL=http://127.0.0.1:5678/webhook/hydrapot     # n8n: first node, "Production URL"
    export SOC_INCIDENT_URL=http://127.0.0.1:8099/soc
@@ -88,13 +88,18 @@ The n8n playbook reports back through the production API: `POST /api/v1/soar/rep
 
 Two more demo-only settings: `config.yaml` `dashboard.show_private_sources: true` (so attacks from
 this machine are not hidden) and `threat_intel/sweeper.py` `SWEEP_INTERVAL_SEC = 15` (shipped: 300).
-The SOC page (port 8099) is a prototype; `start.sh` runs it.
+The SOC page (port 8099) is a prototype of the company's ticket system.
 
 ## 5. Start everything
+Each in its own terminal, from `/mnt/data-partition/honeypot` with the virtualenv active:
 ```bash
-cd demo && ./start.sh
-ss -ltn | grep -E ':2223|:5678|:8099|:8052'     # honeypot needs about 1 minute
+python3 demo/soc_inbox.py          # or  demo/start.sh   the SOC incident page, port 8099 (demo only)
+. demo/n8n_env.sh && /mnt/data-partition/n8n/app/node_modules/.bin/n8n start    # n8n, port 5678
+HP_IOC_TTL_SEC=5 python -m uvicorn api.api_server:api --host 127.0.0.1 --port 8052   # HydraPoT's REST API; n8n reads the attack details from it
+hp --run                           # the honeypot, port 2223 (about 1 minute to load)
+ss -ltn | grep -E ':2223|:5678|:8099|:8052'
 ```
+n8n needs the playbook loaded once: Workflows > Import from file > `demo/workflow.json`, then switch Active on.
 Open in the browser: n8n http://127.0.0.1:5678 (log in first), SOC page http://127.0.0.1:8099,
 HydraSentinel https://localhost:8443. Restart the dashboard to load new pages:
 ```bash
@@ -168,21 +173,22 @@ Sources: Atomic Red Team (Red Canary, MIT) and the AWS CLI reference; credited i
 ## 8. If something fails
 | Symptom | Fix |
 |---|---|
-| Port 2223 never opens | `tail /mnt/data-partition/n8n/hp_run.log`; `./stop.sh && ./start.sh` |
+| Port 2223 never opens | the terminal running `hp --run` names the cause; stop the old `hp --run` first, wait 10 s, start again |
 | No n8n execution | Second run missing; webhook not enabled (section 4); wait 15 s; `ss -ltn | grep 5678` |
 | Teams card missing | No internet or wrong `TEAMS_WEBHOOK_URL`; check `data/logs/alert_deliveries.jsonl` for `teams` / `sent` |
 | `docker-compose ... ContainerConfig` error | Compose v1 bug on recreate: `docker rm -f honeypot_cowrie_1` then `docker-compose up -d cowrie` |
 | SOAR page not in HydraSentinel | Restart the dashboard (section 5) |
 | Canary link does not open | The device cannot reach this machine on port 8097; check the link in the bait file |
 | Canary link wrong or old | Change `canary.public_url` in config.yaml and run `hp --run` (it rebuilds) |
-| IOC list empty on the SOC card | API IOC cache; `start.sh` starts the API with `HP_IOC_TTL_SEC=5` |
+| IOC list empty on the SOC card | API IOC cache; start the API with `HP_IOC_TTL_SEC=5` (section 5) |
 
 ## 9. Undo after the demo
 ```bash
 cd /mnt/data-partition/honeypot
 git checkout threat_intel/                      # webhook, sink and sweep interval back to shipped
 # config.yaml: dashboard.show_private_sources: false
-demo/stop.sh                                    # stops SOC page, n8n, honeypot
+demo/stop.sh                                    # stops the SOC page
+# Ctrl-C the terminals running hp --run, n8n and the API
 hp --dashboard-stop
 ```
 n8n listens on all interfaces (0.0.0.0:5678): stop it when you are done.
