@@ -31,7 +31,7 @@ _HERE = os.path.abspath(os.path.join(
 # a 130 MB wheel for a file that is rebuilt monthly from an upstream URL would
 # be absurd, and `pip install -e .` never copies it anywhere.
 DATA_DIR = os.path.join(_HERE, "data")
-DEFAULT_MMDB = os.path.join(DATA_DIR, "geoip.mmdb")
+from core.geoip import MMDB_PATH as DEFAULT_MMDB   # one owner for the path
 
 # Where it used to live. Kept only so an existing checkout does not re-download
 # 90 MB after the move -- see _migrate_legacy().
