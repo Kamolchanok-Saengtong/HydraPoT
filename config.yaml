@@ -450,13 +450,13 @@ filesystem:
       gid: 1001
       perms: '0755'
       mtime: 2026-11-10 08:30
-      size: 242
+      source: decoys/venv_torchrun
     /opt/ai-training/.venv/bin/activate:
       uid: 1001
       gid: 1001
       perms: '0644'
       mtime: 2026-11-10 08:30
-      size: 1908
+      source: decoys/venv_activate
     /home/mlops/.sudo_as_admin_successful:
       uid: 1001
       gid: 1001
