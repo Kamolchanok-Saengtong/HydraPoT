@@ -445,6 +445,9 @@ class DashboardCfg:
     # Private/loopback source IPs are treated as experiment traffic and hidden.
     # True for a LAN or lab sensor, where private addresses ARE the attackers.
     show_private_sources: bool = False
+    # How long the API keeps its indicator list before rebuilding it. A SOAR that reacts within
+    # seconds of a session wants a few seconds here; the cost is more extraction work.
+    ioc_cache_seconds: float = 300
     auth: DashboardAuthCfg = field(default_factory=DashboardAuthCfg)
 
 

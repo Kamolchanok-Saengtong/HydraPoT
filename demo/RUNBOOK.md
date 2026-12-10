@@ -86,7 +86,7 @@ adds the enrichment to the same incident. Teams gets HydraPoT's own alert card, 
 The n8n playbook reports back through the production API: `POST /api/v1/soar/report`
 (logged in `data/logs/soar_actions.jsonl`), which the HydraSentinel SOAR page reads.
 
-Two more demo-only settings: `config.yaml` `dashboard.show_private_sources: true` (so attacks from
+Three more demo-only settings: `config.yaml` `dashboard.ioc_cache_seconds: 5` (shipped 300, so a new session's IOCs show at once), `dashboard.show_private_sources: true` (so attacks from
 this machine are not hidden) and `threat_intel/sweeper.py` `SWEEP_INTERVAL_SEC = 15` (shipped: 300).
 The SOC page (port 8099) is a prototype of the company's ticket system.
 
@@ -95,7 +95,7 @@ Each in its own terminal, from `/mnt/data-partition/honeypot` with the virtualen
 ```bash
 python3 demo/soc_inbox.py                  # the SOC incident page, port 8099 (demo only); or demo/start.sh
 . demo/n8n_env.sh && n8n start             # n8n, port 5678
-HP_IOC_TTL_SEC=5 hp --dashboard            # HydraPoT's dashboard; its REST API (port 8050) is what n8n reads
+hp --dashboard                             # HydraPoT's dashboard; its REST API (port 8050) is what n8n reads
 hp --run                                   # the honeypot, port 2223 (about 1 minute to load)
 ```
 If the dashboard is already running, restart it so it has the new code: `hp --dashboard-stop` first.
@@ -180,7 +180,7 @@ Sources: Atomic Red Team (Red Canary, MIT) and the AWS CLI reference; credited i
 | SOAR page not in HydraSentinel | Restart the dashboard (section 5) |
 | Canary link does not open | The device cannot reach this machine on port 8097; check the link in the bait file |
 | Canary link wrong or old | Change `canary.public_url` in config.yaml and run `hp --run` (it rebuilds) |
-| IOC list empty on the SOC card | API IOC cache; start the API with `HP_IOC_TTL_SEC=5` (section 5) |
+| IOC list empty on the SOC card | API IOC cache; set `dashboard.ioc_cache_seconds: 5` in config.yaml and restart the dashboard |
 
 ## 9. Undo after the demo
 ```bash

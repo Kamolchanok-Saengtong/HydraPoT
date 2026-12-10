@@ -17,14 +17,14 @@ alerting.
 
 import hashlib
 import time
-import os
 from datetime import timedelta
 
 from core import storage
 from threat_intel.alert_records import alert_key
 
-# A SOAR that reacts within seconds of a session needs fresh IOCs; the cost is more extraction work.
-_IOC_TTL = float(os.environ.get("HP_IOC_TTL_SEC", 300))
+from core.config_loader import load_config
+
+_IOC_TTL = float(load_config().dashboard.ioc_cache_seconds)   # config.yaml dashboard.ioc_cache_seconds
 _ioc_cache = {}
 
 def resolve_since(since: str = None) -> str:

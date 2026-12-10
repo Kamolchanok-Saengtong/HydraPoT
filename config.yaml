@@ -89,6 +89,8 @@ dashboard:
   # Hide private/loopback source IPs as experiment traffic (default). Set true
   # on a LAN or lab sensor, where private addresses are the real attackers.
   show_private_sources: false
+  # Seconds the API keeps its indicator list before rebuilding it (shipped 300; a SOAR demo wants 5).
+  ioc_cache_seconds: 300
   auth:
     # operator accounts AND their sessions live in this one SQLite file
     session_db: data/users.db
