@@ -67,6 +67,11 @@ channels:
   teams:
     enabled: false
     webhook_env: TEAMS_WEBHOOK_URL
+    # Phone alert: an @mention makes Teams push to that person's phone. `id` is their Teams sign-in
+    # address (the one they log in with), not a nickname. Only critical and high alerts mention.
+    # mentions:
+    #   - {name: "Jane Doe", id: "jane.doe@yourcompany.com"}
+    # mention_severities: [critical, high]
 
   # ── Discord ────────────────────────────────────────────────────────────────
   # Server Settings > Integrations > Webhooks > New Webhook > Copy URL, then:

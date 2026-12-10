@@ -225,6 +225,14 @@ class AlertManager:
                 "body": [{"type": "TextBlock", "size": "Large", "weight": "Bolder", "wrap": True,
                           "color": colour, "text": msg["title"]},
                          {"type": "FactSet", "facts": facts}]}
+        # An @mention is what makes Teams push to the person's phone; plain cards only badge the channel.
+        who = [m for m in (cfg.get("mentions") or []) if m.get("name") and m.get("id")]
+        if who and msg["sev"] in (cfg.get("mention_severities") or ["critical", "high"]):
+            tags = [f"<at>{m['name']}</at>" for m in who]
+            card["body"].insert(1, {"type": "TextBlock", "wrap": True, "text": " ".join(tags) + " needs to look at this"})
+            card["msteams"] = {"entities": [
+                {"type": "mention", "text": t, "mentioned": {"id": m["id"], "name": m["name"]}}
+                for t, m in zip(tags, who)]}
         self._post_json(url, {"type": "message", "attachments": [
             {"contentType": "application/vnd.microsoft.card.adaptive", "contentUrl": None, "content": card}]})
 
