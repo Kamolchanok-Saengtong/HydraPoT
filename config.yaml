@@ -143,6 +143,7 @@ system_state:
     syslog: {uid: 104, gid: 110, home: /home/syslog, shell: /usr/sbin/nologin, gecos: '', groups: [adm, tty]}
     sshd: {uid: 111, gid: 65534, home: /run/sshd, shell: /usr/sbin/nologin, gecos: ''}
     mlops: {uid: 1001, gid: 1001, home: /home/mlops, shell: /bin/bash, gecos: 'ML Ops,,,', groups: [adm, cdrom, sudo, dip, plugdev]}
+    microsoft: {uid: 1002, gid: 1002, home: /home/microsoft, shell: /bin/bash, gecos: 'Microsoft,,,'}
   groups:
     systemd-journal: {gid: 101}
     systemd-network: {gid: 102}
@@ -151,6 +152,7 @@ system_state:
     messagebus: {gid: 106}
     syslog: {gid: 110}
     mlops: {gid: 1001}
+    microsoft: {gid: 1002}
   # When the accounts were set up (shadow's last-changed day). After the OS release.
   shadow_changed: '2024-06-12'
   shadow:
@@ -345,6 +347,11 @@ filesystem:
   - /home/phil
   - /.dockerenv
   dirs:
+    /home/microsoft:
+      uid: 1002
+      gid: 1002
+      perms: '0750'
+      mtime: 2026-11-02 09:15
     /home/mlops:
       uid: 1001
       gid: 1001
