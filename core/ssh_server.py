@@ -508,7 +508,14 @@ async def _shell_session(process, handler_factory, hostname, os_banner):
                 continue
 
             except asyncssh.BreakReceived:
+                # bash discards a half-typed line on Ctrl-C. The editor redraws what it still
+                # holds after any write, so empty it before the prompt goes out.
+                editor = getattr(process.channel, "_editor", None)
+                if editor is not None:
+                    editor._line, editor._pos, editor._left_pos, editor._right_pos = "", 0, 0, 0
                 process.stdout.write("^C\r\n" + prompt)
+                if editor is not None:
+                    editor._reset_line()
                 continue
 
     except (SystemExit, asyncssh.ConnectionLost, ConnectionError):
