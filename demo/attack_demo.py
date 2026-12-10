@@ -112,7 +112,9 @@ STEPS = [
 ]
 
 
-DEMO_PROXY_IP = "185.220.101.7"     # an address in Germany, from the geo database
+# Which country the canary shows. Default Russia; pick another with  DEMO_PROXY_IP=<ip> python3 attack_demo.py
+#   Russia 95.213.255.1 | China 14.215.177.38 | Brazil 200.221.11.101 | Singapore 43.250.192.1 | Germany 46.4.0.1
+DEMO_PROXY_IP = os.environ.get("DEMO_PROXY_IP", "95.213.255.1")
 
 
 def open_bait(text):
