@@ -112,6 +112,9 @@ STEPS = [
 ]
 
 
+DEMO_PROXY_IP = "185.220.101.7"     # an address in Germany, from the geo database
+
+
 def open_bait(text):
     """The attacker pastes the link from the notes into a browser on THEIR machine,
     outside the SSH session: that request reaches the canary with their real address."""
@@ -122,7 +125,9 @@ def open_bait(text):
     print(f"   [attacker's laptop] opening {m.group(0)}")
     req = urllib.request.Request(m.group(0), headers={
         "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36",
-        "Accept-Language": "en-US,en;q=0.9"})
+        "Accept-Language": "en-US,en;q=0.9",
+        # demo only: a laptop on this LAN has no country, so pretend a proxy forwarded a foreign address
+        "X-Forwarded-For": DEMO_PROXY_IP})
     try:
         urllib.request.urlopen(req, timeout=10).read()
     except OSError as exc:
