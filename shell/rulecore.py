@@ -474,6 +474,37 @@ class RuleCore:
     def _kind(self, path):
         return self.inst.get("kind", path)
 
+    # ── Tab completion ────────────────────────────────
+
+    def completions(self, line: str, pos: int):
+        """(start, names): what could finish the word before `pos`, read from this session's
+        own filesystem so a Tab never shows a name `ls` would not."""
+        head = line[:pos]
+        start = len(head) - len(re.split(r"(?<!\\)\s", head)[-1])
+        word = head[start:].replace("\\ ", " ")
+        segment = re.split(r"[;&|]\s*", head)[-1]
+        at_command = len(segment.split()) <= (0 if segment.endswith(" ") else 1) and "/" not in word
+        if at_command:
+            path = self._value("PATH") or ""
+            names = {n for d in path.split(":") if d for n in self._children(d)}
+            out = sorted(n for n in names if n.startswith(word))
+            return start, [self._quote(n) for n in out]
+        folder, _, base = word.rpartition("/")
+        shown = folder + "/" if "/" in word else ""
+        directory = self._resolve(folder or ("/" if word.startswith("/") else "."))
+        if self._kind(directory) != "dir":
+            return start, []
+        out = []
+        for n in self._children(directory):
+            if not n.startswith(base) or (n.startswith(".") and not base.startswith(".")):
+                continue
+            out.append(self._quote(shown + n) + ("/" if self._kind(posixpath.join(directory, n)) == "dir" else ""))
+        return start, out
+
+    @staticmethod
+    def _quote(name: str) -> str:
+        return re.sub(r"([ '\"()&;$`!])", r"\\\1", name)
+
     def _closed(self, path) -> bool:
         """A directory whose full contents are known: attacker-made, or listed by
         the filesystem design. Never the kernel's trees: their contents are not ours."""

@@ -297,6 +297,47 @@ async def _shell_session(process, handler_factory, hostname, os_banner):
         except Exception as e:
             print(f"[ssh_server] write_fn error from {src_ip}: {e!r}")
 
+    # Tab, as bash does: complete from this session's own filesystem; a second Tab on an
+    # ambiguous word lists the choices. Nothing is typed to the shell, so it is never logged.
+    last_tab = {"line": None}
+    def _on_tab(line, pos):
+        rule = getattr(command_handler, "rulecore", None)
+        if rule is None or process.command is not None:
+            return False
+        try:
+            start, names = rule.completions(line, pos)
+        except Exception:
+            return False
+        if not names:
+            return False
+        common = os.path.commonprefix(names)
+        typed = line[start:pos]
+        if len(names) == 1 or len(common) > len(typed):
+            tail = common + (" " if len(names) == 1 and not common.endswith("/") else "")
+            last_tab["line"] = None
+            return line[:start] + tail + line[pos:], start + len(tail)
+        if last_tab["line"] != line:
+            last_tab["line"] = line
+            return False
+        last_tab["line"] = None
+        editor = getattr(process.channel, "_editor", None)
+        if editor is None:
+            return False
+        cols = max(1, (process.get_terminal_size() or (80,))[0])
+        names = [n.rstrip("/").rsplit("/", 1)[-1] + ("/" if n.endswith("/") else "") for n in names]
+        width = max(len(n) for n in names) + 2
+        per_row = max(1, cols // width)
+        rows = [names[i:i + per_row] for i in range(0, len(names), per_row)]
+        listing = "\r\n".join("".join(n.ljust(width) for n in r).rstrip() for r in rows)
+        editor._erase_input()
+        editor._output("\r\n" + listing + "\r\n" + prompt)
+        editor._start_column = editor._cursor
+        return line, pos
+    try:
+        process.channel.register_key("\t", _on_tab)
+    except Exception as e:
+        print(f"[ssh_server] tab completion unavailable: {e!r}")
+
     keystroke_q: queue.Queue = queue.Queue()
     def read_fn():
         try:
