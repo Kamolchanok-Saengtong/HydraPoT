@@ -293,6 +293,9 @@ class StateTracker:
             }
             return
         m = re.match(r"^(wget|curl)\s+.*?(https?://\S+)", cmd)
+        # wget saves by default; curl prints to stdout unless -O/--remote-name (or -o, above) is given
+        if m and m.group(1) == "curl" and not re.search(r"\s(-[A-Za-z]*O[A-Za-z]*|--remote-name)(\s|$)", cmd):
+            return
         if m:
             url = m.group(2)
             # The PATH part, not the whole URL. rstrip("/") used to run on the
