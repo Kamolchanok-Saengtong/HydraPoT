@@ -9,7 +9,7 @@ CAT = json.load(open("/mnt/data-partition/honeypot/threat_intel/mitre_catalog.js
 BOX = {"soc": [], "firewall": []}
 FEED = {}      # indicator -> {"type","first_seen","why"}; served as /blocklist.txt
 # What the SOAR reports back goes to HydraPoT's production API; HydraSentinel's SOAR page reads it from there.
-API_REPORT = "http://127.0.0.1:8052/api/v1/soar/report"
+API_REPORT = "http://127.0.0.1:8050/api/v1/soar/report"
 
 def soar_log(rec):
     import urllib.request

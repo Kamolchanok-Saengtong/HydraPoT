@@ -93,12 +93,12 @@ The SOC page (port 8099) is a prototype of the company's ticket system.
 ## 5. Start everything
 Each in its own terminal, from `/mnt/data-partition/honeypot` with the virtualenv active:
 ```bash
-python3 demo/soc_inbox.py          # or  demo/start.sh   the SOC incident page, port 8099 (demo only)
-. demo/n8n_env.sh && /mnt/data-partition/n8n/app/node_modules/.bin/n8n start    # n8n, port 5678
-HP_IOC_TTL_SEC=5 python -m uvicorn api.api_server:api --host 127.0.0.1 --port 8052   # HydraPoT's REST API; n8n reads the attack details from it
-hp --run                           # the honeypot, port 2223 (about 1 minute to load)
-ss -ltn | grep -E ':2223|:5678|:8099|:8052'
+python3 demo/soc_inbox.py                  # the SOC incident page, port 8099 (demo only); or demo/start.sh
+. demo/n8n_env.sh && n8n start             # n8n, port 5678
+HP_IOC_TTL_SEC=5 hp --dashboard            # HydraPoT's dashboard; its REST API (port 8050) is what n8n reads
+hp --run                                   # the honeypot, port 2223 (about 1 minute to load)
 ```
+If the dashboard is already running, restart it so it has the new code: `hp --dashboard-stop` first.
 n8n needs the playbook loaded once: Workflows > Import from file > `demo/workflow.json`, then switch Active on.
 Open in the browser: n8n http://127.0.0.1:5678 (log in first), SOC page http://127.0.0.1:8099,
 HydraSentinel https://localhost:8443. Restart the dashboard to load new pages:

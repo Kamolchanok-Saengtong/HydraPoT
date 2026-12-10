@@ -176,7 +176,7 @@
    ],
    "parameters": {
     "method": "GET",
-    "url": "=http://127.0.0.1:8052/api/v1/export?class=finding&format=ocsf&limit=200&since={{ $now.minus({days: 2}).toFormat('yyyy-LL-dd') }}",
+    "url": "=http://127.0.0.1:8050/api/v1/export?class=finding&format=ocsf&limit=200&since={{ $now.minus({days: 2}).toFormat('yyyy-LL-dd') }}",
     "options": {}
    },
    "notes": "GET /export (OCSF findings)",
@@ -273,7 +273,7 @@
    ],
    "parameters": {
     "method": "GET",
-    "url": "=http://127.0.0.1:8052/api/v1/sessions/{{ $json.sid }}",
+    "url": "=http://127.0.0.1:8050/api/v1/sessions/{{ $json.sid }}",
     "options": {}
    },
    "notes": "GET /sessions/{id}: every command",
