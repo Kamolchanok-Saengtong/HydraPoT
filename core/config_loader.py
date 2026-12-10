@@ -18,7 +18,9 @@ _WARNED_STALE = set()
 from dataclasses import dataclass, field
 from typing import Optional
 
-CONFIG_PATH = "config.yaml"
+# Anchored to the repo, not the folder you run from: a relative path silently read nothing from any
+# other directory, and every setting fell back to its default (hostname svr04, no users, a default model).
+CONFIG_PATH = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "config.yaml")
 # Repo root, not core/ -- .env is a project file.
 _HERE = os.path.abspath(os.path.join(
     os.path.dirname(os.path.abspath(__file__)), ".."))
