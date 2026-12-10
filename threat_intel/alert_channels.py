@@ -185,7 +185,9 @@ class AlertManager:
     def _post_json(url: str, payload: dict, timeout=10):
         data = json.dumps(payload).encode("utf-8")
         req = urllib.request.Request(url, data=data,
-                                     headers={"Content-Type": "application/json"})
+                                     headers={"Content-Type": "application/json",
+                                              # Discord answers 403 to Python's default client name
+                                              "User-Agent": "HydraPoT-alerts/1.0"})
         with urllib.request.urlopen(req, timeout=timeout) as r:
             return r.status
 
@@ -196,7 +198,7 @@ class AlertManager:
         self._post_json(url, {"text": f"*{msg['title']}*\n```{msg['body']}```"})
 
     def _send_discord(self, cfg, msg, event):
-        url = _env(cfg.get("webhook_env"))
+        url = _url(cfg, "webhook_env")
         if not url:
             raise RuntimeError(f"env {cfg.get('webhook_env')} not set")
         self._post_json(url, {"content": f"**{msg['title']}**\n```{msg['body']}```"})
