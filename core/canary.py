@@ -71,13 +71,24 @@ def hits() -> list:
         return []
 
 
+def _where(ip: str) -> str:
+    from core.geoip import geolocate
+    g = geolocate(ip)
+    if g:
+        return ", ".join(x for x in (g["city"], g["country"]) if x)
+    return "private or unknown address (no country)"
+
+
 def _alert(hit: dict, tok: str) -> dict:
     """A trip as an alert record, shaped like the ones the sweeper raises."""
+    claimed = (hit["forwarded_for"].split(",")[0].strip() if hit["forwarded_for"] else "")
     return {"severity": "critical", "title": "Canary tripped: the bait file was opened",
             "alert_rule": "canary-tripped", "link_type": "bait opened outside the session",
             "last_seen": time.strftime("%Y-%m-%d %H:%M:%S"),
             "alert_key": f"canary|{tok[:8]}|{int(hit['ts'])}",
-            "evidence": {"Real IP": hit["ip"], "Proxy header": hit["forwarded_for"] or "none",
+            "evidence": {"Real IP": hit["ip"], "Location": _where(hit["ip"]),
+                         "Proxy header": hit["forwarded_for"] or "none",
+                         **({"Header IP location": _where(claimed)} if claimed else {}),
                          "User-Agent": hit["user_agent"] or "unknown", "Language": hit["language"] or "unknown"}}
 
 
