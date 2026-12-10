@@ -43,17 +43,17 @@ agents:
     temperature: 0.0
     max_tokens: 2048
     base_url: https://ai.psu.blue/v1
+# The AI Security Analyst (reads HydraPoT's findings through the API). The key stays in .env.
+ai_assistant:
+  model: openai/gpt-5.6-luna
+  base_url: https://ai.psu.blue/v1
+
 # `git clone` of a public repo: the real file list is read from the host's API
 # and Cowrie fetches each file, so ls/cat show real content instead of an
 # invented repo. Only hosts listed here are ever contacted. Cowrie's own wget
 # rate limit (5 requests per host per minute by default) caps how many files
 # land; raise [shell] wget_rate_limit_requests in Cowrie's config to fetch more.
 git_clone:
-# The AI Security Analyst (reads HydraPoT's findings through the API). The key stays in .env.
-ai_assistant:
-  model: openai/gpt-5.6-luna
-  base_url: https://ai.psu.blue/v1
-
   enabled: true
   max_files: 16
   max_file_bytes: 262144
@@ -511,13 +511,13 @@ filesystem:
       perms: '0755'
       mtime: 2026-10-02 18:44
       source: decoys/crypto_start.sh
-    /opt/ai-training/.env:
     /home/mlops/admin_backup_notes.txt:
       uid: 1001
       gid: 1001
       perms: '0640'
       mtime: 2026-12-01 09:05
       source: decoys/admin_backup_notes.txt
+    /opt/ai-training/.env:
       uid: 1001
       gid: 1001
       perms: '0600'
@@ -988,21 +988,6 @@ power_tariff:
     rate_thb_per_unit: 4.4217
   ft_surcharge_thb_per_unit: 0.1623
   vat_rate: 0.07
-static_commands:
-- nmap
-- ping
-- traceroute
-- tracepath
-- top
-- htop
-- watch
-- tail
-- vim
-- vi
-- nano
-- emacs
-- less
-- more
 
 # Canary: a bait link in /home/mlops/admin_backup_notes.txt. An attacker who opens it on their own
 # machine reveals their real address; the trip is an alert through threat_intel/alerts.yml.
