@@ -301,6 +301,8 @@ class RoutingCfg:
     })
 
     def __post_init__(self):
+        if self.mode == "fi_routing":   # the name older configs used for user_control
+            self.mode = "user_control"
         if self.mode not in ("user_control", "smart_router"):
             raise ValueError(f"routing.mode must be user_control or smart_router, got {self.mode!r}")
 
