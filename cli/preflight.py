@@ -21,6 +21,9 @@ def router_problem(config):
     """Why smart_router cannot run yet, or None when it can (or is not in use)."""
     if config.routing.mode != "smart_router":
         return None
+    if sum(bool(a.enabled) for a in (config.agents.cowrie, config.agents.on_device,
+                                     config.agents.cloud)) < 2:
+        return None        # one agent: nothing to route between, so nothing to train
     try:
         from honeyrouter import cli as router_cli
         state = router_cli.status()["state"]
