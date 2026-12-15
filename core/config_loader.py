@@ -36,59 +36,22 @@ AI_API_KEY_ENV    = "AI_API_KEY"            # security analyst — answers the o
 ONDEVICE_KEY_ENV  = "ONDEVICE_KEY"          # local model served over HTTP (mode: remote)
 
 
-def sync_compose_env(port: int, path: str = None) -> bool:
-    """Write COWRIE_PORT into .env so docker-compose publishes the port
-    config.yaml expects. Returns True if the file changed.
+def export_cowrie_port(port: int) -> None:
+    """Hand config.yaml's Cowrie port to docker compose (${COWRIE_PORT}).
 
-    docker-compose.yml substitutes ${COWRIE_PORT}, which makes config.yaml the
-    only place the port is written. Without this the two drift: HydraPoT
-    connects to one port while the container publishes another, and Cowrie just
-    looks down.
-
-    Rewrites ONE line and leaves the rest of .env untouched -- the file holds
-    API keys.
+    Through the environment, not .env: compose reads the environment first, and
+    .env stays a file of API keys that nothing rewrites.
     """
-    path = path or ENV_PATH
-    # Marked as generated: hand-editing this value does nothing, because every
-    # `hp --run` rewrites it from config.yaml.
-    note = "# managed by hp --run -- change agents.cowrie.port in config.yaml\n"
-    line = f"COWRIE_PORT={port}\n"
-    try:
-        with open(path, encoding="utf-8") as fh:
-            lines = fh.readlines()
-    except FileNotFoundError:
-        lines = []
-
-    for i, existing in enumerate(lines):
-        if existing.strip().startswith("COWRIE_PORT="):
-            if existing == line and i and lines[i - 1] == note:
-                return False
-            lines[i] = line
-            if not (i and lines[i - 1] == note):
-                lines.insert(i, note)
-            break
-    else:
-        if lines and not lines[-1].endswith("\n"):
-            lines.append("\n")
-        lines.extend(["\n", note, line])
-
-    with open(path, "w", encoding="utf-8") as fh:
-        fh.writelines(lines)
     os.environ["COWRIE_PORT"] = str(port)
-    return True
 
 
-def sync_proxy_env(dash, path: str = None, certs_dir: str = None) -> bool:
-    """Write the dashboard's HTTPS settings into .env for the compose `caddy`
-    service, so config.yaml (dashboard.https_port / tls_cert / tls_key /
-    tls_names) is the only place they are set. Returns True if .env changed.
+def export_proxy_env(dash, certs_dir: str = None) -> None:
+    """The same for the compose `caddy` service: dashboard.https_port / tls_*.
 
     The cert and key are copied into ./certs, which compose mounts at /certs;
-    the host paths in config.yaml mean nothing inside the container. Only the
-    TLS lines of .env are rewritten -- the file holds API keys.
+    the host paths in config.yaml mean nothing inside the container.
     """
     import shutil
-    path = path or ENV_PATH
     certs_dir = certs_dir or os.path.join(_HERE, "certs")
     cert, key = (dash.tls_cert or ""), (dash.tls_key or "")
     if bool(cert) != bool(key):
@@ -106,25 +69,37 @@ def sync_proxy_env(dash, path: str = None, certs_dir: str = None) -> bool:
             shutil.copyfile(src, dst)
             os.chmod(dst, 0o644 if name.endswith(".crt") else 0o600)
         values.update(TLS_CERT="/certs/hydrapot.crt", TLS_KEY="/certs/hydrapot.key")
+    os.environ.update(values)
 
-    note = "# managed by hp -- change dashboard.https_port/tls_* in config.yaml\n"
+
+def clean_env_file(path: str = None) -> bool:
+    """Remove the port and TLS lines earlier versions wrote into .env.
+
+    Only the block under a "managed by hp" note goes: a line the operator typed
+    themselves is left alone. Returns True if the file changed.
+    """
+    path = path or ENV_PATH
+    generated = ("COWRIE_PORT", "HTTPS_PORT", "TLS_SITE", "TLS_CERT", "TLS_KEY")
     try:
         with open(path, encoding="utf-8") as fh:
             lines = fh.readlines()
     except FileNotFoundError:
-        lines = []
-    before = list(lines)
-    lines = [l for l in lines if l != note
-             and l.split("=", 1)[0].strip() not in values]
-    while lines and not lines[-1].strip():
-        lines.pop()
-    if lines and not lines[-1].endswith("\n"):
-        lines[-1] += "\n"
-    lines += ["\n", note] + [f"{k}={v}\n" for k, v in values.items()]
-    if lines == before:
         return False
+    kept, ours = [], False
+    for line in lines:
+        if line.startswith("# managed by hp"):
+            ours = True
+            continue
+        if ours and line.split("=", 1)[0].strip() in generated:
+            continue
+        ours = False
+        kept.append(line)
+    if kept == lines:
+        return False
+    while kept and not kept[-1].strip():
+        kept.pop()
     with open(path, "w", encoding="utf-8") as fh:
-        fh.writelines(lines)
+        fh.writelines(kept)
     return True
 
 
@@ -367,10 +342,11 @@ class GuardrailDetectorCfg:
 class GuardrailCfg:
     """Prompt-injection defences, as shipped. See guardrail/.
 
-    FIXED: config.yaml has no `guardrail:` section and none is read. Sanitising and
-    fencing attacker text run always; the detector records for the log, it does not gate
-    them; the output validator is off in the shipped build. Experiments change these in
-    code on a copy of the object (experiment_data/PartA/run/guardrail_overhead.py).
+    config.yaml may carry an optional `guardrail:` section (enabled, sanitize, isolate,
+    validate, retry_on_break, fence_on_detect). Absent, these defaults apply: sanitising
+    and fencing attacker text run always; the detector records for the log, it does not
+    gate them; the output validator is off. Experiments change these in code on a copy
+    of the object (experiment_data/PartA/run/guardrail_overhead.py).
     """
     enabled: bool = True
     sanitize: bool = True      # strip forged chat-template tokens from prompts
@@ -726,7 +702,7 @@ def load_config(path: str = CONFIG_PATH) -> Config:
     agents   = AgentsCfg(cowrie=cowrie, on_device=ondev, cloud=cloud)
     routing  = _merge_dict_into_dataclass(RoutingCfg,   raw.get("routing"))
     logging_ = _merge_dict_into_dataclass(LoggingCfg,   raw.get("logging"))
-    guardrail = GuardrailCfg()      # fixed: not read from config.yaml
+    guardrail = _merge_dict_into_dataclass(GuardrailCfg, raw.get("guardrail"))
     _d = raw.get("dashboard") or {}
     dashboard = _merge_dict_into_dataclass(DashboardCfg, _d)
     dashboard.auth = _merge_dict_into_dataclass(DashboardAuthCfg, _d.get("auth"))

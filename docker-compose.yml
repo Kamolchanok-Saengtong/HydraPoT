@@ -2,9 +2,8 @@ services:
   cowrie:
     restart: unless-stopped
     image: cowrie/cowrie
-    # COWRIE_PORT comes from .env, which hp writes from config.yaml's
-    # agents.cowrie.port -- config.yaml is the single source. The default keeps
-    # a bare `docker-compose up -d` working on a fresh clone with no .env.
+    # `hp --run` sets COWRIE_PORT from config.yaml's agents.cowrie.port. The
+    # default keeps a bare `docker-compose up -d` working on a fresh clone.
     ports:
       - "127.0.0.1:${COWRIE_PORT:-2222}:2222"
     # Cowrie only emulates a shell, so it needs no privileges. Dropping them, and
@@ -72,7 +71,7 @@ services:
 
   # ── HTTPS front door for the dashboard (the only way in) ───────────────────
   # Swap this service for your org's proxy; the contract is "terminate TLS,
-  # forward to dashboard:8050". Cert settings come from .env (see proxy/README.md).
+  # forward to dashboard:8050". Cert settings: see proxy/README.md.
   caddy:
     restart: unless-stopped
     image: caddy:2

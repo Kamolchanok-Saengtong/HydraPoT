@@ -41,9 +41,9 @@ docker compose up            # starts cowrie + honeypot + dashboard + TLS proxy
 docker compose run --rm dashboard hp --dashboard-passwd    # create the operator login
 ```
 
-- Dashboard: **https://localhost** (HTTPS only; port from `HTTPS_PORT`, default 443).
-  Caddy's internal CA signs the certificate, so the browser warns once. Set
-  `TLS_SITE` in `.env` to your hostname to use your own name and certificate.
+- Dashboard: **https://localhost** (HTTPS only, port 443).
+  Caddy's internal CA signs the certificate, so the browser warns once. For
+  another port or hostname: `HTTPS_PORT=8443 TLS_SITE=my.host docker compose up`.
 - Edit `config.yaml`, then `docker compose restart` to apply changes.
 - Services restart on their own after a crash or a host reboot.
 - The dashboard hides sessions from private and loopback source IPs by default,

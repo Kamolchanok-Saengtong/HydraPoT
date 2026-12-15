@@ -20,7 +20,7 @@ import sys
 # finds both it and .env regardless of the caller's working directory.
 _HERE = os.path.dirname(os.path.abspath(__file__))
 
-from core.config_loader import load_config, sync_compose_env, sync_proxy_env, CLOUD_API_KEY_ENV
+from core.config_loader import load_config, export_cowrie_port, export_proxy_env, clean_env_file, CLOUD_API_KEY_ENV
 from agent_manager.cowrie_agent import CowrieAgent
 from agent_manager.ondevice_agent import OnDeviceAgent
 from agent_manager.cloud_agent import CloudAgent
@@ -139,6 +139,8 @@ def _recreate_cowrie(port: int) -> None:
     try:
         # cowrie only: a bare `up -d` also starts the containerised honeypot on
         # the port this process is about to bind
+        # remove first: compose v1 crashes (KeyError 'ContainerConfig') recreating in place
+        subprocess.run(cmd + ["rm", "-sf", "cowrie"], cwd=_HERE, capture_output=True, timeout=120)
         r = subprocess.run(cmd + ["up", "-d", "cowrie"], cwd=_HERE,
                            capture_output=True, text=True, timeout=180)
     except subprocess.TimeoutExpired:
@@ -221,15 +223,15 @@ def _rebuild_machine_if_changed() -> bool:
 
 
 def _restart_cowrie() -> None:
-    """Cowrie reads its filesystem at start. `down` then `up -d cowrie`: compose v1 cannot
-    recreate a container in place."""
+    """Cowrie reads its filesystem at start. Remove then `up -d cowrie`: compose v1 cannot
+    recreate a container in place, and `down` would take the other services with it."""
     import subprocess
     cmd = _compose_cmd()
     if cmd is None:
         print("[HydraPot] docker compose not found — restart Cowrie yourself to show the new machine")
         return
     try:
-        subprocess.run(cmd + ["down"], cwd=_HERE, capture_output=True, timeout=120)
+        subprocess.run(cmd + ["rm", "-sf", "cowrie"], cwd=_HERE, capture_output=True, timeout=120)
         subprocess.run(cmd + ["up", "-d", "cowrie"], cwd=_HERE, capture_output=True, timeout=180)
     except subprocess.TimeoutExpired:
         print("[HydraPot] ⚠ compose timed out; restart Cowrie yourself")
@@ -331,20 +333,19 @@ def main():
     # sure something is actually listening there. Done on every run so hand-
     # editing config.yaml is enough -- the two cannot drift, and a stopped
     # container does not silently degrade every cowrie-routed command.
+    if clean_env_file():
+        print("[HydraPot] removed old port settings from .env (they come from config.yaml)")
     try:
-        if sync_proxy_env(config.dashboard):
-            print("[HydraPot] .env dashboard TLS settings updated from config.yaml")
+        export_proxy_env(config.dashboard)
     except ValueError as e:
-        print(f"[HydraPot] dashboard TLS not synced: {e}")
+        print(f"[HydraPot] dashboard TLS not applied: {e}")
     if config.agents.cowrie.enabled:
         _port = config.agents.cowrie.port
-        _moved = sync_compose_env(_port)
-        if _moved:
-            print(f"[HydraPot] .env COWRIE_PORT -> {_port}")
-        if _rebuild_machine_if_changed():
+        export_cowrie_port(_port)
+        _rebuilt = _rebuild_machine_if_changed()
+        if _rebuilt:
             _restart_cowrie()
-            _moved = True
-        if _moved or not _ssh_ready(config.agents.cowrie.host, _port):
+        if _rebuilt or not _ssh_ready(config.agents.cowrie.host, _port):
             _recreate_cowrie(_port)
 
     # Optional startup prune. Off unless logging.retention_on_start is true —
@@ -383,6 +384,11 @@ def main():
         # clear diagnostic and return the agent UNCONNECTED. CowrieAgent.send()
         # returns ("","") on a dead/None shell, so cowrie-routed commands degrade
         # quietly while the session (and the LLM paths) keep working.
+        # Disabled in config.yaml means unused: no login, no per-session warning
+        # banner. `available` stays False, so every Cowrie call degrades to a model.
+        if not config.agents.cowrie.enabled:
+            c.available = False
+            return c
         try:
             c._connect()
         except Exception as e:
@@ -434,6 +440,12 @@ def main():
     finally:
         plugins.flush_exporters()
         print("[HydraPot] Done.")
+        # Buffers are flushed and the ports are closed. Skip the interpreter's own
+        # teardown (unloading the local model and CUDA), which took seconds for nothing.
+        # Not when an error is propagating: that traceback must still be seen.
+        if sys.exc_info()[0] is None:
+            sys.stdout.flush()
+            os._exit(0)
 
 
 if __name__ == "__main__":
