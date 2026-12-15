@@ -11,7 +11,7 @@
 <p align="center">
   <a href="https://github.com/Kamolchanok-Saengtong/HydraPoT/actions/workflows/ci.yml"><img src="https://github.com/Kamolchanok-Saengtong/HydraPoT/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI"></a>
   <a href="https://github.com/Kamolchanok-Saengtong/HydraPoT/actions/workflows/dependencies.yml"><img src="https://github.com/Kamolchanok-Saengtong/HydraPoT/actions/workflows/dependencies.yml/badge.svg?branch=main" alt="Dependencies"></a>
-  <a href="https://www.python.org/"><img src="https://img.shields.io/badge/Python-3.10%2B-3776AB?logo=python&logoColor=white" alt="Python 3.10+"></a>
+  <a href="https://www.python.org/"><img src="https://img.shields.io/badge/Python-3.10%E2%80%933.13-3776AB?logo=python&logoColor=white" alt="Python 3.10-3.13"></a>
   <a href="https://www.docker.com/"><img src="https://img.shields.io/badge/Docker-for%20Cowrie-2496ED?logo=docker&logoColor=white" alt="Docker"></a>
   <a href="https://github.com/cowrie/cowrie"><img src="https://img.shields.io/badge/Cowrie-honeypot-8A5A00" alt="Cowrie"></a>
   <a href="https://github.com/NVIDIA/NeMo-Guardrails"><img src="https://img.shields.io/badge/NVIDIA-NeMo%20Guardrails-76B900?logo=nvidia&logoColor=white" alt="NVIDIA NeMo Guardrails"></a>
@@ -48,7 +48,7 @@ session state, so the attacker sees one consistent machine.
 ```bash
 git clone https://github.com/Kamolchanok-Saengtong/HydraPoT.git
 cd HydraPoT
-python3.10 -m venv .venv && source .venv/bin/activate   # Python 3.10+
+python3.10 -m venv .venv && source .venv/bin/activate   # Python 3.10 to 3.13 (3.14 is not supported yet)
 pip install -e ".[local-model]"   # the extra compiles the local GGUF model's runtime
 
 hp --init                # 1. answer a few questions; writes config.yaml
@@ -65,7 +65,7 @@ private addresses as test traffic; set `dashboard.show_private_sources: true` to
 > `hp --run` will not start until step 3 is done, and it tells you so.
 > Put your API keys in `.env` first: `cp .env.example .env` ([details](#configuration)).
 
-**Requirements:** Python 3.10+, Docker for Cowrie, and
+**Requirements:** Python 3.10 to 3.13, Docker for Cowrie, and
 [Caddy](https://caddyserver.com/docs/install) for the dashboard. The local model and the
 cloud model are each optional.
 

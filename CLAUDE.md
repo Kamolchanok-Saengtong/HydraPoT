@@ -10,7 +10,7 @@ Read `README.md` for the user-facing setup. This file is how the code fits.
 ## Run it
 
 ```bash
-python3.10 -m venv .venv && source .venv/bin/activate   # Python 3.10+
+python3.10 -m venv .venv && source .venv/bin/activate   # Python 3.10 to 3.13 (3.14 is not supported yet)
 pip install -e ".[local-model]"     # drop [local-model] if you will not run a GGUF model
 cp .env.example .env                 # API keys go here, never in config.yaml
 hp --init                            # wizard -> config.yaml

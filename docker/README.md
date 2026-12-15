@@ -6,7 +6,7 @@ HydraPoT has **two front doors onto one codebase** — pick by what you want to 
 |---|---|---|
 | **For** | reading / editing / extending the code, re-running experiments | deploying a working honeypot with zero setup |
 | **How** | `pip install -e .` then `hp --run` | `docker compose up` |
-| **Needs** | a Python 3.10+ env (GPU for on-device) | just Docker |
+| **Needs** | a Python 3.10 to 3.13 env (GPU for on-device) | just Docker |
 
 Both run the **same `main.py`** and — critically — the **same `config.yaml`**.
 
