@@ -20,7 +20,7 @@ Three separable jobs, deliberately not merged:
 
     evaluate()      pure policy — does this detection clear the bar?
     raise_alerts()  persistence — upsert into the alerts table
-    route_alerts()  delivery   — hand undelivered alerts to their sinks
+    route_alerts()  delivery   — hand undelivered alerts to the file and the channels
 
 Keeping them apart is what makes the layer safe to reason about. evaluate() has
 no side effects and is trivially testable. raise_alerts() writes but never
@@ -35,7 +35,7 @@ WHAT THIS LAYER NEVER DOES
   * Mark something delivered that was not. routed_at is stamped only after a
     sink reports success, so a failed send leaves the alert to be retried.
   * Send anywhere by default. Every network sink ships disabled; see
-    alert_sinks.yml for why that is a deliberate disclosure decision.
+    alerts.yml for why that is a deliberate disclosure decision.
 """
 import json
 import os
@@ -46,8 +46,9 @@ from threat_intel.severity import SEVERITY_ORDER
 
 _HERE = os.path.dirname(os.path.abspath(__file__))
 RULES_PATH = os.path.join(_HERE, "rules", "alert_rules.yml")
-SINKS_PATH = os.path.join(_HERE, "rules", "alert_sinks.yml")
 _ROOT = os.path.dirname(_HERE)
+# every notifying rule with `file` in its list appends here; local, so there is no switch
+FEED_PATH = os.path.join(_ROOT, "data", "logs", "alerts.jsonl")
 
 _SEVERITY_RANK = {s: i for i, s in enumerate(SEVERITY_ORDER)}
 UNRATED = "unrated"
@@ -64,7 +65,6 @@ _CONDITIONS = {"min_severity", "severity_in", "detection_rule_in",
 # global slot made the `path` argument silently ignored after the first load.
 _rules = {}
 _rule_errors = {}
-_sinks = {}
 
 
 # ── rules ───────────────────────────────────────────────────────────────────
@@ -312,75 +312,12 @@ def sweep(instance: str = "default", db_path: str = None,
 
 # ── delivery ────────────────────────────────────────────────────────────────
 
-def load_sinks(path: str = SINKS_PATH, force: bool = False) -> dict:
-    """{name: sink_config} for ENABLED sinks only.
-
-    Disabled sinks are dropped here rather than checked at send time, so there
-    is exactly one place that decides whether a sink is live.
-    """
-    if path in _sinks and not force:
-        return _sinks[path]
-    out = {}
-    try:
-        with open(path, encoding="utf-8") as f:
-            doc = yaml.safe_load(f) or {}
-    except Exception as e:
-        print(f"[alerting] cannot read {path}: {e}")
-        _sinks[path] = {}
-        return _sinks[path]
-    for raw in (doc.get("sinks") or []):
-        if raw.get("enabled") and raw.get("name"):
-            out[raw["name"]] = raw
-    _sinks[path] = out
-    return out
-
-
-def _send_jsonl(sink, alert) -> bool:
-    """Append one JSON object per line. The default sink: local, no network,
-    no credentials, and already readable by every log shipper."""
-    target = sink.get("path") or "data/logs/alerts.jsonl"
-    if not os.path.isabs(target):
-        target = os.path.join(_ROOT, target)
-    os.makedirs(os.path.dirname(target), exist_ok=True)
-    with open(target, "a", encoding="utf-8") as f:
+def _send_file(alert) -> bool:
+    """Append one JSON object per line: local, no network, no credentials, and
+    already readable by every log shipper."""
+    os.makedirs(os.path.dirname(FEED_PATH), exist_ok=True)
+    with open(FEED_PATH, "a", encoding="utf-8") as f:
         f.write(json.dumps(alert, default=str, ensure_ascii=False) + "\n")
-    return True
-
-
-def _send_webhook(sink, alert) -> bool:
-    """POST one alert. urllib rather than requests: this must work in a minimal
-    deployment without adding a dependency for a sink most users never enable."""
-    import urllib.request
-    url = sink.get("url")
-    if not url:
-        return False
-    data = json.dumps(alert, default=str).encode("utf-8")
-    req = urllib.request.Request(
-        url, data=data, method="POST",
-        headers={"Content-Type": "application/json", **(sink.get("headers") or {})})
-    with urllib.request.urlopen(req, timeout=sink.get("timeout_sec", 5)) as resp:
-        return 200 <= resp.status < 300
-
-
-def _send_syslog(sink, alert) -> bool:
-    import socket
-    host, port = sink.get("host"), int(sink.get("port", 514))
-    if not host:
-        return False
-    facility = int(sink.get("facility", 13))
-    # severity 4 = warning; an alert is not an emergency by default and
-    # claiming otherwise would make the priority field useless.
-    pri = facility * 8 + 4
-    msg = f"<{pri}>HydraPoT {json.dumps(alert, default=str)}".encode("utf-8")
-    proto = (sink.get("protocol") or "udp").lower()
-    kind = socket.SOCK_STREAM if proto == "tcp" else socket.SOCK_DGRAM
-    with socket.socket(socket.AF_INET, kind) as s:
-        s.settimeout(5)
-        if proto == "tcp":
-            s.connect((host, port))
-            s.sendall(msg)
-        else:
-            s.sendto(msg, (host, port))
     return True
 
 
@@ -405,45 +342,45 @@ def _log_deliveries(alert, results) -> None:
         print(f"[alert] could not log deliveries: {exc}")
 
 
-def _send_channels(sink, alert) -> bool:
-    """Push to the human notification channels (Slack/Discord/Telegram/email).
+def _send_channels(alert):
+    """Push to every channel enabled in threat_intel/alerts.yml.
 
-    A sink like any other, so WHICH findings page a human is decided in
-    alert_rules.yml alongside every other routing decision -- not by a separate
-    threshold in alerts.yml that could disagree with it. alert_channels.py owns
-    formatting and delivery; it does not re-judge the finding.
+    WHICH findings get here is decided in alert_rules.yml, not by a threshold in
+    alerts.yml that could disagree with it. -> None when no channel is enabled.
     """
     from threat_intel.alert_channels import AlertManager
     global _alert_manager
     if _alert_manager is None:
-        _alert_manager = AlertManager(sink["config"]) if sink.get("config") else AlertManager()
+        _alert_manager = AlertManager()
     results = _alert_manager.notify(alert)
-    _log_deliveries(alert, results)
     if not results:
-        return False        # no channel enabled -> not delivered, so not stamped
+        return None
+    _log_deliveries(alert, results)
     return all(v == "sent" for v in results.values())
 
 
 _alert_manager = None       # built once; AlertManager parses alerts.yml on init
 
-SENDERS = {"jsonl": _send_jsonl, "webhook": _send_webhook, "syslog": _send_syslog,
-           "channels": _send_channels}
+# the names a rule may put in `notify:`
+SENDERS = {"file": _send_file, "channels": _send_channels}
 
 
 def route_alerts(alerts=None, instance: str = "default",
-                 path: str = RULES_PATH, sinks_path: str = SINKS_PATH,
+                 path: str = RULES_PATH,
                  db_path: str = None) -> dict:
     """Deliver alerts that have never been delivered. Sends, never decides.
 
     -> {"sent": [(alert_key, sink), ...], "failed": [(alert_key, sink, err)],
         "skipped": [(alert_key, sink_name)]}
 
-    `alerts` defaults to every unrouted alert in the table, so a sink that was
-    down or switched off later catches up instead of losing what it missed.
+    `alerts` defaults to every unrouted alert in the table, so a channel that was
+    down catches up instead of losing what it missed.
 
-    routed_at is stamped only when EVERY sink a rule named succeeded. A partial
+    routed_at is stamped only when EVERY target a rule named succeeded. A partial
     delivery stays unrouted and is retried -- duplicate delivery is recoverable,
-    a silently dropped alert is not.
+    a silently dropped alert is not. With no channel enabled there is nowhere to
+    push, so that target is skipped without holding the alert back: retrying it
+    would write the same alert to the file on every sweep.
     """
     from core import storage
     kw = {"path": db_path} if db_path else {}
@@ -451,7 +388,6 @@ def route_alerts(alerts=None, instance: str = "default",
     if alerts is None:
         alerts = storage.query_alerts(unrouted_only=True, instance=instance, **kw)
 
-    live = load_sinks(sinks_path)
     rules_by_id = {r["id"]: r for r in load_rules(path)}
 
     sent, failed, skipped = [], [], []
@@ -462,21 +398,19 @@ def route_alerts(alerts=None, instance: str = "default",
             continue          # recorded-only rule; nothing to deliver
         ok = True
         for name in targets:
-            sink = live.get(name)
-            if not sink:
-                skipped.append((a["alert_key"], name))
-                ok = False    # not delivered, so not marked delivered
-                continue
-            sender = SENDERS.get(sink.get("type"))
+            sender = SENDERS.get(name)
             if sender is None:
                 skipped.append((a["alert_key"], name))
-                ok = False
+                ok = False    # a typo must not count as delivered
                 continue
             try:
-                if sender(sink, a):
+                result = sender(a)
+                if result is None:
+                    skipped.append((a["alert_key"], name))
+                elif result:
                     sent.append((a["alert_key"], name))
                 else:
-                    failed.append((a["alert_key"], name, "sink reported failure"))
+                    failed.append((a["alert_key"], name, "delivery failed"))
                     ok = False
             except Exception as e:
                 # A dead collector must never take the dashboard with it.

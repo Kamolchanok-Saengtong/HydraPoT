@@ -27,9 +27,8 @@
 # de-duplication is structural -- an alert record is delivered once and stamped,
 # so no cooldown is needed.
 #
-# NOTHING IS SENT until you enable BOTH:
-#   1. the `channels` sink in threat_intel/rules/alert_sinks.yml
-#   2. a channel below
+# NOTHING IS SENT until you set `enabled: true` on a channel below. That is the
+# only switch. (Alerts are always written to data/logs/alerts.jsonl.)
 # ══════════════════════════════════════════════════════════════════════════════
 
 channels:
@@ -96,6 +95,15 @@ channels:
   webhook:
     enabled: false
     url_env: ALERT_WEBHOOK_URL
+
+  # ── Syslog (Wazuh, QRadar, Graylog, rsyslog) ───────────────────────────────
+  # Correlated alerts. Raw honeypot events are threat_intel/export/syslog.yml.
+  syslog:
+    enabled: false
+    host: "your-siem-host.example.com"
+    port: 514
+    protocol: udp
+    facility: 13
 
   # ── Email (SMTP) ───────────────────────────────────────────────────────────
   # For Gmail, use an App Password (not your real password), then:

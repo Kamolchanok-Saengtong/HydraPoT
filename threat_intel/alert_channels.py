@@ -254,6 +254,23 @@ class AlertManager:
         self._post_json(url, {"title": msg["title"], "severity": msg["sev"],
                               "event": event, "text": msg["body"]})
 
+    def _send_syslog(self, cfg, msg, event):
+        import socket
+        host, port = cfg.get("host"), int(cfg.get("port", 514))
+        if not host:
+            raise RuntimeError("syslog has no host")
+        # facility 13 is log audit; severity 4 is warning
+        pri = int(cfg.get("facility", 13)) * 8 + 4
+        data = f"<{pri}>HydraPoT {json.dumps(event or msg, default=str)}".encode("utf-8")
+        tcp = str(cfg.get("protocol", "udp")).lower() == "tcp"
+        with socket.socket(socket.AF_INET, socket.SOCK_STREAM if tcp else socket.SOCK_DGRAM) as s:
+            s.settimeout(5)
+            if tcp:
+                s.connect((host, port))
+                s.sendall(data)
+            else:
+                s.sendto(data, (host, port))
+
     def _send_email(self, cfg, msg, event):
         user = _env(cfg.get("username_env"))
         pw = _env(cfg.get("password_env"))

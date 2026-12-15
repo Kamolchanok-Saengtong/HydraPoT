@@ -41,11 +41,9 @@
 # would fill the queue with the cases we understand least. To alert on them
 # deliberately, name them with `severity_in: [unrated]`.
 #
-# notify: which sinks deliver the alert. Empty or absent = recorded in the
-# alert queue but never sent anywhere, which is a perfectly good rule.
-# Configured sinks live in alert_sinks.yml; a sink named here that is disabled
-# there is skipped, and the alert stays unrouted so it is retried rather than
-# counted as delivered.
+# notify: where the alert goes. `file` writes data/logs/alerts.jsonl; `channels`
+# sends to every channel enabled in threat_intel/alerts.yml. Empty or absent =
+# recorded in the alert queue but never sent anywhere, which is a perfectly good rule.
 
 rules:
 

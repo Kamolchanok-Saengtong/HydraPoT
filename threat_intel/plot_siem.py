@@ -57,7 +57,6 @@ def measure() -> dict:
         "detection": n_yaml("detection_rules.yml", "rules"),
         "severity": n_yaml("session_severity.yml", "rules"),
         "alert": n_yaml("alert_rules.yml", "rules"),
-        "sinks": n_yaml("alert_sinks.yml", "sinks"),
         "local": g("local_custom/**/*.yml"), "upstream": g("upstream/**/*.yml"),
         "endpoints": endpoints,
         "pages": len(glob.glob(os.path.join(

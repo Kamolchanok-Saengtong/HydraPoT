@@ -3,8 +3,7 @@ hydrasentinel/pages/response.py — SOAR page: what HydraPoT is connected to, wh
 connection is active, and what information it sends there.
 
 Everything shown is read from the live configuration and records:
-  * threat_intel/rules/alert_sinks.yml   which outputs exist and whether they are enabled
-  * threat_intel/alerts.yml              which chat/webhook channels are enabled
+  * threat_intel/alerts.yml              which channels exist and whether they are enabled
   * threat_intel/rules/alert_rules.yml   which alert rules deliver to which output
   * the alerts table                     when HydraPoT last delivered an alert
   * data/logs/soar_actions.jsonl         what a SOAR reports back (Teams card, firewall rule)
@@ -144,7 +143,6 @@ def _arrow():
 
 
 def build_response_page():
-    sinks = {s.get("name"): s for s in (_yaml(os.path.join(RULES_DIR, "alert_sinks.yml")).get("sinks") or [])}
     chans = _yaml(CHANNELS).get("channels") or {}
     soar, firewall = _soar()
     from core import canary as _canary
@@ -153,11 +151,11 @@ def build_response_page():
     alerts = _alerts()
     hook_rules = _rules_for("channels")
 
-    hook_on = bool((sinks.get("channels") or {}).get("enabled")) and bool((chans.get("n8n") or {}).get("enabled"))
+    hook_on = bool((chans.get("n8n") or {}).get("enabled"))
     reports = list(soar.values())
     playbook_on = bool(reports)
     # config decides active; the dashboard process need not hold the webhook secret itself
-    teams_cfg = bool((chans.get("teams") or {}).get("enabled")) and bool((sinks.get("channels") or {}).get("enabled"))
+    teams_cfg = bool((chans.get("teams") or {}).get("enabled"))
     teams_soar = sum(1 for r in reports if r.get("teams") == "delivered") + sum(1 for r in canary_rep if r.get("teams") == "delivered")
     teams_on = teams_cfg or teams_soar > 0
     fw_on = bool(firewall)
@@ -165,7 +163,7 @@ def build_response_page():
     sent = [a for a in alerts if a.get("routed_at") and a.get("alert_rule") in hook_rules]
     hook_sent = deliv.get("n8n", [len(sent)])[0]
     teams_own = deliv.get("teams", [0, 0, 0])[0]
-    soc_on = bool((chans.get("soc") or {}).get("enabled")) and bool((sinks.get("channels") or {}).get("enabled"))
+    soc_on = bool((chans.get("soc") or {}).get("enabled"))
     soc_sent = deliv.get("soc", [0, 0, 0])[0]
     last = max((a["routed_at"] for a in sent), default=None)
     teams_sent = teams_own + teams_soar

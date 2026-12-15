@@ -70,12 +70,11 @@ If you change the canary address in `config.yaml`, `hp --run` rebuilds the pickl
 
 ## 4. Connect the SOAR, the SOC page and Teams (production settings)
 All three destinations are HydraPoT alert channels, declared in `threat_intel/alerts.yml`.
-1. `threat_intel/rules/alert_sinks.yml`: the sink named `channels` -> `enabled: true`
-2. `threat_intel/alerts.yml`, under `channels:` set `enabled: true` on:
+1. `threat_intel/alerts.yml`, under `channels:` set `enabled: true` on:
    - `n8n` (the SOAR playbook; URL from `N8N_WEBHOOK_URL`)
    - `soc` (the SOC incident page; URL from `SOC_INCIDENT_URL`)
    - `teams` (Microsoft Teams; URL from `TEAMS_WEBHOOK_URL`)
-3. Put the three URLs in `.env` (or export them):
+2. Put the three URLs in `.env` (or export them):
    ```bash
    export N8N_WEBHOOK_URL=http://127.0.0.1:5678/webhook/hydrapot     # n8n: first node, "Production URL"
    export SOC_INCIDENT_URL=http://127.0.0.1:8099/soc

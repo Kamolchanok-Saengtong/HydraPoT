@@ -331,7 +331,7 @@ def warm_caches(background=True):
                     pass          # a cold cache is the old behaviour, not a failure
         except Exception:
             pass
-        # Delivery, once per process rather than per render. All network sinks
+        # Delivery, once per process rather than per render. All channels
         # ship disabled, so by default this writes the local JSONL feed and
         # nothing leaves the host.
         try:

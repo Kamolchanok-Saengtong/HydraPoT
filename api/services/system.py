@@ -277,7 +277,8 @@ def capabilities() -> dict:
     det_rules = _count(detection.load_rules)
     sev_rules = _count(severity.load_rules)
     alert_rules = _count(alert_records.load_rules)
-    sinks = sorted(alert_records.load_sinks().keys())
+    from threat_intel.alert_channels import AlertManager
+    sinks = sorted(["file", *AlertManager()._enabled_channels()])
 
     return {
         "api_version": "v1",
@@ -307,7 +308,7 @@ def capabilities() -> dict:
         "export_classes": sorted(export.CLASSES),
         "export_endpoint": "/api/v1/export",
         "ocsf_version": normalize.OCSF_VERSION,
-        # Which sinks are ENABLED, so an integrator can see whether anything is
+        # Where alerts go, so an integrator can see whether anything is
         # being forwarded. Never the destinations -- those are credentials.
         "enabled_alert_sinks": sinks,
         "time_windows": ["15m", "1h", "24h", "7d", "all"],

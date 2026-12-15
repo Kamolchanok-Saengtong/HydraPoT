@@ -8,8 +8,7 @@ without installing a SOAR.
 
     python tools/soar_webhook_receiver.py --port 9000
 
-Then, in threat_intel/rules/alert_sinks.yml set the `channels` sink
-enabled: true, in threat_intel/alerts.yml set webhook enabled: true, and
+Then, in threat_intel/alerts.yml set webhook enabled: true, and
 
     export ALERT_WEBHOOK_URL=http://127.0.0.1:9000/hook
 """
