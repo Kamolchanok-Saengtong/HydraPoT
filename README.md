@@ -53,7 +53,7 @@ pip install -e ".[local-model]"   # the extra compiles the local GGUF model's ru
 
 hp --init                # 1. answer a few questions; writes config.yaml
 docker-compose up -d cowrie   # 2. start Cowrie only (Compose v2: docker compose up -d cowrie)
-hp --router              # 3. train the router once, then approve a cost setting
+hp --router              # 3. train the router once, then approve a cost setting (skip with Cowrie only, or routing.mode: user_control)
 hp --run                 # 4. start the honeypot
 hp --dashboard-passwd    # 5. make your dashboard login
 hp --dashboard           # 6. open https://localhost:8443
@@ -62,7 +62,8 @@ hp --dashboard           # 6. open https://localhost:8443
 Then attack it yourself: `ssh root@127.0.0.1 -p 2223`. The dashboard hides loopback and
 private addresses as test traffic; set `dashboard.show_private_sources: true` to see your own sessions.
 
-> `hp --run` will not start until step 3 is done, and it tells you so.
+> With two or more agents on and `routing.mode: smart_router`, `hp --run` will not start until
+> step 3 is done, and it tells you so. Cowrie only, or `user_control` (a fixed FI-score table), needs no training.
 > Put your API keys in `.env` first: `cp .env.example .env` ([details](#configuration)).
 
 **Requirements:** Python 3.10 to 3.13, Docker for Cowrie, and
