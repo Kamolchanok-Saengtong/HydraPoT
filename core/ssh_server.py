@@ -584,7 +584,8 @@ async def _run_server(handler_factory, host, port, hostname, os_banner,
     # "SSH-2.0-" itself, so this is just the software part.
     kwargs = {"server_version": ssh_version} if ssh_version else {}
 
-    await asyncssh.create_server(
+    global _listener
+    _listener = await asyncssh.create_server(
         HoneypotServer, host, port,
         server_host_keys=[host_key],
         process_factory=process_factory,
@@ -595,6 +596,24 @@ async def _run_server(handler_factory, host, port, hostname, os_banner,
     )
     print(f"[HydraPot] SSH server listening on {host}:{port}")
     print(f"[HydraPot] Test with: ssh {_cfg.agents.cowrie.username}@{host} -p {port}")
+
+
+_listener = None     # the listening socket, kept so shutdown can close it at once
+
+
+def _release_ports():
+    """Close the listening sockets NOW, not when the interpreter finally exits.
+
+    Interpreter teardown (unloading the local model, CUDA) can take many seconds, and
+    until it ends the port stays taken: a quick restart failed with "already in use".
+    """
+    if _listener is not None:
+        _listener.close()
+    try:
+        from core import canary
+        canary.stop()
+    except Exception:
+        pass
 
 
 def start_server(handler_factory, host="127.0.0.1", port=2223,
@@ -619,6 +638,7 @@ def start_server(handler_factory, host="127.0.0.1", port=2223,
     def _graceful(signame):
         print(f"\n[ssh_server] {signame} received — closing sessions and "
               f"flushing buffers...")
+        _release_ports()
         loop.stop()
 
     for signame in ("SIGTERM", "SIGINT"):
@@ -639,4 +659,5 @@ def start_server(handler_factory, host="127.0.0.1", port=2223,
     except (KeyboardInterrupt, SystemExit):
         print("\n[ssh_server] Shutdown requested...")
     finally:
+        _release_ports()
         loop.close()

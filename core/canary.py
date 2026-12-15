@@ -147,5 +147,16 @@ def start(cfg, manager=None) -> bool:
     except OSError as exc:
         print(f"[canary] cannot listen on {cfg.host}:{cfg.port}: {exc}")
         return False
+    global _server
+    _server = server
     threading.Thread(target=server.serve_forever, daemon=True).start()
     return True
+
+
+_server = None
+
+
+def stop():
+    """Free the port immediately; see ssh_server._release_ports."""
+    if _server is not None:
+        _server.server_close()

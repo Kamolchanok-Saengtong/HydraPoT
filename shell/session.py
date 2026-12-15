@@ -39,6 +39,8 @@ import os
 import shlex
 import re
 import time
+from guardrail.sanitizer import restore
+from shell.syntax import syntax_error
 import random
 from datetime import datetime, timezone
 
@@ -51,7 +53,7 @@ from core import snapshot as image_snapshot
 from core.router import classify
 
 from shell.fakefs import FakeFS
-from shell.software import (COMMAND_WORD, Software, bash_words, stock_command_paths,
+from shell.software import (COMMAND_WORD, Software, apt_index, bash_words, stock_command_paths,
                             stock_commands, stock_packages)
 from shell import state as state_mod
 from shell.state import StateTracker
@@ -347,6 +349,11 @@ def make_command_handler(cowrie: CowrieAgent, config, ondevice=None, cloud=None,
                                        **{int(v.get("uid", 0)): u for u, v in
                                           SYSTEM_STATE["users"].items()}})
     _image = image_snapshot.load()
+    # The release the image is, from its own lsb-release; its package index is what
+    # the fake apt answers from (shell/software.py apt_index).
+    _suite = ((_image.text("/etc/lsb-release") or "").partition("DISTRIB_CODENAME=")[2]
+              .split("\n")[0].strip() or "focal")
+    sw.archive = apt_index(_suite)
     _stock = _image.image if _image else config.system_state.get("stock_image", "")
     _ids = (image_snapshot.machine_id(_stock, config.honeypot.hostname),
             image_snapshot.boot_id(_stock, config.honeypot.hostname))
@@ -502,8 +509,11 @@ def make_command_handler(cowrie: CowrieAgent, config, ondevice=None, cloud=None,
     def _answer_without_cowrie(cmd_text: str):
         """What to say when the container is gone. Passed to CowrieLink rather
         than imported there, so shell/ never depends on an agent."""
-        if ondevice is None:
+        if ondevice is None and cloud is None:
             return "", "on_device"
+        if ondevice is None:            # on_device disabled: the cloud model covers
+            sys_p, usr_p = prompt_manager.build_cloud_prompt(cmd_text)
+            return _llm_send(cloud, sys_p, usr_p, record_usage=False), "cloud"
         sys_p, usr_p = prompt_manager.build_prompt(cmd_text)
         return _llm_send(ondevice, sys_p, usr_p, record_usage=False), "on_device"
 
@@ -596,6 +606,19 @@ def make_command_handler(cowrie: CowrieAgent, config, ondevice=None, cloud=None,
             return True
         return cmd.startswith(("./", "apt", "dpkg"))      # Cowrie owns these
 
+    def _tidy(text):
+        """A model answer as the rest of the pipeline holds output.
+
+        restore(): the sanitiser broke forged tokens in the PROMPT; the attacker must see
+        their own text back unchanged. In production one trailing newline goes because the writer adds
+        the line end itself: a model's "hello\n" printed a blank line real bash does not.
+        """
+        text = restore(text or "")
+        # Forced experiment arms measure the model's own text, so leave it as it came.
+        if getattr(handle, "forced", False):
+            return text
+        return text[:-1] if text.endswith("\n") else text
+
     def _llm_send(agent_obj, system_prompt, user_prompt, record_usage=True,
                   cmd=None):
         """THE single place this file calls a model.
@@ -621,8 +644,8 @@ def make_command_handler(cowrie: CowrieAgent, config, ondevice=None, cloud=None,
             if capture_cost and record_usage:
                 text, usage = agent_obj.send_with_usage(system_prompt, user_prompt)
                 handle.last_usage = usage
-                return text or ""
-            return agent_obj.send(system_prompt, user_prompt) or ""
+                return _tidy(text)
+            return _tidy(agent_obj.send(system_prompt, user_prompt))
 
         out = _once()
         if _validator is None:
@@ -834,6 +857,12 @@ def make_command_handler(cowrie: CowrieAgent, config, ondevice=None, cloud=None,
         if force_agent is None and not actual_cmd:
             return _finish(cmd, "cowrie", "", fi_score, t_start)
 
+        # A line bash itself rejects gets bash's own error, not a model's guess or silence.
+        if force_agent is None:
+            _bad = syntax_error(actual_cmd)
+            if _bad:
+                return _finish(cmd, "cowrie", _bad, fi_score, t_start, trusted=True)
+
         # ── shell SYNTAX that produces no output — handle like real bash ──────
         #    A real bash (and Cowrie's real container) treats these as silent;
         #    HydraPoT's command-not-found handler was instead reading the first
@@ -932,6 +961,14 @@ def make_command_handler(cowrie: CowrieAgent, config, ondevice=None, cloud=None,
             if svc_out is not None:
                 return _finish(cmd, "on_device", svc_out, fi_score, t_start)
 
+        # uname is the machine's identity, which config.yaml declares. A model
+        # answered it before and invented the kernel build date, so `uname -a`
+        # contradicted `uname -v`. responders.uname reads config, never a model.
+        if force_agent is None and actual_base == "uname":
+            handled, uname_out = responders.uname(actual_cmd)
+            if handled:
+                return _finish(cmd, "cowrie", uname_out, fi_score, t_start, trusted=True)
+
         # _deterministic_answer() is UNWIRED — kept as dead code, not called.
         # It answered 249 of FI2's 258 commands (96.5%) before routing ever
         # ran, logged them as "cowrie" though neither the container nor any
@@ -987,8 +1024,17 @@ def make_command_handler(cowrie: CowrieAgent, config, ondevice=None, cloud=None,
             except ValueError:
                 pkgs = []
             if pkgs:
+                _none = sw.missing(pkgs)
+                if _none:
+                    # apt refuses the whole command and installs nothing
+                    output = "\n".join(["Reading package lists... Done", "Building dependency tree",
+                                        "Reading state information... Done",
+                                        *[f"E: Unable to locate package {p}" for p in _none]])
+                    write_fn(output.replace("\n", "\r\n") + "\r\n")
+                    return _finish(cmd, "cowrie", output, fi_score, t_start, streamed=True)
+                _had = sw.already(pkgs)
                 sw.install(pkgs)
-                output = sw.apt_output(pkgs)
+                output = sw.apt_output(pkgs, suite=_suite, already=_had)
                 for line in output.split("\n"):
                     write_fn(line + "\r\n")
                     time.sleep(random.uniform(0.1, 0.4))

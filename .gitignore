@@ -113,3 +113,6 @@ plugins/cowrie/.machine
 
 # private key copied from dashboard.tls_key for the compose proxy
 certs/
+
+# Remotion promo video
+video/

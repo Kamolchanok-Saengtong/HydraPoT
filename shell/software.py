@@ -128,6 +128,48 @@ def stock_packages(path=None) -> dict:
     return out
 
 
+_INDEX_CACHE = {}
+
+
+def apt_index(suite: str) -> dict:
+    """{package: (version, pocket/component, download_bytes, installed_kb)} for a release.
+
+    Read-only reference data from Ubuntu's archive (tools/build_apt_index.py), so one copy
+    serves every session. Empty when there is no index for this release: the fake apt then
+    accepts any name, as it did before the index existed.
+    """
+    if suite not in _INDEX_CACHE:
+        import gzip
+        out = {}
+        path = os.path.join(os.path.dirname(_STOCK_FILE), f"apt_index_{suite}.txt.gz")
+        try:
+            with gzip.open(path, "rt", encoding="utf-8") as fh:
+                for line in fh:
+                    name, ver, where, size, inst = line.split()
+                    out[name] = (ver, where, int(size), int(inst))
+        except (OSError, ValueError):
+            out = {}
+        _INDEX_CACHE[suite] = out
+    return _INDEX_CACHE[suite]
+
+
+def apt_size(n: float) -> str:
+    """Bytes as apt prints them: SI units, '1,627 kB', '25.4 MB'."""
+    for unit in ("B", "kB", "MB", "GB", "TB"):
+        if n < 100 and unit != "B":
+            return f"{n:.1f} {unit}"
+        if n < 10000:
+            return f"{n:,.0f} {unit}"
+        n /= 1000
+    return f"{n:.1f} PB"
+
+
+def upstream(version: str) -> str:
+    """'1:2.25.1-1ubuntu3.14' -> '2.25.1': the number a tool reports about itself."""
+    v = version.split(":", 1)[-1]
+    return v.rsplit("-", 1)[0] if "-" in v else v
+
+
 def parse_base_tools(raw) -> set:
     """config.yaml's base_tools -> a set.
 
@@ -151,12 +193,10 @@ def random_version() -> str:
 def canonical_package(pkg: str) -> str:
     """Versioned package name -> the command it actually provides.
 
-    `apt install python3.11` must make `python3` work, not a command called
-    "python3.11". Without this, installing a versioned package registered a
-    name nothing would ever run.
+    `apt install gcc-11` must make `gcc` work. NOT for python: `python3.11` is
+    a command of its own and leaves `python3` pointing where it did.
     """
-    for pattern, name in ((r'^python3\.\d+', "python3"), (r'^python2\.\d+', "python2"),
-                          (r'^gcc-\d+', "gcc"), (r'^g\+\+-\d+', "g++"),
+    for pattern, name in ((r'^gcc-\d+', "gcc"), (r'^g\+\+-\d+', "g++"),
                           (r'^ruby\d+\.\d+', "ruby"), (r'^php\d+\.\d+', "php"),
                           (r'^nodejs\d+', "node")):
         if re.match(pattern, pkg):
@@ -177,7 +217,8 @@ class Software:
 
     def __init__(self, state: dict, base_tools=(), tool_packages=None,
                  default_versions=None, pre_installed=(),
-                 stock=(), extra_tools=(), missing_tools=(), stock_pkgs=None, stock_paths=None):
+                 stock=(), extra_tools=(), missing_tools=(), stock_pkgs=None, stock_paths=None,
+                 archive=None):
         self.state = state
         # stock install, plus what this persona adds, minus what it lacks
         self._missing_tools = parse_base_tools(missing_tools)
@@ -196,6 +237,7 @@ class Software:
         # Only the persona's own entries are seeded into the session state; the
         # stock ones are a lookup, so they cost the prompt nothing.
         self.stock_pkgs = dict(stock_pkgs or {})
+        self.archive = archive or {}      # the release's package index; {} = accept any name
         self.pre_installed = list(pre_installed or [])
         self._shipped = set(self.stock_pkgs) | set(self.pre_installed)
 
@@ -286,51 +328,90 @@ class Software:
                 "version_str": display or f"{pkg} version {ver_num}",
             }
 
+    def missing(self, pkgs: list) -> list:
+        """Names the release has no package for: apt answers E: Unable to locate package.
+
+        Empty without an index, and for anything the image ships or this session installed."""
+        if not self.archive:
+            return []
+        return [p for p in pkgs if p not in self.archive and p not in self._shipped
+                and canonical_package(p) not in self.state["installed"]]
+
+    def already(self, pkgs: list) -> list:
+        """Of these, the ones the box has before this install. Ask BEFORE install()."""
+        return [p for p in pkgs if p in self._shipped
+                or canonical_package(p) in self.state["installed"]]
+
     def install(self, pkgs: list, log=print):
         """Register packages as installed. Idempotent per package."""
         for pkg in pkgs:
             name = canonical_package(pkg)
             if name in self.state["installed"]:
                 continue
-            ver_num = random_version()
+            # The release's own version: the image's if it ships the package, else the archive's.
+            ver_num = (self.stock_pkgs.get(name) or (self.archive.get(pkg) or ("",))[0]
+                       or random_version())
+            up = upstream(ver_num)
+            reported = f"Python {up}" if re.fullmatch(r"python\d(\.\d+)?", name) else f"{name} {up}"
             self.state["installed"][name] = {
                 "version": ver_num,
-                "version_str": self.default_versions.get(name) or f"{name} {ver_num}",
+                "version_str": self.default_versions.get(name) or reported,
             }
             if log:
                 log(f"[state] installed: {name} {ver_num}")
 
-    def apt_output(self, pkgs: list) -> str:
+    def apt_output(self, pkgs: list, suite: str = "focal", already=()) -> str:
         """What `apt install` prints. Call install() first -- this reads the
-        versions that registered, so the transcript matches the state."""
-        total_kb = sum(random.randint(200, 900) for _ in pkgs)
-        total_mb = round(total_kb * 2.2 / 1024, 1)
+        versions that registered, so the transcript matches the state.
 
+        `suite` is the release the image is (its lsb-release codename), not a
+        literal: the machine is Ubuntu 20.04 and must not fetch from jammy."""
+        done = [p for p in pkgs if p in already]
+        pkgs = [p for p in pkgs if p not in already]
+        said = [f"{p} is already the newest version "
+                f"({self.state['installed'].get(canonical_package(p), {}).get('version') or self.stock_pkgs.get(p, '')})."
+                for p in done]
+        if not pkgs:
+            return "\n".join(["Reading package lists... Done", "Building dependency tree",
+                              "Reading state information... Done", *said,
+                              "0 upgraded, 0 newly installed, 0 to remove and 259 not upgraded."])
         def ver(pkg):
             return self.state["installed"][canonical_package(pkg)]["version"]
 
+        def facts(pkg):
+            """(pocket/component, download bytes, installed bytes) -- the archive's, else a guess."""
+            row = self.archive.get(pkg)
+            if row:
+                return row[1], row[2], row[3] * 1024
+            size = random.randint(200, 900) * 1000
+            return f"{suite}/main", size, int(size * 2.2)
+
+        rows = [facts(p) for p in pkgs]
+        download = sum(r[1] for r in rows)
         lines = [
             "Reading package lists... Done",
             "Building dependency tree",
             "Reading state information... Done",
+            *said,
             "The following NEW packages will be installed:",
             f"  {' '.join(pkgs)}",
             f"0 upgraded, {len(pkgs)} newly installed, 0 to remove and 259 not upgraded.",
-            f"Need to get {total_kb}.2kB of archives.",
-            f"After this operation, {total_mb}MB of additional disk space will be used.",
+            f"Need to get {apt_size(download)} of archives.",
+            f"After this operation, {apt_size(sum(r[2] for r in rows))} of additional disk space will be used.",
         ]
-        lines += [f"Get:1 http://archive.ubuntu.com/ubuntu jammy/main amd64 "
-                  f"{pkg} {ver(pkg)} [{random.randint(200, 900)}.2 kB]" for pkg in pkgs]
-        lines += [
-            f"Fetched {total_kb}.2kB in 1s (4493B/s)",
-            "Selecting previously unselected package(s).",
-            "(Reading database ... 177887 files and directories currently installed.)",
-        ]
+        lines += [f"Get:{i} http://archive.ubuntu.com/ubuntu {r[0]} amd64 {pkg} amd64 {ver(pkg)} "
+                  f"[{apt_size(r[1])}]" for i, (pkg, r) in enumerate(zip(pkgs, rows), 1)]
+        lines += [f"Fetched {apt_size(download)} in 1s ({apt_size(download)}/s)"]
         for pkg in pkgs:
-            lines.append(f"Preparing to unpack .../archives/{pkg}_{ver(pkg)}_amd64.deb ...")
-            lines.append(f"Unpacking {pkg} ({ver(pkg)}) ...")
-        lines.append("Processing triggers for man-db (2.10.2-1) ...")
+            deb = f"{pkg}_{ver(pkg).replace(':', '%3a')}_amd64.deb"
+            lines += [f"Selecting previously unselected package {pkg}.",
+                      "(Reading database ... 177887 files and directories currently installed.)",
+                      f"Preparing to unpack .../{deb} ...",
+                      f"Unpacking {pkg} ({ver(pkg)}) ..."]
         lines += [f"Setting up {pkg} ({ver(pkg)}) ..." for pkg in pkgs]
+        mandb = self.stock_pkgs.get("man-db") or (self.archive.get("man-db") or ("",))[0]
+        if mandb:
+            lines.append(f"Processing triggers for man-db ({mandb}) ...")
         return "\n".join(lines)
 
     def remove(self, pkgs: list):
