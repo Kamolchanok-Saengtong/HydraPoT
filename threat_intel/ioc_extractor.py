@@ -231,7 +231,9 @@ _EMPTY_HASHES = frozenset()
 # The extensions come from Python's own mimetypes table (filenames=() keeps the
 # host's /etc/mime.types out), so no hand-written list. A bare `x.ai` or `x.me`
 # is lost with them; inside a URL or an email it is still extracted.
-_FILE_EXT_TLDS = frozenset(e[1:] for e in mimetypes.MimeTypes(filenames=()).types_map[True])
+_mime = mimetypes.MimeTypes(filenames=())
+_mime.add_type("text/markdown", ".md")   # RFC 7763; older Pythons lack it, and .md is also Moldova's TLD
+_FILE_EXT_TLDS = frozenset(e[1:] for e in _mime.types_map[True])
 
 
 
@@ -641,6 +643,12 @@ def extract_from_text(text: str, _depth: int = 0) -> list:
     def _consider_domain(raw, pos):
         v = raw.lower().rstrip('.')
         if _inside_url(pos) or _inside_email(pos):
+            return
+        # `vm.nr_hugepages` is one identifier, not host `vm.nr`; `/var/run/gcc.pid`
+        # is a path component. A host is neither glued to more name nor after a slash.
+        end = pos + len(raw)
+        if (end < len(text) and (text[end].isalnum() or text[end] in "_-")) \
+                or (pos > 0 and text[pos - 1] == "/"):
             return
         if v in _DOMAIN_IGNORE or v.endswith(_DOMAIN_IGNORE_SUFFIX):
             return
