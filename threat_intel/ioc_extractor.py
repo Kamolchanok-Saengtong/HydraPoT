@@ -48,6 +48,7 @@ commands it came from (a rough severity signal).
 Export formats: JSON, CSV, and a minimal STIX 2.1 bundle (so the feed can be
 ingested by MISP / OpenCTI / any TAXII consumer).
 """
+import mimetypes
 import os
 import re
 import csv
@@ -226,11 +227,11 @@ _DOMAIN_IGNORE_SUFFIX = ()
 # that is a shape test, not a value list -- see extract_from_text().
 _EMPTY_HASHES = frozenset()
 
-# EMPTY, per the decision to keep every filter traceable to an external
-# source. Costs 6 false domains on the observed corpus (bins.sh, njs.sh,
-# tftp1.sh, tftp2.sh, ftp1.sh, gcc.pid): Mirai dropper filenames whose
-# extension collides with a delegated TLD. No published list covers it.
-_FILE_EXT_TLDS = frozenset()
+# `train.py` and `libhide.so` are files, though .py and .so are delegated TLDs.
+# The extensions come from Python's own mimetypes table (filenames=() keeps the
+# host's /etc/mime.types out), so no hand-written list. A bare `x.ai` or `x.me`
+# is lost with them; inside a URL or an email it is still extracted.
+_FILE_EXT_TLDS = frozenset(e[1:] for e in mimetypes.MimeTypes(filenames=()).types_map[True])
 
 
 
@@ -728,7 +729,7 @@ class IOCStore:
 
 def build_iocs(session_rows, auth_rows=None) -> IOCStore:
     """Extract + aggregate IOCs from session command logs and (optionally) auth
-    logs. `session_rows` = list of dicts with cmd/response/src_ip/session_id/
+    logs. `session_rows` = list of dicts with cmd/src_ip/session_id/
     fi_score/timestamp. `auth_rows` = list of dicts with username/password/
     src_ip/timestamp."""
     store = IOCStore()
@@ -738,8 +739,9 @@ def build_iocs(session_rows, auth_rows=None) -> IOCStore:
         ip = r.get("src_ip")
         ts = r.get("timestamp")
         fi = r.get("fi_score", 0) or 0
+        # only what the attacker sent: the response is this honeypot's own text
+        # (fake banners, listings, addresses), never evidence about them
         cmd = r.get("cmd", "") or ""
-        resp = r.get("response", "") or ""
         # Reuse whatever the row already carries; fall back to tagging live.
         techs = r.get("technique_ids")
         if not techs:
@@ -761,9 +763,6 @@ def build_iocs(session_rows, auth_rows=None) -> IOCStore:
         for t, v in extract_from_text(cmd):
             store.add(t, v, session_id=sid, src_ip=ip, timestamp=ts, fi=fi,
                       context=cmd[:160], techniques=techs)
-        for t, v in extract_from_text(resp):
-            store.add(t, v, session_id=sid, src_ip=ip, timestamp=ts, fi=fi,
-                      context=f"(in response) {cmd[:120]}", techniques=techs)
 
     for a in auth_rows or []:
         u = a.get("username")
