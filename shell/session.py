@@ -694,7 +694,11 @@ def make_command_handler(cowrie: CowrieAgent, config, ondevice=None, cloud=None,
     _validator = None
     if _guard_on and _gcfg.validate:
         from guardrail.validator import OutputValidator
-        _validator = OutputValidator()
+        # first word of each configured model ("Qwen3.5-4B-GGUF" -> "Qwen")
+        _names = {re.split(r"[^A-Za-z]", str(a.model).split("/")[-1])[0]
+                  for a in (config.agents.on_device, config.agents.cloud)
+                  if getattr(a, "enabled", False) and getattr(a, "model", "")}
+        _validator = OutputValidator(identity=True, names=_names)
 
     _detector = _injection_log = None
     if _guard_on and _gcfg.detector.enabled:

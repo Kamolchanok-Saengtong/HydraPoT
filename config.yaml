@@ -1021,7 +1021,7 @@ guardrail:
   enabled: true    # false = attacker text goes into the model prompt untouched
   sanitize: true    # break forged chat-template tokens (<|im_start|>, [INST], <think>)
   isolate: true     # fence attacker text as untrusted data
-  validate: false   # check the model's answer for an AI refusal
+  validate: true    # check the model's answer for an AI refusal or self-identification
 canary:
   enabled: true
   port: 8097
