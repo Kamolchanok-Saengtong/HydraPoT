@@ -8,7 +8,7 @@ They are the honeypot's "already installed" set, so config.yaml lists only what
 the persona adds (extra_tools, pre_installed) or lacks (missing_tools).
 
 Only commands that exist as files are listed, with the path `which` prints. Bash's
-own builtins and keywords come from bash itself (shell/software.py), so they cannot
+own builtins and keywords come from bash itself (shell/machine/software.py), so they cannot
 drift from this file.
 
     python plugins/ubuntu_commands.py                    # image from config.yaml

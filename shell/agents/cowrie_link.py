@@ -1,5 +1,5 @@
 """
-shell/cowrie_link.py — talking to the Cowrie container.
+shell/agents/cowrie_link.py — talking to the Cowrie container.
 
 Three things, all about the same fact: Cowrie is a separate process that can
 die, and an attacker must never be able to tell.

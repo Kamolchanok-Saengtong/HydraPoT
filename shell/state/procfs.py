@@ -1,5 +1,5 @@
 """
-shell/procfs.py — procedural filesystem for paths nobody created.
+shell/state/procfs.py — procedural filesystem for paths nobody created.
 
 Implements the procedural filesystem of Section IV-D in Gil et al., "OSCAR:
 Provably Consistent LLM Honeypots via Ontology-Constrained Response
@@ -17,7 +17,7 @@ import hmac
 import posixpath
 from datetime import datetime, timedelta, timezone
 
-from shell.world import Fact, Instance
+from shell.state.world import Fact, Instance
 
 # Owned by the profile or rule core; the generator must never invent these
 _RESERVED = frozenset({

@@ -1,5 +1,5 @@
 """
-shell/pipeline.py -- the filters that follow a `|`, run exactly.
+shell/commands/pipeline.py -- the filters that follow a `|`, run exactly.
 
 `ps aux | grep sshd` went to Cowrie whole, and Cowrie's piped `ps` has no
 COMMAND column: the grep found nothing, on a box with sshd running. The rule

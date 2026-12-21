@@ -1,5 +1,5 @@
 """
-shell/execution.py — what the kernel answers when a file we hold is run.
+shell/commands/execution.py — what the kernel answers when a file we hold is run.
 
 Only exact answers: directory, missing exec bit, binary for the wrong CPU,
 non-ELF binary. Anything that would really run (scripts, binaries for this

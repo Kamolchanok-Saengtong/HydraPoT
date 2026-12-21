@@ -40,7 +40,7 @@ import shlex
 import re
 import time
 from guardrail.sanitizer import restore
-from shell.syntax import syntax_error
+from shell.commands.syntax import syntax_error
 import random
 from datetime import datetime, timezone
 
@@ -52,25 +52,25 @@ from threat_intel.mitre_mapper import tag as mitre_tag
 from core import snapshot as image_snapshot
 from core.router import classify
 
-from shell.fakefs import FakeFS
-from shell.software import (COMMAND_WORD, Software, apt_index, bash_words, stock_command_paths,
+from shell.state.fakefs import FakeFS
+from shell.machine.software import (COMMAND_WORD, Software, apt_index, bash_words, stock_command_paths,
                             stock_commands, stock_packages)
-from shell import state as state_mod
-from shell.state import StateTracker
-from shell.responders import Responders, unit_facts
-from shell.cowrie_link import CowrieLink
-from shell import git_clone
-from shell import netsim
-from shell.rulecore import _human
-from shell.telemetry import Telemetry
-from shell.routing import Routing
-from shell.execution import Executor
-from shell.register import Register, SystemState
-from shell.gate import CONTRACT, Gate
-from shell.procfs import Generator
-from shell.rulecore import RuleCore
-from shell import compound
-from shell.profile import Materializer, Profile
+from shell.state import tracker as state_mod
+from shell.state.tracker import StateTracker
+from shell.commands.responders import Responders, unit_facts
+from shell.agents.cowrie_link import CowrieLink
+from shell.commands import git_clone
+from shell.machine import netsim
+from shell.commands.rulecore import _human
+from shell.agents.telemetry import Telemetry
+from shell.agents.needs_model import Routing
+from shell.commands.execution import Executor
+from shell.state.register import Register, SystemState
+from shell.agents.gate import CONTRACT, Gate
+from shell.state.procfs import Generator
+from shell.commands.rulecore import RuleCore
+from shell.commands import compound
+from shell.state.profile import Materializer, Profile
 
 # Candidates sampled per LLM turn before the gate falls back (Alg. 1, k)
 GATE_CANDIDATES = 2
@@ -216,7 +216,7 @@ def make_command_handler(cowrie: CowrieAgent, config, ondevice=None, cloud=None,
     if plugins:
         plugins.apply_fi_rules(fi_manager.scorer)
 
-    # Per-session state. Files and cwd live in the register (shell/register.py),
+    # Per-session state. Files and cwd live in the register (shell/state/register.py),
     # which checks every change and logs it; dict(...) copies avoid leaking
     # into the shared config.
     register = Register(seed=os.urandom(16))
@@ -251,7 +251,7 @@ def make_command_handler(cowrie: CowrieAgent, config, ondevice=None, cloud=None,
     SYSTEM_STATE["cwd"] = SYSTEM_STATE["users"][username]["home"]
     register.oldpwd = None             # a login shell starts with OLDPWD unset
 
-    # One per session -- see shell/software.py. Registers what the box ships
+    # One per session -- see shell/machine/software.py. Registers what the box ships
     # with, so `wget --version` works before the attacker installs anything.
     sw = Software(SYSTEM_STATE,
                   stock=stock_commands(config.system_state.get("stock_commands")),
@@ -350,7 +350,7 @@ def make_command_handler(cowrie: CowrieAgent, config, ondevice=None, cloud=None,
                                           SYSTEM_STATE["users"].items()}})
     _image = image_snapshot.load()
     # The release the image is, from its own lsb-release; its package index is what
-    # the fake apt answers from (shell/software.py apt_index).
+    # the fake apt answers from (shell/machine/software.py apt_index).
     _suite = ((_image.text("/etc/lsb-release") or "").partition("DISTRIB_CODENAME=")[2]
               .split("\n")[0].strip() or "focal")
     sw.archive = apt_index(_suite)
@@ -775,7 +775,7 @@ def make_command_handler(cowrie: CowrieAgent, config, ondevice=None, cloud=None,
         -> the finished response, or None to keep going.
 
         Every one is here because a MODEL got it wrong in a way it could
-        not take back -- shell/responders.py lists the four observed
+        not take back -- shell/commands/responders.py lists the four observed
         cases. Each is logged as the agent it DISPLACED, so the routing
         statistics stay honest about what these took away from cowrie.
 
@@ -1046,7 +1046,7 @@ def make_command_handler(cowrie: CowrieAgent, config, ondevice=None, cloud=None,
 
         # ── git clone — real tree, fetched by Cowrie ──────────────────────
         # Cowrie has no git, so this used to reach the cloud model, which
-        # invented a repo. See shell/git_clone.py; anything it cannot serve
+        # invented a repo. See shell/commands/git_clone.py; anything it cannot serve
         # returns None and falls through to the old path.
         gc = getattr(config, "git_clone", None)
         if actual_base == "git" and gc is not None and gc.enabled:

@@ -1,5 +1,5 @@
 """
-shell/profile.py — the user's filesystem design, read lazily into the register.
+shell/state/profile.py — the user's filesystem design, read lazily into the register.
 
 The profile is the same fs.pickle Cowrie serves: Cowrie's stock tree plus the
 additions and removals config.yaml declares (built by plugins/cowrie_fs.py),
@@ -16,8 +16,8 @@ import os
 import pickle
 import posixpath
 
-from shell.procfs import EXPECTED, path_type
-from shell.world import Fact
+from shell.state.procfs import EXPECTED, path_type
+from shell.state.world import Fact
 
 A_NAME, A_TYPE, A_UID, A_GID, A_SIZE, A_MODE, A_CTIME, A_CONTENTS, A_TARGET = range(9)
 _KIND = {0: "symlink", 1: "dir", 2: "file"}

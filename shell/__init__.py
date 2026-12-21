@@ -1,17 +1,13 @@
 """
-shell/ — how HydraPoT's fake Linux box behaves.
+shell/ -- how HydraPoT's fake Linux box behaves.
 
-Everything main.py used to hold as closures inside one 1,500-line function.
-Grouped by JOB, one file per question:
+    session.py   one SSH session: builds everything below and dispatches each command
+    state/       what the box remembers (files, cwd, users, what changed)
+    machine/     what the box is (hardware, GPUs, network, installed software)
+    commands/    answers computed without a model (ls, ps, pipes, top, ...)
+    agents/      handing off to Cowrie or a model, and gating what comes back
 
-    fakefs.py      where am I, what path is this, what's in that file
-    software.py    what is installed, what version, what apt prints
-    state.py       what changed after a command ran
-    responders.py  answers computed without asking a model
-    cowrie_link.py talking to the Cowrie container, and surviving it dying
-
-main.py keeps what is genuinely dispatch: parse the command, decide who answers,
-call them, log it.
+Each sub-package's __init__.py lists its files.
 
 PER-SESSION, NOT GLOBAL. Each SSH session owns its own SYSTEM_STATE, so these
 are objects constructed per session rather than module-level functions reading a
@@ -20,11 +16,11 @@ shared dict. Two attackers must never see each other's files.
 Not the same thing as agent_manager/ -- that is who ANSWERS (cowrie, on_device,
 cloud). This is what the answer has to be consistent with.
 """
-from shell.fakefs import FakeFS, mode_to_perms
-from shell.software import Software
-from shell.state import StateTracker
-from shell.responders import Responders
-from shell.cowrie_link import CowrieLink
+from shell.state.fakefs import FakeFS, mode_to_perms
+from shell.machine.software import Software
+from shell.state.tracker import StateTracker
+from shell.commands.responders import Responders
+from shell.agents.cowrie_link import CowrieLink
 
 __all__ = ["FakeFS", "mode_to_perms", "Software", "StateTracker",
            "Responders", "CowrieLink"]

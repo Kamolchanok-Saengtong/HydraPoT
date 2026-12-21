@@ -1,5 +1,5 @@
 """
-shell/screen.py -- full-screen programs (top, watch) drawn from the host's own state.
+shell/commands/screen.py -- full-screen programs (top, watch) drawn from the host's own state.
 
 `top` was stock Cowrie's one frozen snapshot: a different uptime, RAM and process list
 from `ps`, `free` and `uptime`, and it returned to the prompt at once. A frame is now

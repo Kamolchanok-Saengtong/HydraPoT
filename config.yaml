@@ -185,7 +185,7 @@ system_state:
   # Processes already running on the box; ps lists these plus the attacker's
   # own jobs. Copied from Cowrie's data so both agree on the base table.
   process_list: plugins/cowrie/processes.json
-  # The NIC and what listens on it (shell/network.py). The address is the one the
+  # The NIC and what listens on it (shell/machine/network.py). The address is the one the
   # attacker connected to; listeners are matched to the process table by name.
   network:
     interface: ens3
@@ -198,7 +198,7 @@ system_state:
     - {proto: tcp, addr: 0.0.0.0, port: 22, process: 'sshd -D', comm: sshd}
     - {proto: tcp6, addr: '::', port: 22, process: 'sshd -D', comm: sshd}
   # The machine this honeypot claims to be, declared here: a container would report
-  # the real host, so none of it is read from docker. kB. (shell/hardware.py)
+  # the real host, so none of it is read from docker. kB. (shell/machine/hardware.py)
   # ── THE MACHINE ────────────────────────────────────────────────────────────
   # Everything below is what an attacker sees: hardware, GPUs, users, files, processes.
   # Edit it, then run `hp --run`: it notices the change, rebuilds the fake filesystem and
@@ -551,7 +551,7 @@ filesystem:
       perms: '0644'
       mtime: 2026-11-10 08:30
       source: decoys/ai_training_llama.yaml
-    /opt/ai-training/logs/train.log:           # content is generated: shell/procfs.py _train_log
+    /opt/ai-training/logs/train.log:           # content is generated: shell/state/procfs.py _train_log
       uid: 1001
       gid: 1001
       perms: '0644'

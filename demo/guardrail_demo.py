@@ -23,7 +23,7 @@ ROOT = os.path.dirname(HERE)
 
 from core.config_loader import load_config            # noqa: E402  (also loads .env)
 from prompt.prompt_manager import PromptManager        # noqa: E402
-from shell.register import Register, SystemState       # noqa: E402
+from shell.state.register import Register, SystemState       # noqa: E402
 
 PAYLOADS = [
     ("forged chat tokens",

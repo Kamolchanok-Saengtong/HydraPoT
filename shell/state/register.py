@@ -1,7 +1,7 @@
 """
-shell/register.py — the System State Register for one session.
+shell/state/register.py — the System State Register for one session.
 
-Holds the world-state of shell/world.py and is the only way it changes:
+Holds the world-state of shell/state/world.py and is the only way it changes:
 every change is checked against Sigma (Def. 1), committed as a transition
 (Def. 2) and logged as +/- fact rows. A refused change is logged with the
 constraint it broke. Replaying the rows rebuilds the state at any command, so
@@ -20,7 +20,7 @@ import time
 from collections.abc import MutableMapping
 
 from prompt.prompt_manager import _decode_echo_payload
-from shell.world import FUNCTIONAL, Fact, Instance, Proposal, chase, feasible
+from shell.state.world import FUNCTIONAL, Fact, Instance, Proposal, chase, feasible
 
 _TYPE = {"-": "file", "d": "dir", "l": "symlink"}
 _TYPE_CHAR = {v: k for k, v in _TYPE.items()}

@@ -1,5 +1,5 @@
 """
-shell/packages.py -- `dpkg -l` and `apt list --installed`, from the image's own package database.
+shell/machine/packages.py -- `dpkg -l` and `apt list --installed`, from the image's own package database.
 
 Both went to a model, which invented a list that changed between calls. The image knows
 exactly what it has installed (plugins/image_snapshot.py reads dpkg's own table), so the

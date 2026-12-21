@@ -14,8 +14,8 @@ from datetime import datetime
 
 import asyncssh
 
-from shell import netsim
-from shell import screen as screen_mod
+from shell.machine import netsim
+from shell.commands import screen as screen_mod
 
 _ANSI = re.compile(r"\x1b\[[0-9;?]*[A-Za-z]")
 

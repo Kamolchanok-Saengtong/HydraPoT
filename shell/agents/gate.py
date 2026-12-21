@@ -1,5 +1,5 @@
 """
-shell/gate.py — the consistency gate between the agents and the attacker.
+shell/agents/gate.py — the consistency gate between the agents and the attacker.
 
 Implements the consistency gate and claim-output extractor of Section IV-B
 and VI-K, and the turn of Algorithm 1, in Gil et al., "OSCAR: Provably
@@ -17,7 +17,7 @@ import posixpath
 import re
 from dataclasses import dataclass, field
 
-from shell.world import Fact, Instance, Proposal, feasible
+from shell.state.world import Fact, Instance, Proposal, feasible
 
 # Appended to an agent's system prompt to get the structured triple
 CONTRACT = """

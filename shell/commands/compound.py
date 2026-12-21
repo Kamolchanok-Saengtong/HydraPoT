@@ -1,5 +1,5 @@
 """
-shell/compound.py -- split a command line into the commands bash runs in order.
+shell/commands/compound.py -- split a command line into the commands bash runs in order.
 
 `a ; b`, `a && b` and `a || b` are several commands, not one. Splitting happens
 outside quotes and substitutions only; anything this does not model (loops,

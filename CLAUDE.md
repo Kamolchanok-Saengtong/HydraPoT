@@ -32,10 +32,10 @@ cloud key, Ollama down).
 | `main.py` | `hp --run`: loads config, agents, starts Cowrie and the SSH server |
 | `core/ssh_server.py` | asyncssh server; one command handler per connection |
 | `shell/session.py` | **the command pipeline** — builds one session and dispatches each command |
-| `shell/rulecore.py` | commands answered from the session's world-state (ls, cat, ps, stat, cd ...) |
-| `shell/responders.py` | other answers made without a model (systemctl, passwd, wget transcript) |
-| `shell/register.py`, `shell/world.py` | per-session state: files, cwd, users, services |
-| `shell/routing.py` | does a command need a model at all |
+| `shell/commands/rulecore.py` | commands answered from the session's world-state (ls, cat, ps, stat, cd ...) |
+| `shell/commands/responders.py` | other answers made without a model (systemctl, passwd, wget transcript) |
+| `shell/state/register.py`, `shell/state/world.py` | per-session state: files, cwd, users, services |
+| `shell/agents/needs_model.py` | does a command need a model at all |
 | `core/router.py` | `classify()` — the FI score 0–4 for a command |
 | `honeyrouter/` | the trained Honey Router (`routing.mode: smart_router`) |
 | `agent_manager/` | the three agents: `cowrie_agent.py`, `ondevice_agent.py`, `cloud_agent.py` |

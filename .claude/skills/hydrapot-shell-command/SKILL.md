@@ -1,6 +1,6 @@
 ---
 name: hydrapot-shell-command
-description: Change how the fake shell answers a command in HydraPoT — make a command consistent with session state, fix a wrong answer, or change which agent answers it. Use when editing shell/session.py, shell/rulecore.py, shell/responders.py or routing.
+description: Change how the fake shell answers a command in HydraPoT — make a command consistent with session state, fix a wrong answer, or change which agent answers it. Use when editing shell/session.py, shell/commands/rulecore.py, shell/commands/responders.py or routing.
 ---
 
 # Changing how a command is answered
@@ -19,9 +19,9 @@ The dashboard's Live Feed shows the same. In code, follow
 `shell/session.py` `_handle_one()` top to bottom; the first step that returns wins:
 
 1. syntax that prints nothing (assignments, comments)
-2. `rulecore.answer()` (`shell/rulecore.py`) — anything answerable from the session's
+2. `rulecore.answer()` (`shell/commands/rulecore.py`) — anything answerable from the session's
    files, cwd, users, processes: ls, cat, stat, ps, cd, mkdir, history ...
-3. `responders` (`shell/responders.py`) — answers with their own memory (systemctl, passwd)
+3. `responders` (`shell/commands/responders.py`) — answers with their own memory (systemctl, passwd)
 4. `_reaches_a_model` — a command that is not installed gets `command not found`
 5. routing — `core/router.py` `classify()` gives the FI score; the Honey Router or
    `routing.fi_routing` picks cowrie / on_device / cloud

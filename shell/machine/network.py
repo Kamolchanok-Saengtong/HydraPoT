@@ -1,5 +1,5 @@
 """
-shell/network.py -- ifconfig, ip, hostname -I, netstat and ss from one description.
+shell/machine/network.py -- ifconfig, ip, hostname -I, netstat and ss from one description.
 
 Cowrie answered each of these with a different invented network (a new MAC and
 Docker address every session, 2014-era unix sockets, no PIDs), and a model

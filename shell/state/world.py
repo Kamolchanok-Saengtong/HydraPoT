@@ -1,5 +1,5 @@
 """
-shell/world.py — the System State Register: world-state K = (I, Sigma).
+shell/state/world.py — the System State Register: world-state K = (I, Sigma).
 
 Replaces the ad-hoc SYSTEM_STATE dict. Implements the world-state, chase,
 feasible set (Def. 1) and transition (Def. 2) of Section IV-A to IV-C in:

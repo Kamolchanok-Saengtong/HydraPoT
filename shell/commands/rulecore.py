@@ -1,5 +1,5 @@
 """
-shell/rulecore.py — commands answered straight from the world-state.
+shell/commands/rulecore.py — commands answered straight from the world-state.
 
 Implements the rule core of Section IV-A in Gil et al., "OSCAR: Provably
 Consistent LLM Honeypots via Ontology-Constrained Response Generation",
@@ -29,9 +29,10 @@ import tarfile
 from datetime import datetime, timedelta, timezone
 
 from core import snapshot as image_snapshot
-from shell import gpu, hardware, netsim, network, packages, pipeline, screen
-from shell.compound import failed as _printed_an_error
-from shell.world import Fact
+from shell.machine import gpu, hardware, netsim, network, packages
+from shell.commands import pipeline, screen
+from shell.commands.compound import failed as _printed_an_error
+from shell.state.world import Fact
 
 # The port the fake sshd listens on, as `ss -tlnp` shows it; SSH_CONNECTION names it
 _SSH_PORT = 22
@@ -412,7 +413,7 @@ class RuleCore:
 
     def _run_line(self, line):
         """(handled, output, exit status) for one script line, `&&`/`||`/`;` included."""
-        from shell import compound
+        from shell.commands import compound
         parts = compound.split(line) or [(line, None)]
         outs, ok, status = [], True, 0
         for seg, op in parts:
@@ -590,7 +591,7 @@ class RuleCore:
         return 2 + subdirs
 
     def _perms(self, path) -> str:
-        from shell.register import mode_to_perms
+        from shell.state.register import mode_to_perms
         kind = self._kind(path)
         mode = 0o777 if kind == "symlink" else self.inst.get("mode", path)
         return mode_to_perms(kind, mode if mode is not None else 0o644)

@@ -1,5 +1,5 @@
 """
-shell/routing.py — does this command need a model at all?
+shell/agents/needs_model.py — does this command need a model at all?
 
 NOT the same question as router.py's. That one picks WHICH agent (cowrie /
 on_device / cloud) from the FI band. This one asks whether a model is needed at

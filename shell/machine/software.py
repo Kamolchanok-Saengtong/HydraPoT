@@ -1,5 +1,5 @@
 """
-shell/software.py — what is installed on the fake box.
+shell/machine/software.py — what is installed on the fake box.
 
 Everything that answers "does this command exist, what version is it, and what
 does apt print when you install it". Was seven closures scattered through
@@ -10,7 +10,7 @@ working and `nmap` stop saying "command not found" -- three questions, one
 answer, and they drifted apart when the code that answered them lived in three
 places. Registering an install therefore lives here too: it writes only
 state["installed"] and state["versions"], which is exactly what this module is
-about. (Contrast shell/fakefs.py, which is strictly read-only, because the
+about. (Contrast shell/state/fakefs.py, which is strictly read-only, because the
 things that mutate ITS state -- cwd, tracked files -- belong to other jobs.)
 
 THREE TIERS OF "INSTALLED", and they mean different things:
@@ -74,8 +74,10 @@ def bash_words() -> frozenset:
 COMMAND_WORD = re.compile(r"^(?![-~%@^,])[^\s;&|<>(){}\[\]$`'\"\\*?!#=/]+$")
 
 
-_STOCK_FILE = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
-                           "plugins", "ubuntu_commands.txt")
+# shell/machine/software.py -> repo root is three levels up
+_STOCK_FILE = os.path.join(
+    os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))),
+    "plugins", "ubuntu_commands.txt")
 
 
 def _read_commands(path=None) -> dict:

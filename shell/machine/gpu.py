@@ -1,5 +1,5 @@
 """
-shell/gpu.py -- the GPUs this machine claims to have, as `nvidia-smi` prints them.
+shell/machine/gpu.py -- the GPUs this machine claims to have, as `nvidia-smi` prints them.
 
 Declared in config.yaml (system_state.hardware.gpus), never read from the host. The numbers
 move a little with time but stay the same for the same moment, and they follow the process

@@ -1,5 +1,5 @@
 """
-shell/telemetry.py — writing down what happened.
+shell/agents/telemetry.py — writing down what happened.
 
 One command produces two records, and they are NOT the same shape:
 

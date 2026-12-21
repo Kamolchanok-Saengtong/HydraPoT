@@ -1,6 +1,6 @@
 
 """
-shell/state.py — what changed after a command ran.
+shell/state/tracker.py — what changed after a command ran.
 
 One job: the attacker typed something, so what does the fake box look like now?
 `touch x` makes a file, `rm x` removes it, `cd /tmp` moves the cwd, `apt remove`
@@ -30,7 +30,7 @@ import re
 
 from core.router import _deobfuscate
 from prompt.prompt_manager import _decode_echo_payload
-from shell.fakefs import mode_to_perms
+from shell.state.fakefs import mode_to_perms
 
 
 # One assignment token: NAME= then a value that may be single/double quoted, a

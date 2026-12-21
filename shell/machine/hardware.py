@@ -1,5 +1,5 @@
 """
-shell/hardware.py -- one machine, described once, answered the same by every command.
+shell/machine/hardware.py -- one machine, described once, answered the same by every command.
 
 `free -m` said 32 GB while /proc/meminfo said 4 GB, /proc/uptime printed nothing and
 `df -h` was a model's guess that changed between calls. The numbers live in

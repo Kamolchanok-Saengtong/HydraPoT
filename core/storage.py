@@ -181,7 +181,7 @@ CREATE TABLE IF NOT EXISTS runtime_counters (
     PRIMARY KEY (instance, name, hour)
 );
 
--- The System State Register's change log (shell/register.py): one row per
+-- The System State Register's change log (shell/state/register.py): one row per
 -- fact added (+) or removed (-), plus refused changes (!) and the seed. seq
 -- matches sessions.seq; -1 is the profile before the first command.
 -- Replaying the rows in id order rebuilds the state at any command.

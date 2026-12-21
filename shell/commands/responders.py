@@ -1,5 +1,5 @@
 """
-shell/responders.py — answers produced WITHOUT asking a model.
+shell/commands/responders.py — answers produced WITHOUT asking a model.
 
 Every one of these exists for the same reason, and it is worth stating once
 because it is the whole argument for the module: A COMPUTED ANSWER CANNOT
@@ -324,7 +324,7 @@ class Responders:
     def download_output(self, cmd: str, tool: str) -> str:
         """The progress transcript wget/curl prints.
 
-        Cosmetic only -- the real transfer is Cowrie's, and shell/state.py
+        Cosmetic only -- the real transfer is Cowrie's, and shell/state/tracker.py
         records who holds the bytes.
         """
         url_m = re.search(r'https?://\S+', cmd)

@@ -1,5 +1,5 @@
 """
-shell/netsim.py -- ping, traceroute and nmap, printed the way Linux prints them, for THIS machine.
+shell/machine/netsim.py -- ping, traceroute and nmap, printed the way Linux prints them, for THIS machine.
 
 The old static handlers were written for no particular box: `ping` stopped after 4 packets
 and printed macOS's "Request timeout", `ping localhost` answered from a random public
