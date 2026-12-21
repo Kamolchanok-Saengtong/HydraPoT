@@ -61,7 +61,7 @@ from shell.commands.responders import Responders, unit_facts
 from shell.agents.cowrie_link import CowrieLink
 from shell.commands import git_clone
 from shell.machine import netsim
-from shell.commands.rulecore import _human
+from shell.commands.rules.common import _human
 from shell.agents.telemetry import Telemetry
 from shell.agents.needs_model import Routing
 from shell.commands.execution import Executor

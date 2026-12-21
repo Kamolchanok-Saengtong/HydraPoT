@@ -21,6 +21,9 @@ The dashboard's Live Feed shows the same. In code, follow
 1. syntax that prints nothing (assignments, comments)
 2. `rulecore.answer()` (`shell/commands/rulecore.py`) — anything answerable from the session's
    files, cwd, users, processes: ls, cat, stat, ps, cd, mkdir, history ...
+   A command `foo` is the method `_cmd_foo`, found by name; it lives in the topic
+   file under `shell/commands/rules/` (paths, file_info, file_edit, system, installed,
+   identity, network, processes, environment). Add new ones there.
 3. `responders` (`shell/commands/responders.py`) — answers with their own memory (systemctl, passwd)
 4. `_reaches_a_model` — a command that is not installed gets `command not found`
 5. routing — `core/router.py` `classify()` gives the FI score; the Honey Router or

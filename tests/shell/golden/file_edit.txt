@@ -1,0 +1,63 @@
+$ mkdir -p /tmp/t/a/b
+
+$ cd /tmp/t
+
+$ echo data > f1
+
+$ ln -s f1 link1
+
+$ readlink link1
+f1
+$ ls -l
+total 8
+drwxr-xr-x 3 root root 4096 Jun  1 12:00 a
+-rw-r--r-- 1 root root    5 Jun  1 12:00 f1
+lrwxrwxrwx 1 root root    2 Jun  1 12:00 link1 -> f1
+$ chattr +i f1
+
+$ rm f1
+
+$ chattr -i f1
+chattr: No such file or directory while trying to stat f1
+$ cp -r a a2
+
+$ mv a2 a3
+
+$ find . -name 'f*'
+
+$ find /tmp/t -type d
+/tmp/t
+/tmp/t/a
+/tmp/t/a/b
+/tmp/t/a3
+/tmp/t/a3/b
+$ tar czf arch.tgz f1 a
+tar: f1: Cannot stat: No such file or directory
+tar: Exiting with failure status due to previous errors
+$ tar tzf arch.tgz
+a/
+a/b/
+$ rm -rf a
+
+$ tar xzf arch.tgz
+
+$ ls -R
+<<model>>
+$ md5sum f1
+md5sum: f1: No such file or directory
+$ sha1sum f1
+sha1sum: f1: No such file or directory
+$ sha256sum f1
+sha256sum: f1: No such file or directory
+$ touch -d '2020-01-01' f1
+
+$ ls -l f1
+ls: cannot access 'f1': No such file or directory
+$ chmod u+x,go-r f1
+chmod: cannot access 'f1': No such file or directory
+$ stat f1
+stat: cannot stat 'f1': No such file or directory
+$ rm -rf /tmp/t/a3
+
+$ ls
+-d '2020-01-01' f1  a  arch.tgz  link1

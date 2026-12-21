@@ -33,6 +33,7 @@ cloud key, Ollama down).
 | `core/ssh_server.py` | asyncssh server; one command handler per connection |
 | `shell/session.py` | **the command pipeline** — builds one session and dispatches each command |
 | `shell/commands/rulecore.py` | commands answered from the session's world-state (ls, cat, ps, stat, cd ...) |
+| `shell/commands/rules/` | `RuleCore`'s commands, one mixin per topic: paths, file_info, file_edit, system, installed, identity, network, processes, environment |
 | `shell/commands/responders.py` | other answers made without a model (systemctl, passwd, wget transcript) |
 | `shell/state/register.py`, `shell/state/world.py` | per-session state: files, cwd, users, services |
 | `shell/agents/needs_model.py` | does a command need a model at all |
