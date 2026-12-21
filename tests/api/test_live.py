@@ -1,0 +1,97 @@
+"""
+The pieces the Next.js dashboard (web/) relies on: an operator session opens
+/api/v1 without the API key, writes need the session's CSRF token, and
+/ws/events pushes status, commands and alerts.
+
+Operator accounts live in a throwaway database (HYDRAPOT_DASHBOARD_SESSION_DB);
+capture data goes to the throwaway DB from tests/conftest.py.
+"""
+import pytest
+
+KEY = "test-api-key"
+
+
+@pytest.fixture
+def client(monkeypatch, tmp_path):
+    monkeypatch.setenv("HYDRAPOT_DASHBOARD_SESSION_DB", str(tmp_path / "users.db"))
+    monkeypatch.setenv("HYDRAPOT_API_KEY", KEY)
+    from fastapi.testclient import TestClient
+    from hydrasentinel import auth as dash_auth
+    from api import api_server
+
+    dash_auth.write_credential("op", "correct horse battery staple")
+    monkeypatch.setattr(api_server, "_health", lambda: [{"name": "Cowrie", "ok": True, "detail": "up"}])
+    monkeypatch.setattr(api_server, "POLL_INTERVAL_S", 0.05)
+    return TestClient(api_server.api, base_url="https://testserver")
+
+
+def _sign_in(client):
+    from hydrasentinel import auth as dash_auth
+    cookie = dash_auth.open_session("op", "127.0.0.1")
+    client.cookies.set(dash_auth.COOKIE, cookie)
+    return cookie
+
+
+def test_v1_needs_key_or_session(client):
+    assert client.get("/api/v1/health").status_code == 401
+    assert client.get("/api/v1/health", headers={"X-API-Key": KEY}).status_code == 200
+    _sign_in(client)
+    assert client.get("/api/v1/health").status_code == 200
+
+
+def test_a_wrong_key_is_not_rescued_by_a_session(client):
+    _sign_in(client)
+    assert client.get("/api/v1/health", headers={"X-API-Key": "wrong"}).status_code == 401
+
+
+def test_session_endpoint_returns_csrf(client):
+    assert client.get("/_hp/session").status_code == 401
+    cookie = _sign_in(client)
+    from hydrasentinel import auth as dash_auth
+    body = client.get("/_hp/session").json()
+    assert body["username"] == "op"
+    assert body["csrf"] == dash_auth.csrf_token(cookie)
+
+
+def test_session_writes_need_csrf(client):
+    cookie = _sign_in(client)
+    from hydrasentinel import auth as dash_auth
+    no_token = client.post("/api/v1/soar/report", json={})
+    assert no_token.status_code == 403
+    with_token = client.post("/api/v1/soar/report", json={},
+                             headers={"X-HP-CSRF": dash_auth.csrf_token(cookie)})
+    assert with_token.status_code != 403          # past the gate; the route decides the rest
+
+
+def test_websocket_refuses_without_session(client):
+    from starlette.websockets import WebSocketDisconnect
+    with pytest.raises(WebSocketDisconnect):
+        with client.websocket_connect("/ws/events") as ws:
+            ws.receive_json()
+
+
+def test_websocket_pushes_status_events_and_alerts(client, monkeypatch):
+    from api import api_server
+    from core import storage
+
+    commands, alerts = [], []
+    monkeypatch.setattr(storage, "query_recent", lambda limit=30, **k: list(reversed(commands)))
+    monkeypatch.setattr(storage, "query_alerts", lambda **k: list(alerts))
+    _sign_in(client)
+    with client.websocket_connect("/ws/events") as ws:
+        first = ws.receive_json()
+        assert first == {"type": "status", "components": [{"name": "Cowrie", "ok": True, "detail": "up"}]}
+        # the hub's first poll only takes a baseline; anything after it is new
+        import time
+        time.sleep(0.3)
+        commands.append({"id": 1, "cmd": "uname -a", "src_ip": "203.0.113.9"})
+        alerts.append({"instance": "default", "alert_key": "a1", "title": "Miner",
+                       "updated_at": "2026-06-01 12:00:00"})
+        got = [ws.receive_json() for _ in range(3)]
+        kinds = {m["type"] for m in got}
+        assert {"event", "alert"} <= kinds
+        event = next(m for m in got if m["type"] == "event")
+        assert event["cmd"] == "uname -a"
+        alert = next(m for m in got if m["type"] == "alert")
+        assert alert["alert_key"] == "a1"
+    assert api_server._clients == set()

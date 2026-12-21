@@ -89,7 +89,9 @@ app.clientside_callback(
                     let msg = {};
                     try { msg = JSON.parse(e.data); } catch (_) {}
                     // status: a component went online/offline -> redraw the sidebar panel.
-                    // anything else is a new event -> redraw the live feed.
+                    // event: a new command -> redraw the live feed.
+                    // Other types (alert) are for the Next.js dashboard at /app.
+                    if (msg.type !== "status" && msg.type !== "event") return;
                     const key = (msg.type === "status") ? "ws-status-store" : "ws-feed-store";
                     const slot = (msg.type === "status") ? "__hpStTick" : "__hpWsTick";
                     window[slot] = (window[slot] || 0) + 1;

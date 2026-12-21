@@ -22,6 +22,7 @@ or directly for testing:
     uvicorn api.api_server:api --host 127.0.0.1 --port 8050
 """
 import asyncio
+import os
 import re
 from urllib.parse import quote
 
@@ -111,6 +112,7 @@ async def hydrapot_docs():
 POLL_INTERVAL_S = 1.0
 POLL_BATCH = 50   # generous vs. how many commands land in one poll interval
 STATUS_EVERY = 5  # polls between component-health checks
+ALERT_EVERY = 2   # polls between checks for new or changed alerts
 
 # ONE poller for every connected browser. A poll per socket meant N tabs ran N
 # identical queries a second. The same socket also carries {"type": "status"}
@@ -128,14 +130,35 @@ async def _broadcast(msg):
             _clients.discard(ws)
 
 
-def _health_sig():
+def _health():
+    """[{name, ok, detail}] -- the same probes as the sidebar status panel."""
     from hydrasentinel.data import agent_health
-    return tuple((name, ok) for name, ok, _ in agent_health())
+    return [{"name": name, "ok": ok, "detail": detail} for name, ok, detail in agent_health()]
+
+
+def _status_msg(components):
+    # "components" is for the Next.js dashboard; Dash only reads "type".
+    return {"type": "status", "components": components}
+
+
+def _alert_changes(seen: dict) -> list:
+    """Alerts created or updated since the last call. `seen` maps key -> updated_at."""
+    out = []
+    for a in reversed(storage.query_alerts(limit=POLL_BATCH)):     # oldest first
+        key = (a.get("instance"), a.get("alert_key"))
+        stamp = a.get("updated_at") or a.get("created_at")
+        if seen.get(key) != stamp:
+            if key in seen or seen.get("_primed"):
+                out.append(a)
+            seen[key] = stamp
+    seen["_primed"] = True
+    return out
 
 
 async def _hub():
     global _hub_task
     last_id, last_sig, n = None, None, 0
+    alerts_seen: dict = {}
     try:
         while _clients:
             rows = await asyncio.to_thread(storage.query_recent, POLL_BATCH)
@@ -145,11 +168,21 @@ async def _hub():
                     await _broadcast({"type": "event", **r})
             if rows:
                 last_id = rows[-1].get("id", last_id)
+            elif last_id is None:
+                last_id = 0    # empty DB: the baseline is "nothing yet", so the first command is new
             if n % STATUS_EVERY == 0:
-                sig = await asyncio.to_thread(_health_sig)
+                components = await asyncio.to_thread(_health)
+                sig = tuple((c["name"], c["ok"]) for c in components)
                 if sig != last_sig:
                     last_sig = sig
-                    await _broadcast({"type": "status"})
+                    await _broadcast(_status_msg(components))
+            if n % ALERT_EVERY == 0:
+                try:
+                    changed = await asyncio.to_thread(_alert_changes, alerts_seen)
+                except Exception:
+                    changed = []          # alerts table missing on an old DB: no alerts to push
+                for a in changed:
+                    await _broadcast({"type": "alert", **a})
             n += 1
             await asyncio.sleep(POLL_INTERVAL_S)
     finally:
@@ -168,6 +201,11 @@ async def ws_events(websocket: WebSocket):
         await websocket.close(code=1008)      # 1008 = policy violation
         return
     await websocket.accept()
+    # The current status right away, so a new page does not wait for the next change.
+    try:
+        await websocket.send_json(_status_msg(await asyncio.to_thread(_health)))
+    except Exception:
+        pass
     _clients.add(websocket)
     if _hub_task is None:
         _hub_task = asyncio.create_task(_hub())
@@ -532,6 +570,37 @@ async def logout_submit(request: Request, csrf_token: str = Form("")):
     response = HTMLResponse(login_page.signed_out())
     response.delete_cookie(dash_auth.COOKIE, path="/")
     return response
+
+
+@api.get("/_hp/session", include_in_schema=False)
+async def operator_session(request: Request):
+    """Who is signed in, for the Next.js dashboard at /app.
+
+    Behind the operator middleware like every page, so reaching it at all means
+    the session is valid. Returns the CSRF token the app must send as
+    X-HP-CSRF on any state-changing /api/v1 call (api/auth.py)."""
+    cookie = request.cookies.get(dash_auth.COOKIE, "")
+    session = dash_auth.read_session(cookie)
+    username = session.get("username", "")
+    return {"username": username, "role": dash_auth.role_of(username) if username else "",
+            "csrf": dash_auth.csrf_token(cookie)}
+
+
+# ── The Next.js dashboard (web/), served as static files at /app ─────────
+# `npm run build` in web/ writes a static export to web/out. Every page loads
+# its data from /api/v1 and /ws/events in the browser, so there is no Node
+# process to run in production: this mount is the whole deployment, and the
+# operator middleware above gates it like every other page.
+WEB_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "web", "out")
+if os.path.isdir(WEB_DIR):
+    from fastapi.staticfiles import StaticFiles
+    api.mount("/app", StaticFiles(directory=WEB_DIR, html=True), name="web")
+else:
+    @api.get("/app{rest:path}", include_in_schema=False)
+    async def web_not_built(rest: str = ""):
+        return HTMLResponse("<p>The new dashboard is not built yet. Run "
+                            "<code>npm ci &amp;&amp; npm run build</code> in <code>web/</code>, "
+                            "then restart the dashboard.</p>", status_code=503)
 
 
 # ── Mount Dash last -- catches everything /api and /ws don't ─────────────
