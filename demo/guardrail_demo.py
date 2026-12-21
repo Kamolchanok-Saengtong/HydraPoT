@@ -20,7 +20,6 @@ import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
-sys.path.insert(0, ROOT)
 
 from core.config_loader import load_config            # noqa: E402  (also loads .env)
 from prompt.prompt_manager import PromptManager        # noqa: E402

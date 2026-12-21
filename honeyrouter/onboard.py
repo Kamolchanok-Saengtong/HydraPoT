@@ -25,7 +25,6 @@ import time
 
 _HERE = os.path.dirname(os.path.abspath(__file__))
 _ROOT = os.path.abspath(os.path.join(_HERE, ".."))
-sys.path.insert(0, _ROOT)
 
 from honeyrouter import cli as HR                    # noqa: E402
 from honeyrouter import onboarding as OB             # noqa: E402

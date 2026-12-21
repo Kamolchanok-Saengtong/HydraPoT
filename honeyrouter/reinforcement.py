@@ -56,14 +56,12 @@ is left intact so the two stages can be compared).
 """
 import argparse
 import os
-import sys
 
 import numpy as np
 import torch
 import torch.nn as nn
 
 _HERE = os.path.dirname(os.path.abspath(__file__))
-sys.path.insert(0, os.path.dirname(_HERE))
 
 from honeyrouter.action import AGENTS                       # noqa: E402
 from honeyrouter import predictor as P                      # noqa: E402

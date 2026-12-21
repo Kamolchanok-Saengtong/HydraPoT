@@ -63,8 +63,6 @@ import time
 
 import yaml
 
-sys.path.insert(0, os.path.abspath(
-    os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")))
 from core.config_loader import load_config
 from shell import hardware
 from shell.fakefs import shadow_days

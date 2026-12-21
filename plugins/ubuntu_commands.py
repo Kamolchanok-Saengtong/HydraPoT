@@ -18,7 +18,6 @@ import argparse
 import datetime
 import os
 import subprocess
-import sys
 
 _HERE = os.path.dirname(os.path.abspath(__file__))
 OUT = os.path.join(_HERE, "ubuntu_commands.txt")
@@ -35,7 +34,6 @@ def main():
     args = ap.parse_args()
     image = args.image
     if not image:
-        sys.path.insert(0, os.path.dirname(_HERE))
         from core.config_loader import load_config
         image = load_config().system_state.get("stock_image", "ubuntu:20.04")
     out = subprocess.run(["docker", "run", "--rm", image, "bash", "-c", _LIST],

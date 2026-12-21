@@ -51,7 +51,6 @@ try:
 except ImportError:
     sys.exit("pyyaml required: pip install pyyaml")
 
-sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from threat_intel.mitre_mapper import _compile_condition, RuleError  # noqa: E402
 
 _HERE = os.path.dirname(os.path.abspath(__file__))

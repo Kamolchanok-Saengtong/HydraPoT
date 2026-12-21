@@ -637,8 +637,6 @@ def discover(limit: int = 40, min_count: int = 2, rows=None) -> list:
     Returns a list of dicts; the CLI prints them. Reads SQLite by default.
     """
     if rows is None:
-        import sys
-        sys.path.insert(0, os.path.dirname(_HERE))
         from core import storage
         rows = storage.query_all_df().to_dict("records")
 

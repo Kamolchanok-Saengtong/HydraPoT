@@ -52,10 +52,8 @@ import collections
 import json
 import os
 import re
-import sys
 
 _HERE = os.path.dirname(os.path.abspath(__file__))
-sys.path.insert(0, os.path.dirname(_HERE))
 
 from threat_intel.mitre_mapper import (  # noqa: E402
     load_rules, load_errors, classify_all, tag_all,

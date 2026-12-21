@@ -25,15 +25,9 @@ import os
 import sys
 import click
 
-# Ensure the project root is importable even when `hp` runs from an editable
-# install's entry point (whose finder only exposes packages declared in
-# pyproject.toml). Lets local packages like threat_intel/ import without a
-# reinstall after being added.
-# Repo root, not cli/ -- this is what gets put on sys.path.
-_ROOT = os.path.abspath(os.path.join(
-    os.path.dirname(os.path.abspath(__file__)), ".."))
-if _ROOT not in sys.path:
-    sys.path.insert(0, _ROOT)
+# Imports need no path setup: `pip install -e .` makes every package in
+# pyproject.toml importable. A NEW top-level package must be added to
+# [tool.setuptools.packages.find] include, then reinstall.
 
 try:
     from rich.console import Console

@@ -80,8 +80,6 @@ def embed(commands, model: str = MODEL, refresh: bool = False) -> dict:
 
 
 if __name__ == "__main__":
-    import sys
-    sys.path.insert(0, os.path.dirname(_HERE))
     from honeyrouter.sessions import load_sessions
     cmds = [c["cmd"] for v in load_sessions().values() for c in v]
     t = embed(cmds)

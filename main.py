@@ -30,7 +30,6 @@ from core.ssh_server import start_server
 from threat_intel import sweeper
 from core import storage
 
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 # Set by main(). Kept as module globals because the SSH server builds a handler
 # per connection and needs them, and because `import main; main.config = ...` is

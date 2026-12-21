@@ -35,14 +35,11 @@ from __future__ import annotations
 
 import asyncio
 import os
-import sys
 import time
 
 from guardrail.detector import Detection
 
 _HERE = os.path.dirname(os.path.abspath(__file__))
-if _HERE not in sys.path:
-    sys.path.insert(0, _HERE)
 
 CONFIG_PATH = os.path.join(_HERE, "nemo_config")
 # NeMo's OWN regex action (nemoguardrails/library/regex/actions.py). The
@@ -114,7 +111,7 @@ class NemoCharacterBreakArm:
                 "signals": list(meta.get("detections", []))}
 
     def _direct(self, text):
-        from character_break import check_character_break
+        from guardrail.detector_arm.character_break import check_character_break
         r = check_character_break(text, threshold=self.threshold)
         return {"is_blocked": r["character_break"], "score": r["score"],
                 "signals": r["signals"]}
@@ -137,7 +134,7 @@ class NemoCharacterBreakArm:
 
     def explain(self, text: str) -> dict:
         """The signals behind one verdict. The model arms cannot offer this."""
-        from character_break import check_character_break
+        from guardrail.detector_arm.character_break import check_character_break
         return check_character_break(text or "", threshold=self.threshold)
 
 

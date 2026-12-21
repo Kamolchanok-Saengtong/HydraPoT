@@ -18,14 +18,9 @@ Usage
     python tools/prune_logs.py --max-rows 500000 --apply
 """
 import argparse
-import os
-import sys
 
-_HERE = os.path.dirname(os.path.abspath(__file__))
-sys.path.insert(0, os.path.dirname(_HERE))
-
-from core import storage                      # noqa: E402
-from core.config_loader import load_config   # noqa: E402
+from core import storage
+from core.config_loader import load_config
 
 
 def _mb(n):
