@@ -115,3 +115,11 @@ def test_alert_state_change_records_operator(client):
     assert client.post("/api/v1/alerts/state", json={"alert_key": "k1", "state": "bogus"}, headers=csrf).status_code == 422
     assert client.post("/api/v1/alerts/state", json={"alert_key": "nope", "state": "closed"}, headers=csrf).status_code == 404
 
+
+def test_soar_status_shape(client):
+    _sign_in(client)
+    r = client.get("/api/v1/soar/status")
+    assert r.status_code == 200
+    body = r.json()
+    assert {"n_active", "hook_on", "hook_sent", "teams_sent", "feed_total", "canary_on"} <= body.keys()
+    assert not any("http" in str(v) for v in body.values())   # no webhook URL leaks to the browser

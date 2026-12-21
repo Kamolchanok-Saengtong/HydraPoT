@@ -142,7 +142,9 @@ def _arrow():
     return html.Div("\u2192", style={"fontSize": "2rem", "fontWeight": 800, "color": INK, "padding": "0 4px"})
 
 
-def build_response_page():
+def soar_status():
+    """Every number and flag the SOAR page shows, from config and records. Shared by
+    this page and /api/v1/soar so the two dashboards cannot disagree."""
     chans = _yaml(CHANNELS).get("channels") or {}
     soar, firewall = _soar()
     from core import canary as _canary
@@ -172,6 +174,27 @@ def build_response_page():
     canary_on = bool(canary_cfg.get("enabled"))
     n_active = sum([hook_on, soc_on, playbook_on, teams_on, fw_on, feed_on, canary_on])
 
+    return {
+        "alerts_raised": bool(alerts), "hook_on": hook_on, "hook_rules": hook_rules, "hook_sent": hook_sent,
+        "last": last, "playbook_on": playbook_on, "soc_on": soc_on, "soc_sent": soc_sent,
+        "teams_cfg": teams_cfg, "teams_on": teams_on, "teams_own": teams_own, "teams_soar": teams_soar,
+        "teams_sent": teams_sent, "fw_on": fw_on, "firewall_rules": len(firewall),
+        "firewall_last": firewall[-1].get("detail", "") if firewall else "",
+        "feed_on": feed_on, "feed_total": feed_total, "canary_on": canary_on,
+        "canary_port": canary_cfg.get("port", 8097), "canary_trips": len(canary_ev), "n_active": n_active,
+    }
+
+
+def build_response_page():
+    st = soar_status()
+    hook_on, hook_rules, hook_sent, last = st["hook_on"], st["hook_rules"], st["hook_sent"], st["last"]
+    playbook_on, soc_on, soc_sent = st["playbook_on"], st["soc_on"], st["soc_sent"]
+    teams_cfg, teams_on, teams_own, teams_soar, teams_sent = (
+        st["teams_cfg"], st["teams_on"], st["teams_own"], st["teams_soar"], st["teams_sent"])
+    fw_on, feed_on, feed_total, canary_on = st["fw_on"], st["feed_on"], st["feed_total"], st["canary_on"]
+    n_active = st["n_active"]
+    canary_cfg = {"port": st["canary_port"]}
+
     metrics = html.Div(className="metric-row", children=[
         html.Div(className="metric-card", children=[html.Div("Connections active", className="metric-label"),
                                                     html.Div(f"{n_active} / 7", className="metric-value")]),
@@ -187,7 +210,7 @@ def build_response_page():
 
     pipeline = html.Div(style={"display": "flex", "alignItems": "center", "gap": "10px", "flexWrap": "wrap"},
                         children=[
-        _node("HydraPoT", "detects and raises the alert", "sun", bool(alerts)), _arrow(),
+        _node("HydraPoT", "detects and raises the alert", "sun", st["alerts_raised"]), _arrow(),
         _node("Webhook", "pushes the alert", "blue", hook_on), _arrow(),
         _node("SOAR playbook", "n8n: enrich, route, respond", "lav", playbook_on), _arrow(),
         html.Div(style={"display": "flex", "flexDirection": "column", "gap": "10px"}, children=[
@@ -218,9 +241,9 @@ def build_response_page():
                                   "playbook decision"])],
               count=teams_sent, count_label="cards delivered"),
         _card("Firewall (active defense)", "A DENY rule for the attacker address", "rose", fw_on,
-              firewall[-1].get("detail", "") if fw_on else "no rule issued yet",
+              st["firewall_last"] if fw_on else "no rule issued yet",
               [("INFORMATION USED", ["attacker IP"]), ("MODE", ["simulated: logged, not applied"], "var(--sun)")],
-              count=len(firewall), count_label="deny rules issued"),
+              count=st["firewall_rules"], count_label="deny rules issued"),
         _card("Threat feed (blocklist)", "Indicators published for other machines to pull", "lav", feed_on,
               "blocklist.txt on the SOC server" if feed_on else "nothing published yet",
               [("INDICATOR TYPES", ["attacker IPs", "file hashes", "URLs", "domains"]),
@@ -230,7 +253,7 @@ def build_response_page():
               ("bait /home/mlops/admin_backup_notes.txt, listener :%s" % canary_cfg.get("port", 8097)) if canary_on else "off: canary.enabled in config.yaml",
               [("CAPTURED WHEN OPENED", ["real IP address", "proxy / VPN header", "browser User-Agent", "language", "time"]),
                ("ALERT GOES TO", ["every channel in alerts.yml (Teams, n8n, SOC page)"], "var(--sun)")],
-              count=len(canary_ev), count_label="trips"),
+              count=st["canary_trips"], count_label="trips"),
     ])
 
     return [html.Div(className="ti", children=[
