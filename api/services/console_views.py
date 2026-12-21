@@ -67,18 +67,19 @@ def feed(instance=None, limit=50, since=None):
                                         "timestamp")):
             ts = str(a.get("timestamp") or "")[11:19]
             if a.get("auth_type") == "tcp_connect":
-                out.append({"ts": ts, "ip": a.get("src_ip", "?"),
+                out.append({"ts": ts, "at": str(a.get("timestamp") or ""), "ip": a.get("src_ip", "?"),
                             "cmd": "TCP connection (port probe)", "fi": 3,
                             "agent": "unknown", "kind": "login"})
             else:
-                out.append({"ts": ts, "ip": a.get("src_ip", "?"),
+                out.append({"ts": ts, "at": str(a.get("timestamp") or ""), "ip": a.get("src_ip", "?"),
                             "cmd": f"{a.get('username','?')}:{a.get('password','?')}",
                             "fi": 1, "agent": "unknown", "kind": "login"})
     except Exception:
         pass
     for r in rows:
         ts = str(r.get("timestamp") or "")[11:19]
-        out.append({"ts": ts, "ip": r.get("src_ip", "?"),
+        # "at" is the full timestamp: "ts" alone cannot order rows across days.
+        out.append({"ts": ts, "at": str(r.get("timestamp") or ""), "ip": r.get("src_ip", "?"),
                     "cmd": str(r.get("cmd") or "")[:200],
                     "fi": _fi(r.get("fi_score")),
                     "agent": r.get("agent") or "unknown", "kind": "cmd"})
