@@ -95,3 +95,23 @@ def test_websocket_pushes_status_events_and_alerts(client, monkeypatch):
         alert = next(m for m in got if m["type"] == "alert")
         assert alert["alert_key"] == "a1"
     assert api_server._clients == set()
+
+
+def test_alert_state_change_records_operator(client):
+    from core import storage
+    from hydrasentinel import auth as dash_auth
+    storage.upsert_alert({"alert_key": "k1", "instance": "default", "title": "Miner",
+                          "severity": "high", "first_seen": "2026-06-01 12:00:00",
+                          "last_seen": "2026-06-01 12:05:00"})
+    cookie = _sign_in(client)
+    csrf = {"X-HP-CSRF": dash_auth.csrf_token(cookie)}
+
+    assert client.post("/api/v1/alerts/state", json={"alert_key": "k1", "state": "acknowledged"}).status_code == 403
+    r = client.post("/api/v1/alerts/state", json={"alert_key": "k1", "state": "acknowledged"}, headers=csrf)
+    assert r.status_code == 200 and r.json()["by"] == "op"
+    row = storage.get_alert("k1")
+    assert row["state"] == "acknowledged" and row["acknowledged_by"] == "op"
+
+    assert client.post("/api/v1/alerts/state", json={"alert_key": "k1", "state": "bogus"}, headers=csrf).status_code == 422
+    assert client.post("/api/v1/alerts/state", json={"alert_key": "nope", "state": "closed"}, headers=csrf).status_code == 404
+
