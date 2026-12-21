@@ -59,6 +59,9 @@ hp --dashboard-passwd    # 5. make your dashboard login
 hp --dashboard           # 6. open https://localhost:8443
 ```
 
+A new real-time dashboard is at `https://localhost:8443/app/` once you build it
+(needs Node.js 20 or later): `cd web && npm ci && npm run build`. See `web/README.md`.
+
 Then attack it yourself: `ssh root@127.0.0.1 -p 2223`. The dashboard hides loopback and
 private addresses as test traffic; set `dashboard.show_private_sources: true` to see your own sessions.
 

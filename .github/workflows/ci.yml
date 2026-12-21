@@ -43,6 +43,30 @@ jobs:
       - name: Run the shell tests
         run: python -m pytest tests -q
 
+  web-build:
+    # The Next.js dashboard: types check and the static export builds.
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm run build
+
+      - name: The export has every page
+        run: |
+          test -f out/index.html
+          for p in live investigate intel mitre soar database assistant; do test -f "out/$p/index.html"; done
+
   dashboard-boot:
     # Catches what deptry can't: an import that resolves but fails at runtime
     runs-on: ubuntu-latest

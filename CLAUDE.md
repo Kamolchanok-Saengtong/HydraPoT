@@ -18,6 +18,7 @@ docker compose up -d cowrie          # or docker-compose; start Cowrie only
 hp --router                          # train + approve the Honey Router (smart_router mode)
 hp --run                             # honeypot on honeypot.port (2223)
 hp --dashboard-passwd && hp --dashboard   # https://localhost:8443
+cd web && npm ci && npm run build        # new dashboard at https://localhost:8443/app/
 ```
 
 `hp --run` runs `cli/preflight.py` first and refuses to start with a list of
@@ -48,6 +49,7 @@ cloud key, Ollama down).
 | `core/storage.py` | SQLite: sessions, commands, health heartbeats |
 | `api/` | FastAPI REST API (`/api/v1`) and the AI analyst |
 | `hydrasentinel/` | the Dash dashboard; `auth.py` is operator login |
+| `web/` | the Next.js dashboard, a static export served at `/app` (see `web/README.md`) |
 | `threat_intel/` | MITRE ATT&CK mapping, IOC extraction, detections, alert sweeper |
 | `config.yaml` | the single source of truth for the fake machine and the agents |
 
@@ -82,6 +84,8 @@ cloud key, Ollama down).
 ## Checking a change
 
 - `python -m compileall -q .` and `deptry .` (CI runs both; every import must be declared in `pyproject.toml`)
+- `python -m pytest tests -q`: the fake shell's golden answers and the dashboard API
+- `web/`: `npm run typecheck && npm run build`
 - `.github/workflows/ci.yml` `first-run` job: Cowrie-only honeypot plus an SSH attack
   (`.github/workflows/e2e_attack.py PORT` works against any running honeypot)
 - For shell behaviour, log in for real: `ssh -p 2223 root@127.0.0.1` (password `admin`)
