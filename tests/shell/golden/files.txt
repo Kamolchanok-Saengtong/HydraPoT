@@ -1,0 +1,31 @@
+$ pwd
+/root
+$ ls
+<<model>>
+$ ls -la
+<<model>>
+-rw------- 1 root root 0 May 13 09:36 .bash_history
+$ ls -l /tmp
+<<model>>
+$ cd /tmp
+
+$ pwd
+/tmp
+$ cd -
+/root
+$ cd ~
+
+$ stat /etc/passwd
+<<model>>
+$ cat /etc/passwd
+<<model>>
+$ wc -l /etc/passwd
+1 /etc/passwd
+$ head -3 /etc/passwd
+<<model>>
+$ du -sh /etc
+<<model>>
+$ ls /nonexistent
+<<model>>
+$ cat /nonexistent
+<<model>>

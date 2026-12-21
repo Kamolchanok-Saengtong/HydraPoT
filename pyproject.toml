@@ -91,6 +91,8 @@ dependencies = [
 # Without it, set agents.on_device.enabled: false in config.yaml.
 [project.optional-dependencies]
 local-model = ["llama-cpp-python>=0.2.90"]
+# `pip install -e ".[test]"`, then `pytest`. See tests/shell/test_golden.py.
+test = ["pytest>=8.0", "freezegun>=1.4"]
 
 # ─── The `hp` command ───────────────────────────────────────────────────────
 # After `pip install -e .`, the user can type `hp` in their terminal.
@@ -164,6 +166,11 @@ plugins = [
 # The Honey Router's code and its dated benchmark numbers. NOT honeyrouter/out: that is the
 # operator's own trained model, made by `hp --router` on their machine.
 honeyrouter = ["benchmarklist.seed.json"]
+
+# ─── Tests ───────────────────────────────────────────────────────────────────
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-p no:cacheprovider"
 
 # ─── Dependency drift check (deptry) ────────────────────────────────────────
 # `deptry .` fails when an import isn't declared above — how fastapi, uvicorn

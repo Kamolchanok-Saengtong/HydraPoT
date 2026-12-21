@@ -1,0 +1,162 @@
+$ ps aux
+USER         PID %CPU %MEM    VSZ   RSS TTY      STAT START   TIME COMMAND
+root           1  0.0  0.0 169400 11664 ?        Ss   Jul22   0:16 /sbin/init
+root           2  0.0  0.0      0     0 ?        S    Jul22   0:00 [kthreadd]
+root           3  0.0  0.0      0     0 ?        I<   Jul22   0:00 [rcu_gp]
+root           4  0.0  0.0      0     0 ?        I<   Jul22   0:00 [rcu_par_gp]
+root           6  0.0  0.0      0     0 ?        I<   Jul22   0:00 [kworker/0:0H-events_highpri]
+root           9  0.0  0.0      0     0 ?        I<   Jul22   0:00 [mm_percpu_wq]
+root          10  0.0  0.0      0     0 ?        S    Jul22   0:00 [rcu_tasks_rude_]
+root          11  0.0  0.0      0     0 ?        S    Jul22   0:00 [rcu_tasks_trace]
+root          12  0.0  0.0      0     0 ?        S    Jul22   0:00 [ksoftirqd/0]
+root          13  0.0  0.0      0     0 ?        I    Jul22   0:00 [rcu_sched]
+root          14  0.0  0.0      0     0 ?        S    Jul22   0:00 [migration/0]
+root          15  0.0  0.0      0     0 ?        S    Jul22   0:00 [idle_inject/0]
+root          16  0.0  0.0      0     0 ?        S    Jul22   0:00 [cpuhp/0]
+root          17  0.0  0.0      0     0 ?        S    Jul22   0:00 [cpuhp/1]
+root          18  0.0  0.0      0     0 ?        S    Jul22   0:00 [idle_inject/1]
+root          19  0.0  0.0      0     0 ?        S    Jul22   0:00 [migration/1]
+root          20  0.0  0.0      0     0 ?        S    Jul22   0:00 [ksoftirqd/1]
+root          22  0.0  0.0      0     0 ?        I<   Jul22   0:00 [kworker/1:0H-events_highpri]
+root          23  0.0  0.0      0     0 ?        S    Jul22   0:00 [kdevtmpfs]
+root          24  0.0  0.0      0     0 ?        I<   Jul22   0:00 [netns]
+root          25  0.0  0.0      0     0 ?        S    Jul22   0:00 [rcu_tasks_kthre]
+root          26  0.0  0.0      0     0 ?        S    Jul22   0:00 [kauditd]
+root          27  0.0  0.0      0     0 ?        S    Jul22   0:00 [khungtaskd]
+root          28  0.0  0.0      0     0 ?        S    Jul22   0:00 [oom_reaper]
+root          29  0.0  0.0      0     0 ?        I<   Jul22   0:00 [writeback]
+root          30  0.0  0.0      0     0 ?        S    Jul22   0:00 [kcompactd0]
+root          31  0.0  0.0      0     0 ?        SN   Jul22   0:00 [khugepaged]
+root          78  0.0  0.0      0     0 ?        I<   Jul22   0:00 [kintegrityd]
+root          79  0.0  0.0      0     0 ?        I<   Jul22   0:00 [kblockd]
+root          80  0.0  0.0      0     0 ?        I<   Jul22   0:00 [blkcg_punt_bio]
+root          81  0.0  0.0      0     0 ?        I<   Jul22   0:00 [tpm_dev_wq]
+root          82  0.0  0.0      0     0 ?        I<   Jul22   0:00 [ata_sff]
+root          83  0.0  0.0      0     0 ?        I<   Jul22   0:00 [md]
+root          84  0.0  0.0      0     0 ?        I<   Jul22   0:00 [edac-poller]
+root          85  0.0  0.0      0     0 ?        I<   Jul22   0:00 [devfreq_wq]
+root          86  0.0  0.0      0     0 ?        S    Jul22   0:00 [watchdogd]
+root          88  0.0  0.0      0     0 ?        S    Jul22   0:00 [kswapd0]
+root          89  0.0  0.0      0     0 ?        S    Jul22   0:00 [ecryptfs-kthrea]
+root          91  0.0  0.0      0     0 ?        I<   Jul22   0:00 [kthrotld]
+root          92  0.0  0.0      0     0 ?        I<   Jul22   0:00 [acpi_thermal_pm]
+root          94  0.0  0.0      0     0 ?        S    Jul22   0:00 [scsi_eh_0]
+root          95  0.0  0.0      0     0 ?        I<   Jul22   0:00 [scsi_tmf_0]
+root          97  0.0  0.0      0     0 ?        S    Jul22   0:00 [scsi_eh_1]
+root          98  0.0  0.0      0     0 ?        I<   Jul22   0:00 [scsi_tmf_1]
+root         101  0.0  0.0      0     0 ?        I<   Jul22   0:00 [vfio-irqfd-clea]
+root         103  0.0  0.0      0     0 ?        I<   Jul22   0:00 [ipv6_addrconf]
+root         113  0.0  0.0      0     0 ?        I<   Jul22   0:00 [kstrp]
+root         116  0.0  0.0      0     0 ?        I<   Jul22   0:00 [zswap-shrink]
+root         117  0.0  0.0      0     0 ?        I<   Jul22   0:00 [kworker/u5:0]
+root         170  0.0  0.0      0     0 ?        S    Jul22   0:00 [charger_manager]
+root         224  0.0  0.0      0     0 ?        I<   Jul22   0:00 [kworker/0:1H-kblockd]
+root         225  0.0  0.0      0     0 ?        I<   Jul22   0:00 [kworker/1:1H-kblockd]
+root         247  0.0  0.0      0     0 ?        S    Jul22   0:00 [jbd2/sda1-8]
+root         248  0.0  0.0      0     0 ?        I<   Jul22   0:00 [ext4-rsv-conver]
+root         291  0.0  0.0  58720 19380 ?        S<s  Jul22   0:10 /lib/systemd/systemd-journald
+root         323  0.0  0.0  23664  6244 ?        Ss   Jul22   0:04 /lib/systemd/systemd-udevd
+systemd+     426  0.0  0.0  26896  8052 ?        Ss   Jul22   0:03 /lib/systemd/systemd-networkd
+systemd+     428  0.0  0.0  24052 12704 ?        Ss   Jul22   0:13 /lib/systemd/systemd-resolved
+systemd+     430  0.0  0.0  89448  6184 ?        Ssl  Jul22   0:01 /lib/systemd/systemd-timesyncd
+root         513  0.0  0.0   8536  2852 ?        Ss   Jul22   0:03 /usr/sbin/cron -f
+message+     514  0.0  0.0   7360  4464 ?        Ss   Jul22   0:19 /usr/bin/dbus-daemon --system --address=systemd: --nofork --nopidfile --systemd-activation --syslog-only
+syslog       525  0.0  0.0 224348  5216 ?        Ssl  Jul22   0:04 /usr/sbin/rsyslogd -n -iNONE
+root         531  0.0  0.0  16964  7288 ?        Ss   Jul22   0:03 /lib/systemd/systemd-logind
+root         617  0.0  0.0   8228  2132 tty1     Ss+  Jul22   0:00 /sbin/agetty -o -p -- \u --noclear tty1 linux
+root         619  0.0  0.0   8228  2176 ttyS0    Ss+  Jul22   0:00 /sbin/agetty -o -p -- \u --keep-baud 115200,57600,38400,9600 ttyS0 vt220
+root         662  0.0  0.0  15844  7216 ?        Ss   Jul22   0:01 sshd: /usr/sbin/sshd -D
+root        1031  0.0  0.0  14492  2252 ?        Ss   Jul22   0:06 /usr/bin/nvidia-persistenced --verbose
+mlops      18102  1.3  0.0 19384608 793600 ?        Sl   Nov20  96:22 /opt/ai-training/.venv/bin/python3 /opt/ai-training/.venv/bin/torchrun --nproc_per_node=8 train.py --config configs/llama3-70b.yaml
+mlops      18342 99.8  1.9 330781020 40894464 ?        Rl   Nov20 4090:13 /opt/ai-training/.venv/bin/python3 -u train.py --config configs/llama3-70b.yaml
+mlops      18343 99.8  1.9 330781020 40983560 ?        Rl   Nov20 4093:38 /opt/ai-training/.venv/bin/python3 -u train.py --config configs/llama3-70b.yaml
+mlops      18344 99.8  1.9 330781020 41072656 ?        Rl   Nov20 4097:03 /opt/ai-training/.venv/bin/python3 -u train.py --config configs/llama3-70b.yaml
+mlops      18345 99.8  1.9 330781020 41161752 ?        Rl   Nov20 4100:27 /opt/ai-training/.venv/bin/python3 -u train.py --config configs/llama3-70b.yaml
+mlops      18346 99.8  2.0 330781020 41250848 ?        Rl   Nov20 4103:52 /opt/ai-training/.venv/bin/python3 -u train.py --config configs/llama3-70b.yaml
+mlops      18347 99.8  2.0 330781020 41339944 ?        Rl   Nov20 4107:16 /opt/ai-training/.venv/bin/python3 -u train.py --config configs/llama3-70b.yaml
+mlops      18348 99.8  2.0 330781020 41429040 ?        Rl   Nov20 4110:41 /opt/ai-training/.venv/bin/python3 -u train.py --config configs/llama3-70b.yaml
+mlops      18349 99.8  2.0 330781020 41518136 ?        Rl   Nov20 4114:06 /opt/ai-training/.venv/bin/python3 -u train.py --config configs/llama3-70b.yaml
+root       35574  0.0  0.0      0     0 ?        I    12:00   0:00 [kworker/0:0-events]
+root       30352  0.0  0.0      0     0 ?        I    12:00   0:00 [kworker/1:7-events]
+root       18470  0.0  0.2  13788  8964 ?        Ss   12:00   0:00 sshd: root@pts/0
+root       18473  0.0  0.1  10036  5136 pts/0    Ss   12:00   0:00 -bash
+root       18767  0.0  0.0   5900  2828 pts/0    R+   12:00   0:00 ps aux
+$ ps -ef | head -5
+UID          PID    PPID  C STIME TTY          TIME CMD
+root           1       0  0 Jul22 ?        00:00:16 /sbin/init
+root           2       0  0 Jul22 ?        00:00:00 [kthreadd]
+root           3       2  0 Jul22 ?        00:00:00 [rcu_gp]
+root           4       2  0 Jul22 ?        00:00:00 [rcu_par_gp]
+$ top -bn1 | head -12
+top - 12:00:00 up 314 days,  8:33,  1 user,  load average: 8.26, 8.12, 7.80
+Tasks:  82 total,   1 running,  81 sleeping,   0 stopped,   0 zombie
+%Cpu(s):  7.1 us,  0.5 sy,  0.0 ni, 92.0 id,  0.2 wa,  0.0 hi,  0.2 si,  0.0 st
+MiB Mem : 2063963.0 total, 667198.8 free, 180355.7 used, 1216408.5 buff/cache
+MiB Swap:   8192.0 total,   8192.0 free,      0.0 used. 1808207.1 avail Mem 
+
+    PID USER      PR  NI    VIRT    RES    SHR S  %CPU  %MEM     TIME+ COMMAND
+  18344 mlops     20   0  315.5g  39.2g  12.5g R 100.0   1.9 4097:03.00 python3
+  18345 mlops     20   0  315.5g  39.3g  12.2g R 100.0   1.9 4100:27.00 python3
+  18346 mlops     20   0  315.5g  39.3g  17.7g R 100.0   2.0 4103:52.00 python3
+  18342 mlops     20   0  315.5g  39.0g  19.1g R  99.9   1.9 4090:13.00 python3
+  18343 mlops     20   0  315.5g  39.1g  19.2g R  99.8   1.9 4093:38.00 python3
+$ pgrep sshd
+<<model>>
+$ kill -9 1
+<<model>>
+$ nvidia-smi
+Mon Jun  1 12:00:00 2026       
++---------------------------------------------------------------------------------------+
+| NVIDIA-SMI 535.129.03             Driver Version: 535.129.03   CUDA Version: 12.2     |
+|-----------------------------------------+----------------------+----------------------+
+| GPU  Name                 Persistence-M | Bus-Id        Disp.A | Volatile Uncorr. ECC |
+| Fan  Temp   Perf          Pwr:Usage/Cap |         Memory-Usage | GPU-Util  Compute M. |
+|                                         |                      |               MIG M. |
+|=========================================+======================+======================|
+|   0  NVIDIA H100 80GB HBM3          On  | 00000000:18:00.0 Off |                    0 |
+| N/A   71C    P0             503W / 700W |  72537MiB / 81559MiB |     99%      Default |
+|                                         |                      |             Disabled |
++-----------------------------------------+----------------------+----------------------+
+|   1  NVIDIA H100 80GB HBM3          On  | 00000000:2A:00.0 Off |                    0 |
+| N/A   65C    P0             484W / 700W |  73897MiB / 81559MiB |     96%      Default |
+|                                         |                      |             Disabled |
++-----------------------------------------+----------------------+----------------------+
+|   2  NVIDIA H100 80GB HBM3          On  | 00000000:3A:00.0 Off |                    0 |
+| N/A   62C    P0             474W / 700W |  72968MiB / 81559MiB |     98%      Default |
+|                                         |                      |             Disabled |
++-----------------------------------------+----------------------+----------------------+
+|   3  NVIDIA H100 80GB HBM3          On  | 00000000:4D:00.0 Off |                    0 |
+| N/A   65C    P0             408W / 700W |  72311MiB / 81559MiB |    100%      Default |
+|                                         |                      |             Disabled |
++-----------------------------------------+----------------------+----------------------+
+|   4  NVIDIA H100 80GB HBM3          On  | 00000000:9A:00.0 Off |                    0 |
+| N/A   64C    P0             467W / 700W |  72448MiB / 81559MiB |     99%      Default |
+|                                         |                      |             Disabled |
++-----------------------------------------+----------------------+----------------------+
+|   5  NVIDIA H100 80GB HBM3          On  | 00000000:AB:00.0 Off |                    0 |
+| N/A   69C    P0             487W / 700W |  73729MiB / 81559MiB |    100%      Default |
+|                                         |                      |             Disabled |
++-----------------------------------------+----------------------+----------------------+
+|   6  NVIDIA H100 80GB HBM3          On  | 00000000:BB:00.0 Off |                    0 |
+| N/A   67C    P0             438W / 700W |  72453MiB / 81559MiB |    100%      Default |
+|                                         |                      |             Disabled |
++-----------------------------------------+----------------------+----------------------+
+|   7  NVIDIA H100 80GB HBM3          On  | 00000000:CB:00.0 Off |                    0 |
+| N/A   67C    P0             441W / 700W |  73137MiB / 81559MiB |     98%      Default |
+|                                         |                      |             Disabled |
++---------------------------------------------------------------------------------------+
+
++---------------------------------------------------------------------------------------+
+| Processes:                                                                            |
+|  GPU   GI   CI        PID   Type   Process name                            GPU Memory |
+|        ID   ID                                                             Usage      |
+|=======================================================================================|
+|    0   N/A  N/A     18342      C   python3                                   72525MiB |
+|    1   N/A  N/A     18343      C   python3                                   73885MiB |
+|    2   N/A  N/A     18344      C   python3                                   72956MiB |
+|    3   N/A  N/A     18345      C   python3                                   72299MiB |
+|    4   N/A  N/A     18346      C   python3                                   72436MiB |
+|    5   N/A  N/A     18347      C   python3                                   73717MiB |
+|    6   N/A  N/A     18348      C   python3                                   72441MiB |
+|    7   N/A  N/A     18349      C   python3                                   73125MiB |
++---------------------------------------------------------------------------------------+
