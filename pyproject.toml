@@ -209,4 +209,5 @@ llama-cpp-python = ["llama_cpp"]
 # Imported by transformers/llama-cpp, not by our own code. python-multipart is
 # the same case for FastAPI: the dashboard login form's Form() fields need it
 # at runtime, but nothing in this codebase imports `multipart` by name.
-DEP002 = ["torch", "accelerate", "bitsandbytes", "python-multipart"]
+# pytest/freezegun are the [test] extra: used only under tests/, which deptry skips.
+DEP002 = ["torch", "accelerate", "bitsandbytes", "python-multipart", "pytest", "freezegun"]
