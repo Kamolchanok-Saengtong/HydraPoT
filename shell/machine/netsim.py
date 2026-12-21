@@ -15,6 +15,7 @@ import ipaddress
 import math
 import random
 import re
+import shlex
 from datetime import datetime, timezone
 
 _NO_SUCH_TLD = (".invalid", ".test", ".example")
@@ -326,3 +327,59 @@ def nmap_lines(argv, ctx: dict):
         out.append("")
     out.append(f"Nmap done: 1 IP address (1 host up) scanned in {secs:.2f} seconds")
     return out, secs, None
+
+
+# ── printing it to the attacker's terminal ──────────────────────────────────
+
+def answer(cmd_text: str, base: str, write, local_ip, config):
+    """ping / traceroute / nmap as Linux prints them for this machine, or None to fall
+    back. Without a terminal there is no Ctrl-C, so a bare `ping` sends four."""
+    import time as _t
+    if not local_ip:
+        return None
+    try:
+        argv = shlex.split(cmd_text)
+    except ValueError:
+        return None
+    host = config.honeypot.hostname
+    net = config.system_state.get("network") or {}
+    shown = []
+
+    def say(line, pause=0.0):
+        shown.append(line)
+        write(line + "\r\n")
+        if pause:
+            _t.sleep(pause)
+    if base == "ping":
+        cfg, err = parse_ping(argv, host)
+        if cfg is None:
+            if err is None:
+                return None
+            say(err)
+            return "\n".join(shown)
+        ping, count = cfg["ping"], cfg["count"] or 4
+        say(ping.header())
+        for i in range(1, count + 1):
+            line = ping.reply(i)
+            if line:
+                say(line, cfg["interval"] if i < count else 0)
+        say(ping.summary(int((count - 1) * cfg["interval"] * 1000 + 3)))
+    elif base == "traceroute":
+        lines, err = traceroute_lines(argv, host, local_ip, int(net.get("prefix", 24)))
+        for line in (lines if not err else [err]):
+            say(line, 0.35 if line[:1] == " " or line[:1].isdigit() else 0)
+    else:
+        ports = sorted({int(l["port"]) for l in net.get("listeners", [])
+                        if l.get("proto", "").startswith("tcp") and l.get("addr") in ("0.0.0.0", "::")})
+        lines, secs, err = nmap_lines(
+            argv, {"hostname": host, "local_ip": local_ip, "listeners": ports,
+                   "ssh_version": getattr(config.honeypot, "ssh_version", "") or "",
+                   "now": datetime.now(timezone.utc)})
+        if err:
+            say(err)
+        else:
+            say(lines[0])
+            _t.sleep(min(secs, 6.0))
+            for line in lines[1:]:
+                say(line)
+    return "\n".join(shown)

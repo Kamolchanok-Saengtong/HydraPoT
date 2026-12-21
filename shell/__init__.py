@@ -1,7 +1,8 @@
 """
 shell/ -- how HydraPoT's fake Linux box behaves.
 
-    session.py   one SSH session: builds everything below and dispatches each command
+    session.py        one SSH session: wires everything below together and dispatches each command
+    session_setup.py  builds the per-session objects session.py wires together
     state/       what the box remembers (files, cwd, users, what changed)
     machine/     what the box is (hardware, GPUs, network, installed software)
     commands/    answers computed without a model (ls, ps, pipes, top, ...)

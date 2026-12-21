@@ -6,4 +6,5 @@
     fakefs.py     paths, owners, permissions, file content
     procfs.py     /proc and other paths generated on demand
     profile.py    the operator's filesystem design, loaded lazily
+    restore.py    a returning attacker's files, history and logins from earlier visits
 """

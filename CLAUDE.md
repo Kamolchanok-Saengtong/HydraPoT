@@ -31,7 +31,8 @@ cloud key, Ollama down).
 | `cli/hp.py` | the `hp` command; `cli/setup_wizard.py` is `hp --init` |
 | `main.py` | `hp --run`: loads config, agents, starts Cowrie and the SSH server |
 | `core/ssh_server.py` | asyncssh server; one command handler per connection |
-| `shell/session.py` | **the command pipeline** — builds one session and dispatches each command |
+| `shell/session.py` | **the command pipeline** — wires one session together and dispatches each command |
+| `shell/session_setup.py` | builds the per-session objects (register, software, prompt manager, rule core) |
 | `shell/commands/rulecore.py` | commands answered from the session's world-state (ls, cat, ps, stat, cd ...) |
 | `shell/commands/rules/` | `RuleCore`'s commands, one mixin per topic: paths, file_info, file_edit, system, installed, identity, network, processes, environment |
 | `shell/commands/responders.py` | other answers made without a model (systemctl, passwd, wget transcript) |
