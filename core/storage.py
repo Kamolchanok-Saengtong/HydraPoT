@@ -203,6 +203,24 @@ CREATE INDEX IF NOT EXISTS idx_state_log_session
 _initialised = set()
 
 
+class _ClosingConnection(sqlite3.Connection):
+    """`with connect() as conn:` commits or rolls back, then CLOSES.
+
+    sqlite3's own context manager only commits. The connection was left for
+    the garbage collector, and on Python 3.14 that is the cyclic collector,
+    not the moment the block ends: a million-row load test piled up 5,114 open
+    connections (two file handles each) until the dashboard could not accept
+    a socket. Every `with connect(...)` in this module now releases its handles
+    when the block ends. (hydrasentinel/auth.py's _store() does the same.)
+    """
+
+    def __exit__(self, exc_type, exc, tb):
+        try:
+            return super().__exit__(exc_type, exc, tb)
+        finally:
+            self.close()
+
+
 def connect(path: str = DB_PATH) -> sqlite3.Connection:
     """A WAL-mode connection. Fresh per call: sqlite3 connections are not
     shareable across threads, and the dashboard serves requests threaded.
@@ -210,7 +228,7 @@ def connect(path: str = DB_PATH) -> sqlite3.Connection:
     The schema is applied once per process per path — running executescript()
     on every read cost more than the queries themselves."""
     os.makedirs(os.path.dirname(path), exist_ok=True)
-    conn = sqlite3.connect(path, timeout=10)
+    conn = sqlite3.connect(path, timeout=10, factory=_ClosingConnection)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA journal_mode=WAL")
     conn.execute("PRAGMA synchronous=NORMAL")   # WAL-safe, much faster commits
@@ -798,7 +816,7 @@ def connect_readonly(path: str = DB_PATH) -> sqlite3.Connection:
     """A connection that cannot write and cannot reach other files. Raises if
     the DB doesn't exist yet (mode=ro will not create one, which is what we
     want)."""
-    conn = sqlite3.connect(f"file:{path}?mode=ro", uri=True, timeout=10)
+    conn = sqlite3.connect(f"file:{path}?mode=ro", uri=True, timeout=10, factory=_ClosingConnection)
     conn.row_factory = sqlite3.Row
     conn.set_authorizer(_deny_attach)
     return conn
