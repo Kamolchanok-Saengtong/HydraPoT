@@ -58,11 +58,13 @@ def _db_version() -> int:
     is right for an idle dashboard but made the first session of a fresh
     install invisible for five minutes, which reads as broken.
     """
-    import sqlite3
     from core import storage
     try:
-        with sqlite3.connect(storage.DB_PATH) as conn:
+        conn = storage.connect_readonly()
+        try:
             return conn.execute("SELECT COALESCE(MAX(id),0) FROM sessions").fetchone()[0]
+        finally:
+            conn.close()
     except Exception:
         return 0
 

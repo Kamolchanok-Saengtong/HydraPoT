@@ -346,8 +346,10 @@ def query_all_df(path: str = DB_PATH, include_response: bool = False):
     try:
         # Built from plain tuples rather than pd.read_sql_query: same result,
         # ~65ms cheaper at 132k rows because it skips read_sql's per-row
-        # adaptation. row_factory is left off for the same reason.
-        conn = sqlite3.connect(path, timeout=10)
+        # adaptation. row_factory is off for the same reason. Read-only, and
+        # through connect_readonly so a redirected DB_PATH (tests) is honoured.
+        conn = connect_readonly(path)
+        conn.row_factory = None
         try:
             rows = conn.execute(
                 f"SELECT {','.join(cols)} FROM sessions ORDER BY timestamp").fetchall()
