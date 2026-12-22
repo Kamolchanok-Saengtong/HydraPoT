@@ -70,12 +70,19 @@ def test_websocket_refuses_without_session(client):
             ws.receive_json()
 
 
+def _fake_commands(monkeypatch, commands):
+    from core import storage
+    monkeypatch.setattr(storage, "max_command_id", lambda **k: commands[-1]["id"] if commands else 0)
+    monkeypatch.setattr(storage, "query_after",
+                        lambda after, limit=1000, **k: [c for c in commands if c["id"] > after][:limit])
+
+
 def test_websocket_pushes_status_events_and_alerts(client, monkeypatch):
     from api import api_server
     from core import storage
 
     commands, alerts = [], []
-    monkeypatch.setattr(storage, "query_recent", lambda limit=30, **k: list(reversed(commands)))
+    _fake_commands(monkeypatch, commands)
     monkeypatch.setattr(storage, "query_alerts", lambda **k: list(alerts))
     _sign_in(client)
     with client.websocket_connect("/ws/events") as ws:
@@ -85,16 +92,40 @@ def test_websocket_pushes_status_events_and_alerts(client, monkeypatch):
         import time
         time.sleep(0.3)
         commands.append({"id": 1, "cmd": "uname -a", "src_ip": "203.0.113.9"})
+        commands.append({"id": 2, "cmd": "id", "src_ip": "203.0.113.9"})
         alerts.append({"instance": "default", "alert_key": "a1", "title": "Miner",
                        "updated_at": "2026-06-01 12:00:00"})
-        got = [ws.receive_json() for _ in range(3)]
+        got = []
+        while not {"events", "alert"} <= {m["type"] for m in got} and len(got) < 6:
+            got.append(ws.receive_json())     # a status message may come first
         kinds = {m["type"] for m in got}
-        assert {"event", "alert"} <= kinds
-        event = next(m for m in got if m["type"] == "event")
-        assert event["cmd"] == "uname -a"
+        assert {"events", "alert"} <= kinds
+        batch = next(m for m in got if m["type"] == "events")
+        assert [r["cmd"] for r in batch["rows"]] == ["uname -a", "id"]     # every command, in order
         alert = next(m for m in got if m["type"] == "alert")
         assert alert["alert_key"] == "a1"
     assert api_server._clients == set()
+
+
+def test_a_flood_is_reported_never_silently_dropped(client, monkeypatch):
+    from api import api_server
+    monkeypatch.setattr(api_server, "EVENTS_PER_TICK", 5)
+    commands = []
+    _fake_commands(monkeypatch, commands)
+    _sign_in(client)
+    with client.websocket_connect("/ws/events") as ws:
+        ws.receive_json()                           # status
+        import time
+        time.sleep(0.3)
+        commands.extend({"id": i, "cmd": f"c{i}"} for i in range(1, 13))
+        got = []
+        while len(got) < 2:
+            m = ws.receive_json()
+            if m["type"] != "status":
+                got.append(m)
+        skipped, batch = got
+    assert skipped == {"type": "skipped", "n": 7}
+    assert [r["cmd"] for r in batch["rows"]] == ["c8", "c9", "c10", "c11", "c12"]   # the newest, in order
 
 
 def test_alert_state_change_records_operator(client):
@@ -128,7 +159,7 @@ def test_soar_status_shape(client):
 def test_summary_view_is_json_with_open_alerts(client):
     from core import storage
     from hydrasentinel import data
-    data._cache["all_df"] = None        # another test may have cached an empty frame
+    data.clear_caches()                 # another test may have cached an empty frame
     storage.insert_command({"timestamp": "2026-06-01 12:00:00", "session_id": "s1", "src_ip": "45.33.32.156",
                             "cmd": "uname -a", "response": "", "agent": "cowrie", "fi_score": 0, "latency_ms": 3})
     storage.upsert_alert({"alert_key": "k2", "instance": "default", "title": "Recon", "severity": "medium",

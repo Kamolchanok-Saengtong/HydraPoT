@@ -490,6 +490,26 @@ def query_recent(limit: int = 30, instance: str = None, path: str = DB_PATH) -> 
         return []
 
 
+def query_after(after_id: int, limit: int = 1000, path: str = DB_PATH) -> list:
+    """Commands with id > after_id, oldest first: what the live push has not
+    sent yet. By id rather than timestamp, so nothing is skipped when many
+    commands share one second."""
+    try:
+        with connect(path) as conn:
+            return [dict(r) for r in conn.execute(
+                "SELECT * FROM sessions WHERE id > ? ORDER BY id LIMIT ?", (after_id, limit))]
+    except sqlite3.Error:
+        return []
+
+
+def max_command_id(path: str = DB_PATH) -> int:
+    try:
+        with connect(path) as conn:
+            return conn.execute("SELECT COALESCE(MAX(id), 0) FROM sessions").fetchone()[0]
+    except sqlite3.Error:
+        return 0
+
+
 AUTH_COLUMNS = ("instance", "timestamp", "src_ip", "src_port",
                 "username", "password", "auth_type", "event")
 

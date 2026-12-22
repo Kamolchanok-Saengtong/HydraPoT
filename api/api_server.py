@@ -102,7 +102,14 @@ async def hydrapot_docs():
 # blocking sqlite3 call here would stall every other connection this
 # process is serving, not just this one client.
 POLL_INTERVAL_S = 1.0
-POLL_BATCH = 50   # generous vs. how many commands land in one poll interval
+POLL_BATCH = 50          # alerts read per check
+# Commands sent per tick, as ONE {"type": "events"} message. Every new command
+# is sent, in order, up to this; past it (a flood bigger than a browser could
+# show anyway) the oldest are skipped and a {"type": "skipped", "n": ...}
+# message says how many, so a gap is never silent. The old poll sent only the
+# newest 50 a second and dropped the rest without a word: 82% of a 200/s
+# load test never reached the dashboard.
+EVENTS_PER_TICK = 2000
 STATUS_EVERY = 5  # polls between component-health checks
 ALERT_EVERY = 2   # polls between checks for new or changed alerts
 
@@ -151,16 +158,20 @@ async def _hub():
     last_id, last_sig, n = None, None, 0
     alerts_seen: dict = {}
     try:
+        loop = asyncio.get_running_loop()
         while _clients:
-            rows = await asyncio.to_thread(storage.query_recent, POLL_BATCH)
-            rows = list(reversed(rows))   # query_recent is newest-first; send oldest-first
-            if last_id is not None:
-                for r in [r for r in rows if r.get("id", 0) > last_id]:
-                    await _broadcast({"type": "event", **r})
-            if rows:
-                last_id = rows[-1].get("id", last_id)
-            elif last_id is None:
-                last_id = 0    # empty DB: the baseline is "nothing yet", so the first command is new
+            tick = loop.time()
+            newest = await asyncio.to_thread(storage.max_command_id)
+            if last_id is None:
+                last_id = newest              # history comes from the API; push only what is new
+            elif newest > last_id:
+                if newest - last_id > EVENTS_PER_TICK:
+                    await _broadcast({"type": "skipped", "n": newest - last_id - EVENTS_PER_TICK})
+                    last_id = newest - EVENTS_PER_TICK
+                rows = await asyncio.to_thread(storage.query_after, last_id, EVENTS_PER_TICK)
+                if rows:
+                    last_id = rows[-1]["id"]
+                    await _broadcast({"type": "events", "rows": rows})
             if n % STATUS_EVERY == 0:
                 components = await asyncio.to_thread(_health)
                 sig = tuple((c["name"], c["ok"]) for c in components)
@@ -175,7 +186,10 @@ async def _hub():
                 for a in changed:
                     await _broadcast({"type": "alert", **a})
             n += 1
-            await asyncio.sleep(POLL_INTERVAL_S)
+            # One tick per interval, not interval + the tick's own work: under
+            # a flood the work is most of a second, and sleeping a full second
+            # after it halved what the stream carried.
+            await asyncio.sleep(max(0.05, POLL_INTERVAL_S - (loop.time() - tick)))
     finally:
         _hub_task = None
 

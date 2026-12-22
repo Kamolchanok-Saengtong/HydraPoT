@@ -1,8 +1,11 @@
 "use client";
 // One WebSocket to /ws/events for the whole dashboard, shared by every page.
 //
-//   event   a command an attacker just typed  -> kept in a rolling buffer (Live
-//           Feed), and the pages that count commands are told to refresh
+//   events  the commands typed since the last tick, oldest first, in one
+//           message -> a rolling buffer (Live Feed), one re-render per batch
+//           however big the burst, and the pages that count commands refresh
+//   skipped a flood larger than one batch: how many were not sent, so the
+//           feed can say so instead of looking complete
 //   alert   an alert was raised or changed    -> alert and investigation views refresh
 //   status  a component went up or down        -> the sidebar status panel
 //
@@ -26,6 +29,8 @@ interface Live {
   commands: LiveCommand[];      // newest first
   components: Component[] | null;
   lastAlert: Alert | null;
+  /** Commands the server did not push because a flood outran one batch. */
+  skipped: number;
   paused: boolean;
   setPaused: (p: boolean) => void;
 }
@@ -49,6 +54,7 @@ export function LiveProvider({ children }: { children: React.ReactNode }) {
   const [commands, setCommands] = useState<LiveCommand[]>([]);
   const [components, setComponents] = useState<Component[] | null>(null);
   const [lastAlert, setLastAlert] = useState<Alert | null>(null);
+  const [skipped, setSkipped] = useState(0);
   const [paused, setPausedState] = useState(false);
   const pausedRef = useRef(false);
   // Auto-refresh off: the socket keeps streaming, pages stop reloading.
@@ -93,7 +99,13 @@ export function LiveProvider({ children }: { children: React.ReactNode }) {
         } catch {
           return;
         }
-        if (msg.type === "event") {
+        if (msg.type === "events" && Array.isArray(msg.rows)) {
+          const rows = (msg.rows as LiveCommand[]).slice(-BUFFER).reverse();   // newest first
+          setCommands((prev) => [...rows, ...prev].slice(0, BUFFER));
+          refresh(COMMAND_QUERIES);
+        } else if (msg.type === "skipped" && typeof msg.n === "number") {
+          setSkipped((n) => n + (msg.n as number));
+        } else if (msg.type === "event") {
           const { type: _t, ...row } = msg;
           setCommands((prev) => [row as LiveCommand, ...prev].slice(0, BUFFER));
           refresh(COMMAND_QUERIES);
@@ -127,8 +139,8 @@ export function LiveProvider({ children }: { children: React.ReactNode }) {
   }, [qc]);
 
   const value = useMemo(
-    () => ({ state, commands, components, lastAlert, paused, setPaused }),
-    [state, commands, components, lastAlert, paused, setPaused],
+    () => ({ state, commands, components, lastAlert, skipped, paused, setPaused }),
+    [state, commands, components, lastAlert, skipped, paused, setPaused],
   );
   return <LiveContext.Provider value={value}>{children}</LiveContext.Provider>;
 }

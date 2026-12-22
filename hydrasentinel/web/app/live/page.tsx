@@ -17,7 +17,7 @@ const AGENTS = ["all", "cowrie", "on_device", "cloud"] as const;
 type Impact = "all" | "high";
 
 export default function LivePage() {
-  const { commands } = useLive();
+  const { commands, skipped } = useLive();
   const backlog = useQuery({ queryKey: ["feed", "backlog"], queryFn: () => api.feed("all", 300) });
   const [hold, setHold] = useState<typeof commands | null>(null);
   const [text, setText] = useState("");
@@ -92,7 +92,7 @@ export default function LivePage() {
           <div className="term-bar">
             <i style={{ background: "#ff6b5f" }} /><i style={{ background: "#f5b21b" }} /><i style={{ background: "#3fc56b" }} />
             <span className="grow">hydrapot · live attacker activity</span>
-            <span>{lines.length} lines{hold ? " · held" : ""}</span>
+            <span>{lines.length} lines{hold ? " · held" : ""}{skipped > 0 && <span className="term-warn" title="The attack rate outran what the live stream carries; every command is still stored and searchable."> · {skipped.toLocaleString("en-US")} not streamed (flood)</span>}</span>
           </div>
           <div className="term-body" aria-live={hold ? "off" : "polite"} aria-relevant="additions" style={{ maxHeight: "calc(100vh - 230px)" }}>
             {lines.length === 0 && (
