@@ -291,6 +291,21 @@ def _events_chart(df):
                      style={"height": f"{_EVENTS_H}px"})
 
 
+def _intel_rows(df):
+    """FI band -> the agent that handled most of it, measured from the log."""
+    bands = [("0 – 1", (df["fi_score"] <= 1)),
+             ("2",     (df["fi_score"] == 2)),
+             ("3 – 4", (df["fi_score"] >= 3))]
+    rows = []
+    for name, mask in bands:
+        sub = df[mask]
+        if sub.empty:
+            continue
+        rows.append({"band": name, "agent": sub["agent"].value_counts().index[0],
+                     "commands": len(sub), "pct": len(sub) / len(df) * 100})
+    return rows
+
+
 def _hydrapot_intel(df, sav):
     """FI band -> which agent actually handled it. Measured, not the config
     table: Cowrie-coverage overrides and decoded-FI routing can deviate from the
@@ -298,25 +313,14 @@ def _hydrapot_intel(df, sav):
     if df.empty:
         return html.Div("No data.", className="caption")
 
-    bands = [("0 – 1", (df["fi_score"] <= 1)),
-             ("2",     (df["fi_score"] == 2)),
-             ("3 – 4", (df["fi_score"] >= 3))]
     label, dot = AGENT_LABEL, AGENT_COLOR
-
-    rows = []
-    for name, mask in bands:
-        sub = df[mask]
-        if sub.empty:
-            continue
-        counts = sub["agent"].value_counts()
-        top = counts.index[0]
-        rows.append(html.Tr([
-            html.Td(name, style={"fontWeight": 700}),
-            html.Td(html.Span([html.Span(className="hp-dot", style={"background": dot.get(top, INK_3)}),
-                               label.get(top, top)])),
-            html.Td(f"{len(sub):,}"),
-            html.Td(f"{len(sub)/len(df)*100:.1f}%", style={"textAlign": "right"}),
-        ]))
+    rows = [html.Tr([
+        html.Td(r["band"], style={"fontWeight": 700}),
+        html.Td(html.Span([html.Span(className="hp-dot", style={"background": dot.get(r["agent"], INK_3)}),
+                           label.get(r["agent"], r["agent"])])),
+        html.Td(f"{r['commands']:,}"),
+        html.Td(f"{r['pct']:.1f}%", style={"textAlign": "right"}),
+    ]) for r in _intel_rows(df)]
 
     table = html.Table(className="hp-tbl", children=[
         html.Thead(html.Tr([html.Th("FI SCORE"), html.Th("HANDLED MOSTLY BY"),
@@ -340,12 +344,8 @@ def _hydrapot_intel(df, sav):
     return html.Div([table, stats])
 
 
-def _agent_donut(df):
-    if df.empty:
-        return html.Div("No data.", className="caption")
+def _agent_donut_fig(vc):
     label, col = AGENT_LABEL, AGENT_COLOR
-    vc = df["agent"].value_counts()
-
     fig = go.Figure(go.Pie(
         labels=[label.get(a, a) for a in vc.index], values=vc.values, hole=0.62,
         marker=dict(colors=[col.get(a, INK_3) for a in vc.index],
@@ -354,6 +354,16 @@ def _agent_donut(df):
         hovertemplate="%{label}<br>%{value:,} commands (%{percent})<extra></extra>"))
     theme_layout(fig, height=170)
     fig.update_layout(margin=dict(t=4, b=4, l=4, r=4), showlegend=False)
+    return fig
+
+
+def _agent_donut(df):
+    if df.empty:
+        return html.Div("No data.", className="caption")
+    label, col = AGENT_LABEL, AGENT_COLOR
+    vc = df["agent"].value_counts()
+    fig = _agent_donut_fig(vc)
+
 
     legend = html.Div(style={"marginTop": "8px"}, children=[
         html.Div(className="hp-status-row",
@@ -373,16 +383,24 @@ def _agent_donut(df):
     return html.Div([dcc.Graph(figure=fig, config=GRAPH_CONFIG), legend, total])
 
 
+def _auth_data(auth_entries):
+    a = pd.DataFrame(auth_entries)
+    pw = a[a["auth_type"] == "password"] if "auth_type" in a.columns else a
+    return {
+        "users": pw["username"].value_counts() if "username" in pw.columns else {},
+        "passwords": pw["password"].value_counts() if "password" in pw.columns else {},
+        "unique": pw.groupby(["username", "password"]).ngroups if {"username", "password"} <= set(pw.columns) else 0,
+        "probes": int((a["auth_type"] == "tcp_connect").sum()) if "auth_type" in a.columns else 0,
+        "attempts": len(pw),
+        "src_ips": int(a["src_ip"].nunique()) if "src_ip" in a.columns else 0,
+    }
+
+
 def _auth_panel(df, auth_entries):
     if not auth_entries:
         return html.Div("No authentication attempts recorded.", className="caption")
-    a = pd.DataFrame(auth_entries)
-    pw = a[a["auth_type"] == "password"] if "auth_type" in a.columns else a
-    probes = int((a["auth_type"] == "tcp_connect").sum()) if "auth_type" in a.columns else 0
-
-    users = pw["username"].value_counts() if "username" in pw.columns else None
-    pwds  = pw["password"].value_counts() if "password" in pw.columns else None
-    uniq  = pw.groupby(["username", "password"]).ngroups if {"username", "password"} <= set(pw.columns) else 0
+    d = _auth_data(auth_entries)
+    users, pwds, uniq, probes = d["users"], d["passwords"], d["unique"], d["probes"]
 
     return html.Div(style={"display": "grid", "gridTemplateColumns": "1fr 1fr",
                            "gap": "14px"}, children=[
@@ -394,13 +412,13 @@ def _auth_panel(df, auth_entries):
                         "gridTemplateColumns": "repeat(4,1fr)", "gap": "9px"}, children=[
             html.Div(className="hp-stat", children=[
                 html.Div("LOGIN ATTEMPTS", className="hp-stat-l"),
-                html.Div(f"{len(pw):,}", className="hp-stat-v")]),
+                html.Div(f"{d['attempts']:,}", className="hp-stat-v")]),
             html.Div(className="hp-stat", children=[
                 html.Div("UNIQUE CREDENTIALS", className="hp-stat-l"),
                 html.Div(f"{uniq:,}", className="hp-stat-v")]),
             html.Div(className="hp-stat", children=[
                 html.Div("SOURCE IPS", className="hp-stat-l"),
-                html.Div(f"{a['src_ip'].nunique():,}", className="hp-stat-v")]),
+                html.Div(f"{d['src_ips']:,}", className="hp-stat-v")]),
             html.Div(className="hp-stat", children=[
                 html.Div("SCAN PROBES", className="hp-stat-l"),
                 html.Div(f"{probes:,}", className="hp-stat-v")]),
@@ -409,6 +427,21 @@ def _auth_panel(df, auth_entries):
 
 
 def _origin_map(df, big=False):
+    fig, n_geo, msg = _origin_map_fig(df, big)
+    if fig is None:
+        return html.Div([dcc.Graph(figure=empty_geo_fig(), config=GEO_CONFIG),
+                         html.Div(msg, className="caption", style={"marginTop": "6px"})])
+    return html.Div([
+        dcc.Graph(figure=fig, config=GEO_CONFIG),
+        html.Div(className="caption", style={"fontSize": "0.66rem", "marginTop": "4px"},
+                 children=[f"{n_geo} geolocatable source(s) · IP geolocation by ",
+                           html.A("DB-IP", href="https://db-ip.com", target="_blank",
+                                  style={"color": "inherit"}), " — City Lite, CC BY 4.0"]),
+    ])
+
+
+def _origin_map_fig(df, big=False):
+    """(figure, geolocated sources, message). figure is None when nothing geolocates."""
     ip_col = "public_ip" if "public_ip" in df.columns else "src_ip"
     # counted once up front: `(df[col] == ip).sum()` inside the loop rescans the
     # whole frame per unique IP, which is quadratic as traffic grows
@@ -425,8 +458,7 @@ def _origin_map(df, big=False):
                "start did not complete (offline?)" if _load_geo_reader() is None
                else "No geolocatable source addresses in this window "
                     "(sessions are from local/synthetic sources).")
-        return html.Div([dcc.Graph(figure=empty_geo_fig(), config=GEO_CONFIG),
-                         html.Div(msg, className="caption", style={"marginTop": "6px"})])
+        return None, 0, msg
 
     g = pd.DataFrame(geo_rows)
 
@@ -472,13 +504,7 @@ def _origin_map(df, big=False):
         # dragmode False stops click-drag from rotating/panning the globe;
         # GEO_CONFIG stops the scroll wheel from zooming it.
         dragmode=False)
-    return html.Div([
-        dcc.Graph(figure=fig, config=GEO_CONFIG),
-        html.Div(className="caption", style={"fontSize": "0.66rem", "marginTop": "4px"},
-                 children=[f"{len(g)} geolocatable source(s) · IP geolocation by ",
-                           html.A("DB-IP", href="https://db-ip.com", target="_blank",
-                                  style={"color": "inherit"}), " — City Lite, CC BY 4.0"]),
-    ])
+    return fig, len(g), None
 
 
 # ══════════════════════════════════════════════════════════════════════════
@@ -605,10 +631,20 @@ def _attack_timeline(o):
     """PRIMARY chart: when did activity spike. Commands and sessions come from
     the session table, auth from the auth table -- drawn together but never
     joined (auth rows carry no session_id)."""
-    tl = o["timeline"]
-    if not tl:
+    fig = _attack_timeline_fig(o)
+    if fig is None:
         return _panel("Attack Activity Over Time",
                       html.Div("No activity in this window.", className="caption"))
+    return _panel("Attack Activity Over Time",                   body=dcc.Graph(figure=fig, config=GRAPH_CONFIG,
+                            style={"height": f"{_EVENTS_H}px"}),
+                  right=html.Span(f"bucket {o['window']['bucket_seconds']}s",
+                                  className="caption"))
+
+
+def _attack_timeline_fig(o):
+    tl = o["timeline"]
+    if not tl:
+        return None
     x = [b["bucket_start"] for b in tl]
     sparse = len(tl) <= _DENSE_BUCKETS
     fig = go.Figure()
@@ -636,10 +672,7 @@ def _attack_timeline(o):
                       legend=dict(orientation="h", yanchor="bottom", y=1.0, x=0,
                                   font=dict(size=10), bgcolor="rgba(0,0,0,0)"))
     fig.update_yaxes(gridcolor=LINE)
-    return _panel("Attack Activity Over Time",                   body=dcc.Graph(figure=fig, config=GRAPH_CONFIG,
-                            style={"height": f"{_EVENTS_H}px"}),
-                  right=html.Span(f"bucket {o['window']['bucket_seconds']}s",
-                                  className="caption"))
+    return fig
 
 
 def _mitre_block(o):
@@ -748,7 +781,8 @@ def _investigate():
     ]))
 
 
-def build_summary_page(sensor_filter="all", rng="ALL", criterion="techniques"):
+def _summary_inputs(sensor_filter="all", rng="ALL"):
+    """The one window every Summary block reads: (overview, df, auth, sensors, any_data, note)."""
     df_all = load_all()
     auth_entries = load_auth_log()
     all_sensors = get_sensor_summary()   # pre-filter, so every sensor stays listed
@@ -779,6 +813,12 @@ def build_summary_page(sensor_filter="all", rng="ALL", criterion="techniques"):
         df = df[(df["timestamp"] >= pd.Timestamp(win["start"])) &
                 (df["timestamp"] <= pd.Timestamp(win["end"]))]
     range_note = None if not df.empty else f"No activity between {win['start']} and {win['end']}."
+    return overview, df, auth_entries, all_sensors, not df_all.empty, range_note
+
+
+def build_summary_page(sensor_filter="all", rng="ALL", criterion="techniques"):
+    overview, df, auth_entries, all_sensors, any_data, range_note = _summary_inputs(sensor_filter, rng)
+    inst = None if sensor_filter in (None, "all") else sensor_filter
 
     # ── header ────────────────────────────────────────────────────────────
     header = html.Div(className="hp-head", children=[
@@ -803,7 +843,7 @@ def build_summary_page(sensor_filter="all", rng="ALL", criterion="techniques"):
         for s in ["all"] + [x["instance"] for x in all_sensors]
     ]) if all_sensors and len(all_sensors) > 1 else html.Span()
 
-    if df_all.empty:
+    if not any_data:
         # "Start the honeypot" was wrong and sent people to the wrong fix: the
         # dashboard reads the database, so this means "nothing captured yet",
         # which is also what a running-but-unvisited honeypot looks like.
@@ -898,6 +938,64 @@ def build_summary_page(sensor_filter="all", rng="ALL", criterion="techniques"):
             row_activity, row_queue, row_timeline,
             row_what_where, row_ioc,
             row_sessions_auth, row_investigate, row_ops, footer]
+
+
+def summary_view(sensor_filter="all", rng="ALL"):
+    """Everything the Summary page shows, as data, for the Next.js dashboard.
+
+    Built from the same helpers as build_summary_page(), and the charts are the
+    same Plotly figures, so the two dashboards cannot show different numbers.
+    """
+    import json
+    overview, df, auth_entries, all_sensors, any_data, range_note = _summary_inputs(sensor_filter, rng)
+    inst = None if sensor_filter in (None, "all") else sensor_filter
+    fig_json = lambda fig: None if fig is None else json.loads(fig.to_json())
+    out = {"window": rng or "ALL", "sensors": len(all_sensors), "any_data": any_data,
+           "range_note": range_note, "overview": overview}
+    if not any_data:
+        try:
+            from core import storage
+            from core.config_loader import load_config
+            conn = storage.connect_readonly()
+            try:
+                total = conn.execute("SELECT COUNT(*) FROM sessions").fetchone()[0]
+            finally:
+                conn.close()
+            cfg = load_config()
+            out["no_data"] = {"total": total, "ssh": f"ssh {cfg.agents.cowrie.username}@"
+                              f"{cfg.honeypot.host} -p {cfg.honeypot.port}"}
+        except Exception:
+            out["no_data"] = {"total": 0, "ssh": "ssh root@127.0.0.1 -p 2222"}
+        return out
+    if df.empty:
+        out["empty_window"] = True      # data exists, just not in this window
+        return out
+
+    counts, open_alerts = _alert_state(inst)
+    fig, n_geo, msg = _origin_map_fig(df, big=True)
+    sav = estimate_savings(df)
+    vc = df["agent"].value_counts()
+    auth = _auth_data(auth_entries) if auth_entries else None
+    if auth:
+        auth["users"] = [[str(k), int(v)] for k, v in auth["users"].items()]
+        auth["passwords"] = [[str(k), int(v)] for k, v in auth["passwords"].items()]
+    out.update({
+        "map": {"figure": fig_json(fig) or fig_json(empty_geo_fig()), "geolocated": n_geo, "message": msg},
+        "alerts": {"counts": counts, "open": open_alerts[:ALERT_ROWS],
+                   "more": max(0, len(open_alerts) - ALERT_ROWS)},
+        "timeline": fig_json(_attack_timeline_fig(overview)),
+        "high_impact": int((df["fi_score"] >= 3).sum()), "commands": len(df),
+        "savings": {k: float(v) for k, v in sav.items()},
+        "intel": [{**r, "agent_label": AGENT_LABEL.get(r["agent"], r["agent"]),
+                   "color": AGENT_COLOR.get(r["agent"], INK_3), "commands": int(r["commands"])}
+                  for r in _intel_rows(df)],
+        "agents": {"figure": fig_json(_agent_donut_fig(vc)),
+                   "legend": [{"label": AGENT_LABEL.get(a, a), "color": AGENT_COLOR.get(a, INK_3),
+                               "pct": n / len(df) * 100} for a, n in vc.items()],
+                   "sessions": int(df["session_id"].nunique())},
+        "auth": auth,
+    })
+    return out
 
 
 @app.callback(

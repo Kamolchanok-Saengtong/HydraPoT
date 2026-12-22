@@ -123,3 +123,35 @@ def test_soar_status_shape(client):
     body = r.json()
     assert {"n_active", "hook_on", "hook_sent", "teams_sent", "feed_total", "canary_on"} <= body.keys()
     assert not any("http" in str(v) for v in body.values())   # no webhook URL leaks to the browser
+
+
+def test_summary_view_is_json_with_open_alerts(client):
+    from core import storage
+    from hydrasentinel import data
+    data._cache["all_df"] = None        # another test may have cached an empty frame
+    storage.insert_command({"timestamp": "2026-06-01 12:00:00", "session_id": "s1", "src_ip": "45.33.32.156",
+                            "cmd": "uname -a", "response": "", "agent": "cowrie", "fi_score": 0, "latency_ms": 3})
+    storage.upsert_alert({"alert_key": "k2", "instance": "default", "title": "Recon", "severity": "medium",
+                          "first_seen": "2026-06-01 12:00:00", "last_seen": "2026-06-01 12:00:00"})
+    _sign_in(client)
+    for since in ("all", "24h", "nonsense"):        # an unknown window falls back to all
+        r = client.get("/api/v1/views/summary", params={"since": since})
+        assert r.status_code == 200
+    body = client.get("/api/v1/views/summary").json()
+    assert body["any_data"] is True and body["commands"] == 1
+    assert [a["alert_key"] for a in body["alerts"]["open"]] == ["k2"]
+    assert {"overview", "map", "savings", "intel", "agents", "auth"} <= body.keys()
+    # A window with nothing in it says so instead of leaving the page half-built.
+    from hydrasentinel.pages.summary import summary_view
+    empty = summary_view("no-such-sensor", "ALL")
+    assert empty["empty_window"] is True and "commands" not in empty
+
+
+def test_assistant_view_never_carries_the_key(client, monkeypatch):
+    monkeypatch.setenv("AI_API_KEY", "sk-should-not-leak")
+    _sign_in(client)
+    r = client.get("/api/v1/views/assistant")
+    assert r.status_code == 200
+    body = r.json()
+    assert {"available", "greeting", "unavailable", "suggestions"} <= body.keys()
+    assert "sk-should-not-leak" not in r.text
