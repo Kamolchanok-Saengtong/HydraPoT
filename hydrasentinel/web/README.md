@@ -8,14 +8,14 @@ repo root says who it is for and the principles the design follows.
 
 ```
 browser ──https──> Caddy :8443 ──> FastAPI (api/api_server.py)
-                                    ├─ /app/        this app, as static files from web/out
+                                    ├─ /app/        this app, static files from hydrasentinel/web/out
                                     ├─ /api/v1/...  data (operator cookie + CSRF header)
                                     ├─ /ws/events   one WebSocket: event / alert / status
                                     └─ /            the classic Dash dashboard
 ```
 
 - **No Node process in production.** `npm run build` writes a static export to
-  `web/out`, and FastAPI serves it at `/app`. If `web/out` is missing, `/app`
+  `out/`, and FastAPI serves it at `/app`. If `out/` is missing, `/app`
   explains how to build it.
 - **Login** is the dashboard's existing login (`/_hp/login`). The browser never holds
   the API key: `/api/v1` accepts the operator session cookie, and writes also need
@@ -27,9 +27,9 @@ browser ──https──> Caddy :8443 ──> FastAPI (api/api_server.py)
 ## Build
 
 ```bash
-cd web
+cd hydrasentinel/web
 npm ci
-npm run build        # -> web/out, served at https://localhost:8443/app/
+npm run build        # -> out/, served at https://localhost:8443/app/
 ```
 
 Restart the dashboard afterwards (`hp --dashboard-stop && hp --dashboard`).
@@ -38,7 +38,7 @@ Restart the dashboard afterwards (`hp --dashboard-stop && hp --dashboard`).
 
 ```bash
 hp --dashboard --foreground          # backend on 127.0.0.1:8050
-cd web && npm run dev                # http://localhost:3000/app/
+cd hydrasentinel/web && npm run dev                # http://localhost:3000/app/
 ```
 
 `next dev` forwards `/api`, `/ws`, `/_hp` and `/assets` to `HP_BACKEND`

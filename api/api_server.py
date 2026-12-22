@@ -586,12 +586,12 @@ async def operator_session(request: Request):
             "csrf": dash_auth.csrf_token(cookie)}
 
 
-# ── The Next.js dashboard (web/), served as static files at /app ─────────
-# `npm run build` in web/ writes a static export to web/out. Every page loads
+# ── The Next.js dashboard (hydrasentinel/web), static files at /app ──────
+# `npm run build` in hydrasentinel/web writes a static export to its out/. Every page loads
 # its data from /api/v1 and /ws/events in the browser, so there is no Node
 # process to run in production: this mount is the whole deployment, and the
 # operator middleware above gates it like every other page.
-WEB_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "web", "out")
+WEB_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "hydrasentinel", "web", "out")
 if os.path.isdir(WEB_DIR):
     from fastapi.staticfiles import StaticFiles
     api.mount("/app", StaticFiles(directory=WEB_DIR, html=True), name="web")
@@ -599,7 +599,7 @@ else:
     @api.get("/app{rest:path}", include_in_schema=False)
     async def web_not_built(rest: str = ""):
         return HTMLResponse("<p>The new dashboard is not built yet. Run "
-                            "<code>npm ci &amp;&amp; npm run build</code> in <code>web/</code>, "
+                            "<code>npm ci &amp;&amp; npm run build</code> in <code>hydrasentinel/web/</code>, "
                             "then restart the dashboard.</p>", status_code=503)
 
 

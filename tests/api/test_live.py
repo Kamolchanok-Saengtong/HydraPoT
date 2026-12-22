@@ -1,5 +1,5 @@
 """
-The pieces the Next.js dashboard (web/) relies on: an operator session opens
+The pieces the Next.js dashboard (hydrasentinel/web) relies on: an operator session opens
 /api/v1 without the API key, writes need the session's CSRF token, and
 /ws/events pushes status, commands and alerts.
 
