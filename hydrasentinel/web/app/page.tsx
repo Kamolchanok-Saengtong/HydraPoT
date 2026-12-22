@@ -1,15 +1,17 @@
 "use client";
 // Overview: does anything need a person right now, and what have attackers been
-// doing. Order follows PRODUCT.md: what needs attention first (open alerts, the
-// live ticker), then the shape of the activity, then the engine's own numbers.
+// doing. One dark band at the top is the place to look first: the worst open
+// alert, the rest of the queue, and the live stream. Everything below it is
+// context, sized by how often an analyst needs it.
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import { useMemo, useRef, useState } from "react";
 import { useAnalyst } from "@/components/AiWidget";
-import { ActivityChart, ShareBar, type ActivityPoint } from "@/components/charts";
+import { ActivityChart, Segments, ShareBar, Spark, type ActivityPoint } from "@/components/charts";
 import Plot, { type Figure } from "@/components/Plot";
 import { useDrilldown } from "@/components/SessionSheet";
 import { Bars, Empty, Fresh, PageHead, Panel, Severity, Skeleton, Stat, Tactic, WindowPicker, useNow } from "@/components/ui";
+import type { CSSProperties } from "react";
 import { useSince } from "./providers";
 import { api } from "@/lib/api";
 import { AGENT_COLOR, agentLabel, ago, duration, num, parseTs, tacticColor, tacticRank } from "@/lib/format";
@@ -37,53 +39,52 @@ export default function OverviewPage() {
       {v && v.any_data && !v.empty_window && (
         <div style={{ opacity: q.isPlaceholderData ? 0.6 : 1, transition: "opacity 150ms" }}>
           {v.range_note && <div className="note" style={{ marginBottom: 16 }}>{v.range_note}</div>}
-          <div className="attention">
-            <AlertsCard v={v} />
-            <Ticker onSource={drill.openSource} onSession={drill.openSession} />
-          </div>
+          <Situation v={v} onSource={drill.openSource} onSession={drill.openSession} />
           <KeyNumbers v={v} />
 
           <div className="grid g-main" style={{ marginTop: 16 }}>
-            <Panel title="Activity" aside="commands (bars) · login attempts (line)">
-              <ActivityChart data={timeline(v)} />
+            <Panel title="Activity" dot={COL.amber} aside="commands per interval · dashed line: login attempts">
+              <ActivityChart data={timeline(v)} height={260} />
             </Panel>
-            <Panel title="Top sources" aside="by commands · click to open">
-              <Bars mono rows={v.overview.source_ips.slice().sort((a, b) => b.commands - a.commands)
-                .map((s) => ({ label: s.src_ip, n: s.commands, key: s.src_ip, title: `${s.sessions} sessions, last seen ${s.last_seen}` }))}
-                onPick={drill.openSource} limit={7} />
+            <Panel title="How far they got" dot={tacticColor("Impact")} aside={<Link href="/mitre/">ATT&CK matrix →</Link>}>
+              <Progression v={v} />
             </Panel>
           </div>
 
           <SessionQueue sessions={v.overview.sessions} onOpen={drill.openSession} />
 
           <div className="section">
-            <div className="section-head"><div><h2>Behaviour</h2><p>How the commands map to ATT&CK, and what they left behind.</p></div></div>
+            <div className="section-head"><div><h2>Where it comes from, and what it left</h2><p>Click a source, technique or indicator type for the evidence.</p></div></div>
+            <div className="grid g-main">
+              {v.map.geolocated > 0
+                ? <Panel title="Origin" dot={COL.red} aside={`${num(v.map.geolocated)} geolocated source${v.map.geolocated === 1 ? "" : "s"}`}>
+                    <Plot figure={originMap(v)} geo height={340} />
+                  </Panel>
+                : <Panel title="Top techniques" dot={COL.amber} aside="click for sessions"><TechniqueBars v={v} /></Panel>}
+              <div className="stack">
+                <Panel title="Top sources" dot={COL.amber} aside="by commands">
+                  <Bars mono rows={v.overview.source_ips.slice().sort((a, b) => b.commands - a.commands)
+                    .map((s) => ({ label: s.src_ip, n: s.commands, key: s.src_ip, title: `${s.sessions} sessions, last seen ${s.last_seen}` }))}
+                    onPick={drill.openSource} limit={6} />
+                </Panel>
+                <Panel title="Indicators" dot={COL.orange} aside={<Link href="/intel/">Threat Intel →</Link>}><IndicatorBars v={v} /></Panel>
+              </div>
+            </div>
+            {v.map.geolocated > 0 && (
+              <div style={{ marginTop: 16 }}>
+                <Panel title="Top techniques" dot={COL.amber} aside="click for sessions"><TechniqueBars v={v} /></Panel>
+              </div>
+            )}
+          </div>
+
+          <div className="section">
+            <div className="section-head"><div><h2>Getting in</h2><p>Connections, login attempts and what happened once inside.</p></div></div>
             <div className="grid g-3">
-              <Panel title="Tactics" aside={<Link href="/mitre/">Matrix →</Link>}>
-                <Bars rows={Object.entries(v.overview.mitre.tactics).sort((a, b) => tacticRank(a[0]) - tacticRank(b[0]))
-                  .map(([t, n]) => ({ label: t, n, color: tacticColor(t) }))} />
-                <p className="muted small" style={{ margin: "12px 0 0" }}>
-                  {v.overview.mitre.coverage.tagged} of {v.overview.mitre.coverage.total} commands mapped to a technique.
-                </p>
-              </Panel>
-              <Panel title="Top techniques" aside="click for sessions"><TechniqueBars v={v} /></Panel>
-              <Panel title="Indicators" aside={<Link href="/intel/">Threat Intel →</Link>}><IndicatorBars v={v} /></Panel>
+              <Panel title="Login funnel" dot={COL.amber}><Funnel v={v} /></Panel>
+              <Panel title="Credentials tried" dot={COL.violet} aside={v.auth ? `${num(v.auth.unique)} unique pairs` : undefined}><Credentials v={v} /></Panel>
+              <Panel title="Session length" dot={COL.blue}><SessionShape v={v} /></Panel>
             </div>
           </div>
-
-          <div className="grid g-3" style={{ marginTop: 16 }}>
-            <Panel title="Login funnel"><Funnel v={v} /></Panel>
-            <Panel title="Credentials tried" aside={v.auth ? `${num(v.auth.unique)} unique` : undefined}><Credentials v={v} /></Panel>
-            <Panel title="Session length"><SessionShape v={v} /></Panel>
-          </div>
-
-          {v.map.geolocated > 0 && (
-            <div className="section">
-              <Panel title="Where attacks come from" aside={`${num(v.map.geolocated)} geolocated sources`}>
-                <Plot figure={originMap(v)} geo height={340} />
-              </Panel>
-            </div>
-          )}
 
           <Engine v={v} />
           <p className="muted small" style={{ marginTop: 28 }}>
@@ -132,8 +133,13 @@ function timeline(v: SummaryView): ActivityPoint[] {
 /* ── What needs a person ──────────────────────────────────────────────── */
 
 const SEV_ORDER = ["critical", "high", "medium", "low", "info", "unrated"];
+// Severity on the dark band: lighter than the paper tokens, same hues.
+const SEV_ON_DARK: Record<string, string> = { critical: "#FF7468", high: "#FF9F5A", medium: "#F6CF5C", low: "#8FB7E8", info: "#C9BFAE", unrated: "#C9BFAE" };
+const COL = { amber: "#F5B21B", red: "#C8261B", orange: "#C45A0A", blue: "#3A6FD8", violet: "#7155D1", teal: "#1F8A86", green: "#12733A" };
 
-function AlertsCard({ v }: { v: SummaryView }) {
+/** The one place to look first: what needs a person, and what is happening now. */
+function Situation({ v, onSource, onSession }: { v: SummaryView; onSource: (ip: string) => void; onSession: (id: string) => void }) {
+  const { since } = useSince();
   const qc = useQueryClient();
   const ack = useMutation({
     mutationFn: (a: Alert) => api.setAlertState(a.alert_key, "acknowledged", a.instance),
@@ -141,43 +147,68 @@ function AlertsCard({ v }: { v: SummaryView }) {
   });
   const open = v.alerts.open;
   const total = open.length + v.alerts.more;
-  if (!total) {
-    return (
-      <section className="alerts quiet" aria-label="Open alerts">
-        <div className="alerts-head"><h2>Open alerts</h2><Link className="small" href="/investigate/">Investigation →</Link></div>
-        <div className="calm">
-          <span className="calm-mark" aria-hidden>✓</span>
-          <div><h3>Nothing needs you right now</h3>
-            <p>No open alerts. New ones appear here, and pop up on any page, the moment a detection fires.</p></div>
-        </div>
-      </section>
-    );
-  }
+  const worst = open[0];
+  const sev = (worst?.severity ?? "unrated").toLowerCase();
+  const tone = worst ? SEV_ON_DARK[sev] ?? SEV_ON_DARK.unrated : "#74DCA4";
+  const bySev = SEV_ORDER.map((s) => [s, open.filter((a) => (a.severity ?? "unrated").toLowerCase() === s).length] as const).filter(([, n]) => n);
+  const rest = open.slice(1, 5);
+  const a = v.overview.activity;
+
   return (
-    <section className="alerts" aria-label="Open alerts">
-      <div className="alerts-head">
-        <h2>Open alerts <span className="count">{total}</span></h2>
-        <span className="chips">
-          {SEV_ORDER.map((s) => [s, open.filter((a) => (a.severity ?? "unrated").toLowerCase() === s).length] as const)
-            .filter(([, n]) => n).map(([s, n]) => <span key={s} className={`sev sev-${s}`}>{n} {s}</span>)}
-        </span>
+    <section className={`situation${worst ? " alarm" : ""}`} style={{ "--tone": tone } as CSSProperties} aria-label="Situation">
+      <div className="sit-main">
+        <div className="sit-kicker"><i aria-hidden /> {worst ? "Needs you now" : "Situation"} · {WINDOW_TEXT[since]}</div>
+        {worst ? (
+          <>
+            <h2 className="sit-title"><em>{total}</em> open alert{total === 1 ? "" : "s"}
+              <span className="sit-chips">{bySev.map(([s, n]) => <span key={s} className={`sev sev-${s}`}>{n} {s}</span>)}</span>
+            </h2>
+            <article className="feature">
+              <div className="feature-top"><Severity value={worst.severity} /><span className="feature-tag">Start here: highest severity</span><span className="feature-when">last activity {ago(worst.last_seen)}</span></div>
+              <h3><Link href={`/investigate/?alert=${encodeURIComponent(worst.alert_key)}`}>{worst.title ?? worst.alert_rule}</Link></h3>
+              <div className="feature-meta">
+                <span><b>{worst.distinct_sources ?? 1}</b> source{worst.distinct_sources === 1 ? "" : "s"}</span>
+                <span><b>{worst.member_count ?? 1}</b> session{worst.member_count === 1 ? "" : "s"}</span>
+                {worst.link_value && <span>linked by {worst.link_type ?? "key"} <code>{worst.link_value}</code></span>}
+                {worst.alert_rule && <span className="mono">{worst.alert_rule}</span>}
+              </div>
+              <div className="feature-acts">
+                <Link className="btn" href={`/investigate/?alert=${encodeURIComponent(worst.alert_key)}`}>Investigate →</Link>
+                {worst.state === "new"
+                  ? <button className="btn btn-ghost" disabled={ack.isPending} onClick={() => ack.mutate(worst)}>Acknowledge</button>
+                  : <span className="feature-acked">acknowledged{worst.acknowledged_by ? ` by ${worst.acknowledged_by}` : ""}</span>}
+              </div>
+            </article>
+            {rest.length > 0 && (
+              <div className="sit-list">
+                {rest.map((r) => (
+                  <Link key={r.alert_key} className={`sit-row${r.state === "acknowledged" ? " acked" : ""}`} href={`/investigate/?alert=${encodeURIComponent(r.alert_key)}`}>
+                    <Severity value={r.severity} /><span className="t">{r.title ?? r.alert_rule}</span><span className="w">{ago(r.last_seen)}</span>
+                  </Link>
+                ))}
+              </div>
+            )}
+            <div className="sit-foot">
+              <span>{total > 1 + rest.length ? `and ${total - 1 - rest.length} more` : "Worst first"}</span>
+              <Link href="/investigate/">All alerts in Investigation →</Link>
+            </div>
+          </>
+        ) : (
+          <>
+            <h2 className="sit-title"><em>All quiet.</em> Nothing needs you.</h2>
+            <p className="sit-sub">
+              {num(a.command_count)} commands from {num(a.distinct_src_ips)} source{a.distinct_src_ips === 1 ? "" : "s"} {WINDOW_TEXT[since]}, and none of them opened an alert.
+              New alerts land here, and pop up on every page, the moment a detection fires.
+            </p>
+            <div className="sit-calm-stats">
+              <div><b>{num(a.active_sessions)}</b><span>sessions active now</span></div>
+              <div><b>{num(v.high_impact)}</b><span>high-impact commands</span></div>
+              <div><b>{num(v.overview.mitre.techniques.length)}</b><span>techniques seen</span></div>
+            </div>
+          </>
+        )}
       </div>
-      <div className="alert-list">
-        {open.map((a) => (
-          <div key={a.alert_key} className={`alert-item${a.state === "acknowledged" ? " acked" : ""}`} style={{ cursor: "default" }}>
-            <Severity value={a.severity} />
-            <Link className="t" href={`/investigate/?alert=${encodeURIComponent(a.alert_key)}`} style={{ textDecoration: "none" }}>{a.title ?? a.alert_rule}</Link>
-            {a.state === "new"
-              ? <button className="btn btn-quiet btn-sm" disabled={ack.isPending} onClick={() => ack.mutate(a)}>Acknowledge</button>
-              : <span className="when">acknowledged</span>}
-            <span className="f">{a.distinct_sources ?? 1} source{a.distinct_sources === 1 ? "" : "s"} · {a.member_count ?? 1} session{a.member_count === 1 ? "" : "s"} · last {ago(a.last_seen)}</span>
-          </div>
-        ))}
-      </div>
-      <div className="alerts-foot">
-        <span className="muted">{v.alerts.more > 0 ? `and ${v.alerts.more} more` : "Newest first"}</span>
-        <Link href="/investigate/">Open Investigation →</Link>
-      </div>
+      <Ticker onSource={onSource} onSession={onSession} />
     </section>
   );
 }
@@ -208,9 +239,9 @@ function Ticker({ onSource, onSession }: { onSource: (ip: string) => void; onSes
   }, [commands, backlog.data, logins, mounted]);
 
   return (
-    <section className="ticker" aria-label="Latest attacker commands">
+    <section className="ticker embed" aria-label="Latest attacker commands">
       <div className="ticker-head">
-        <span><b>Live</b> · {state === "live" ? (paused ? "streaming, page refresh paused" : "streaming") : "reconnecting…"}</span>
+        <span className="row" style={{ gap: 8 }}><i className={`live-dot${state === "live" ? " on" : ""}`} aria-hidden /><b>Live commands</b> <span className="muted-dark">{state === "live" ? (paused ? "page refresh paused" : "streaming") : "reconnecting…"}</span></span>
         <span className="row" style={{ gap: 12 }}>
           <label className="row" style={{ gap: 6, color: "var(--rail-mut)", fontSize: "0.75rem", cursor: "pointer" }}>
             <input type="checkbox" checked={logins} onChange={(e) => setLogins(e.target.checked)} /> show logins
@@ -234,18 +265,77 @@ function Ticker({ onSource, onSession }: { onSource: (ip: string) => void; onSes
   );
 }
 
+function VizStat({ label, value, sub, href, tone, children }: {
+  label: string; value: React.ReactNode; sub?: React.ReactNode; href: string; tone?: string; children?: React.ReactNode;
+}) {
+  return (
+    <Link className="stat stat-viz" href={href}>
+      <span className="stat-l">{label}</span>
+      <span className="stat-v" style={tone ? { color: tone } : undefined}>{value}</span>
+      <span className="stat-viz-v">{children}</span>
+      {sub != null && <span className="stat-s">{sub}</span>}
+    </Link>
+  );
+}
+
+const SOURCE_SHADES = ["#C45A0A", "#E0702A", "#F5B21B", "#F6CF5C", "#FBEFC9"];
+const IOC_SHADES = ["#C45A0A", "#E25A45", "#F5B21B", "#B5419F", "#3A6FD8", "#1F8A86", "#6F685C"];
+
 function KeyNumbers({ v }: { v: SummaryView }) {
   const a = v.overview.activity;
+  const tl = v.overview.timeline;
+  const srcs = v.overview.source_ips.slice().sort((x, y) => y.commands - x.commands);
+  const tactics = Object.entries(v.overview.mitre.tactics).sort((x, y) => tacticRank(x[0]) - tacticRank(y[0]));
+  const iocs = Object.entries(v.overview.iocs.by_type).sort((x, y) => y[1] - x[1]);
+  const hiPct = a.command_count ? (v.high_impact / a.command_count) * 100 : 0;
   return (
-    <div className="stats" aria-label="Key numbers">
-      <Stat label="Commands" value={num(a.command_count)} sub={`${num(v.overview.mitre.coverage.tagged)} mapped to ATT&CK`} href="/live/" />
-      <Stat label="Sessions" value={num(a.session_count)} sub={a.active_sessions ? `${a.active_sessions} active now` : "none active now"} href="/investigate/" />
-      <Stat label="Source IPs" value={num(a.distinct_src_ips)} sub={`${num(v.overview.funnel.connections)} connections`} href="/intel/" />
-      <Stat label="High-impact commands" value={num(v.high_impact)} tone={v.high_impact ? "alarm" : undefined}
-        sub="download, service, privilege, delete" href="/live/" />
-      <Stat label="Techniques" value={num(v.overview.mitre.techniques.length)} sub={`${Object.keys(v.overview.mitre.tactics).length} tactics`} href="/mitre/" />
-      <Stat label="Indicators" value={num(v.overview.iocs.distinct_total)}
-        sub={v.overview.iocs.compared ? `${v.overview.iocs.new_vs_prev} new vs previous window` : "unique values"} href="/intel/" />
+    <div className="stats stats-big" aria-label="Key numbers">
+      <VizStat label="Commands" value={num(a.command_count)} sub={`${num(v.overview.mitre.coverage.tagged)} mapped to ATT&CK`} href="/live/">
+        <Spark values={tl.map((b) => b.commands)} color={COL.amber} label="Commands over the window" />
+      </VizStat>
+      <VizStat label="Sessions" value={num(a.session_count)} sub={a.active_sessions ? `${a.active_sessions} active now` : "none active now"} href="/investigate/">
+        <Spark values={tl.map((b) => b.sessions)} color={COL.blue} label="Sessions over the window" />
+      </VizStat>
+      <VizStat label="Source IPs" value={num(a.distinct_src_ips)} sub={srcs[0] ? `top source sent ${Math.round((srcs[0].commands / Math.max(1, a.command_count)) * 100)}%` : `${num(v.overview.funnel.connections)} connections`} href="/intel/">
+        <Segments parts={[...srcs.slice(0, 4).map((x, i) => ({ label: x.src_ip, n: x.commands, color: SOURCE_SHADES[i] })),
+          { label: "others", n: srcs.slice(4).reduce((t, x) => t + x.commands, 0), color: SOURCE_SHADES[4] }]} />
+      </VizStat>
+      <VizStat label="High-impact" value={num(v.high_impact)} tone={v.high_impact ? COL.red : undefined} sub={`${hiPct.toFixed(0)}% of commands: download, service, privilege, delete`} href="/live/">
+        <Segments parts={[{ label: "high-impact", n: v.high_impact, color: COL.red }, { label: "other commands", n: Math.max(0, a.command_count - v.high_impact), color: "#F8F1DE" }]} />
+      </VizStat>
+      <VizStat label="Techniques" value={num(v.overview.mitre.techniques.length)} sub={`${tactics.length} tactics, early to late`} href="/mitre/">
+        <Segments parts={tactics.map(([t, n]) => ({ label: t, n, color: tacticColor(t) }))} />
+      </VizStat>
+      <VizStat label="Indicators" value={num(v.overview.iocs.distinct_total)} sub={v.overview.iocs.compared ? `${v.overview.iocs.new_vs_prev} new vs previous window` : "unique values"} href="/intel/">
+        <Segments parts={iocs.map(([t, n], i) => ({ label: IOC_LABEL[t] ?? t, n, color: IOC_SHADES[i % IOC_SHADES.length] }))} />
+      </VizStat>
+    </div>
+  );
+}
+
+/** ATT&CK tactics in kill-chain order, coloured cool (early) to hot (late). */
+function Progression({ v }: { v: SummaryView }) {
+  const rows = Object.entries(v.overview.mitre.tactics).sort((a, b) => tacticRank(a[0]) - tacticRank(b[0]));
+  if (!rows.length) return <Empty>No command mapped to an ATT&CK tactic yet.</Empty>;
+  const deepest = rows[rows.length - 1][0];
+  const max = Math.max(1, ...rows.map((r) => r[1]));
+  return (
+    <div className="prog">
+      <div className="prog-deepest" style={{ "--c": tacticColor(deepest) } as CSSProperties}>
+        <span>Deepest stage reached</span><b>{deepest}</b>
+      </div>
+      <ol className="prog-steps">
+        {rows.map(([t, n]) => (
+          <li key={t}>
+            <Link href={`/mitre/`} className="prog-step">
+              <span className="prog-name">{t}</span>
+              <span className="prog-bar"><span style={{ width: `${Math.max(6, (n / max) * 100)}%`, background: tacticColor(t) }} /></span>
+              <span className="prog-n">{n}</span>
+            </Link>
+          </li>
+        ))}
+      </ol>
+      <p className="muted small" style={{ margin: "10px 0 0" }}>{v.overview.mitre.coverage.tagged} of {v.overview.mitre.coverage.total} commands mapped to a technique.</p>
     </div>
   );
 }
@@ -345,7 +435,7 @@ function IndicatorBars({ v }: { v: SummaryView }) {
   if (!rows.length) return <Empty>No indicators extracted in this window.</Empty>;
   return (
     <>
-      <LinkBars rows={rows.map(([t, n]) => ({ key: t, href: `/intel/?type=${encodeURIComponent(t)}`, label: IOC_LABEL[t] ?? t, n, color: "#b04f07" }))} />
+      <LinkBars rows={rows.map(([t, n]) => ({ key: t, href: `/intel/?type=${encodeURIComponent(t)}`, label: IOC_LABEL[t] ?? t, n, color: IOC_SHADES[rows.findIndex((r) => r[0] === t) % IOC_SHADES.length] }))} />
       {v.overview.iocs.recurring > 0 && <p className="muted small" style={{ margin: "10px 0 0" }}>{v.overview.iocs.recurring} also seen in an earlier window.</p>}
     </>
   );
@@ -356,7 +446,7 @@ function Funnel({ v }: { v: SummaryView }) {
   const steps: [string, number, string][] = [
     ["TCP connections", f.connections, "#8a8175"],
     ["Login attempts", f.login_attempts, "#f5b21b"],
-    ["Sessions with commands", v.overview.activity.session_count, "#b04f07"],
+    ["Sessions with commands", v.overview.activity.session_count, "#C8261B"],
   ];
   const max = Math.max(1, ...steps.map((s) => s[1]));
   return (
@@ -399,7 +489,7 @@ function SessionShape({ v }: { v: SummaryView }) {
         <div className="fact"><div className="fact-l">Longest 10%</div><div className="fact-v">{duration(s.duration_p90_s)}+</div></div>
         <div className="fact"><div className="fact-l">Commands</div><div className="fact-v">~{s.commands_p50}</div></div>
       </div>
-      <Bars rows={Object.entries(s.duration_bands).map(([label, n]) => ({ label, n, color: "#7DB7F2" }))} />
+      <Bars rows={Object.entries(s.duration_bands).map(([label, n], i) => ({ label, n, color: ["#8FB7E8", "#3A6FD8", "#5662DB", "#7155D1"][i % 4] }))} />
     </>
   );
 }

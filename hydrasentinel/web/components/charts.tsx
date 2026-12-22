@@ -60,3 +60,30 @@ export function ShareBar({ parts, unit = "" }: { parts: { label: string; n: numb
     </div>
   );
 }
+
+/** A trend line with a soft fill: the shape over the window, no axes. */
+export function Spark({ values, color, height = 34, label }: { values: number[]; color: string; height?: number; label: string }) {
+  const v = values.length > 1 ? values : [values[0] ?? 0, values[0] ?? 0];
+  const max = Math.max(1, ...v);
+  const pts = v.map((y, i) => [(i / (v.length - 1)) * 100, 30 - (y / max) * 27] as const);
+  const line = pts.map(([x, y]) => `${x.toFixed(2)},${y.toFixed(2)}`).join(" ");
+  return (
+    <svg className="spark" viewBox="0 0 100 30" preserveAspectRatio="none" style={{ height }} role="img" aria-label={label}>
+      <polygon points={`0,30 ${line} 100,30`} fill={color} opacity={0.18} />
+      <polyline points={line} fill="none" stroke={color} strokeWidth={2} vectorEffect="non-scaling-stroke" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
+/** Shares as one thin segmented bar, no legend: for compact spaces. */
+export function Segments({ parts, height = 8 }: { parts: { label: string; n: number; color: string }[]; height?: number }) {
+  const total = parts.reduce((a, p) => a + p.n, 0);
+  return (
+    <div className="segments" style={{ height }} role="img"
+      aria-label={parts.map((p) => `${p.label} ${total ? Math.round((p.n / total) * 100) : 0}%`).join(", ")}>
+      {total > 0 && parts.filter((p) => p.n).map((p) => (
+        <span key={p.label} title={`${p.label}: ${p.n.toLocaleString("en-US")}`} style={{ flexGrow: p.n, background: p.color }} />
+      ))}
+    </div>
+  );
+}

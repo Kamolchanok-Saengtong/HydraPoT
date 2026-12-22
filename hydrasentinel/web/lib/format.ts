@@ -1,5 +1,4 @@
-// Labels and colours, copied from the Dash dashboard so a value looks the same in
-// both while they run side by side:
+// Labels and colours used across the dashboard.
 //   FI_*, AGENT_*      FI labels from prompt/fi_manager.py
 //   TACTIC_*           ATT&CK's own tactic order
 
@@ -43,13 +42,17 @@ export const TACTIC_ORDER = [
   "Defense Impairment", "Credential Access", "Discovery", "Lateral Movement",
   "Collection", "Command and Control", "Exfiltration", "Impact",
 ];
-const STAGES: [string, string[], string][] = [
-  ["COMPROMISE", ["Execution", "Persistence", "Privilege Escalation"], "#7EB3C8"],
-  ["INFILTRATION", ["Discovery", "Credential Access", "Lateral Movement"], "#5B7FA6"],
-  ["DATA LOSS", ["Command And Control", "Impact", "Stealth", "Defense Impairment"], "#2F4A6B"],
-];
+// Cool to hot along the kill chain: the further an attacker got, the warmer
+// the colour, so a page full of red means they went deep, not that it is busy.
+const TACTIC_RAMP: Record<string, string> = {
+  "Reconnaissance": "#1F8A86", "Resource Development": "#1F8A86", "Initial Access": "#2A7FB8",
+  "Execution": "#3A6FD8", "Persistence": "#5662DB", "Privilege Escalation": "#7155D1",
+  "Defense Evasion": "#8A4CC4", "Stealth": "#8A4CC4", "Defense Impairment": "#9C47B4",
+  "Credential Access": "#B5419F", "Discovery": "#C93F86", "Lateral Movement": "#DA4769",
+  "Collection": "#E25A45", "Command and Control": "#E0702A", "Exfiltration": "#D2541E", "Impact": "#C8261B",
+};
 const TACTIC_COLOR: Record<string, string> = Object.fromEntries(
-  STAGES.flatMap(([, tactics, color]) => tactics.map((t) => [t.toLowerCase(), color])),
+  Object.entries(TACTIC_RAMP).map(([t, c]) => [t.toLowerCase(), c]),
 );
 export const tacticColor = (t: string) => TACTIC_COLOR[t.toLowerCase()] ?? COLORS.ink3;
 export const tacticRank = (t: string) => {

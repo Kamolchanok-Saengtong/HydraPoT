@@ -81,13 +81,15 @@ export function Stat({ label, value, sub, tone, href, onClick }: {
   return <div className="stat">{body}</div>;
 }
 
-export function Panel({ title, aside, children, className, id }: {
+export function Panel({ title, aside, children, className, id, dot }: {
   title: React.ReactNode; aside?: React.ReactNode; children: React.ReactNode; className?: string; id?: string;
+  /** The colour this panel's data is drawn in, so the title doubles as its key. */
+  dot?: string;
 }) {
   return (
     <section className={`panel${className ? ` ${className}` : ""}`} id={id}>
       <div className="panel-head">
-        <h2>{title}</h2>
+        <h2>{dot && <i className="ph-dot" style={{ background: dot }} aria-hidden />}{title}</h2>
         {aside != null && <span className="aside">{aside}</span>}
       </div>
       {children}
