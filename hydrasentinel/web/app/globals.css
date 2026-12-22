@@ -452,6 +452,9 @@ button.term-line { cursor: pointer; }
 .term-line .out { grid-column: 5; color: #a59c8d; white-space: pre-wrap; word-break: break-all; font-size: 0.74rem; margin-bottom: 4px; }
 .term-line.new { animation: arrive-dark 2.6s var(--ease); }
 .term-prompt { color: #74dca4; }
+.term-warn { color: #ffb27a; font-weight: 650; }
+.ticker-head .term-warn { display: inline-block; margin-left: 8px; padding: 1px 8px; border-radius: 999px; background: rgba(255, 159, 90, 0.14); font-size: var(--t-xs); white-space: nowrap; }
+.sit-row .t small { display: block; font-weight: 500; font-size: var(--t-xs); color: #a59c8d; overflow: hidden; text-overflow: ellipsis; }
 .ag-cowrie { color: #f6cf5c; } .ag-on_device { color: #74dca4; } .ag-cloud { color: #ff9f5a; } .ag-login { color: #8fb7e8; } .ag-none { color: #a59c8d; }
 .term-empty { padding: 18px 16px; color: #a59c8d; font-family: var(--font-ui); font-size: var(--t-sm); }
 @media (max-width: 860px) { .term-line { grid-template-columns: 4.5rem minmax(0, 1fr); } .term-line .ip, .term-line .ag, .term-line .fi { display: none; } .term-line .out { grid-column: 2; } }

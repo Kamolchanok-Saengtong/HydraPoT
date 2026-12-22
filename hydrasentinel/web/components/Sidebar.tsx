@@ -48,7 +48,7 @@ export function Sidebar() {
             <Link key={href} href={href} className="nav-item" aria-current={active ? "page" : undefined}
               style={{ "--dot": dot } as React.CSSProperties}>
               {label}
-              {href === "/investigate/" && openAlerts > 0 && <span className="nav-badge" aria-label={`${openAlerts} open alerts`}>{openAlerts}</span>}
+              {href === "/investigate/" && openAlerts > 0 && <span className="nav-badge" title={`${openAlerts.toLocaleString("en-US")} new alerts, not yet acknowledged`} aria-label={`${openAlerts} new alerts`}>{openAlerts > 999 ? "999+" : openAlerts}</span>}
             </Link>
           );
         })}

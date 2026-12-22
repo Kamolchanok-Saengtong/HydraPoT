@@ -17,6 +17,29 @@ OTHER_COLOR = "#6F685C"
 
 # Open alerts sent with the page; the Investigation page has the rest.
 ALERT_ROWS = 12
+# Sessions and sources sent per ranking. The page shows the top few; sending
+# every one made the response 58 MB at a million rows (157k sessions), and
+# encoding and parsing it, not computing it, was what took seconds.
+TOP_ROWS = 100
+
+
+def _trim(overview):
+    """The overview with its long lists cut to what the page can show, plus the
+    true totals. A copy: the cached overview is shared with other callers."""
+    s = overview.get("sessions") or []
+    rankings = (
+        sorted(s, key=lambda x: (-x.get("technique_count", 0), -x.get("tactic_count", 0), -x.get("commands", 0))),
+        sorted(s, key=lambda x: -x.get("commands", 0)),
+        sorted(s, key=lambda x: x.get("last_seen") or "", reverse=True),
+    )
+    keep, seen = [], set()
+    for ranked in rankings:
+        for x in ranked[:TOP_ROWS]:
+            if x.get("session_id") not in seen:
+                seen.add(x.get("session_id")); keep.append(x)
+    ips = overview.get("source_ips") or []
+    return {**overview, "sessions": keep, "sessions_total": len(s),
+            "source_ips": sorted(ips, key=lambda x: -x.get("commands", 0))[:TOP_ROWS], "source_ips_total": len(ips)}
 
 
 def _inputs(instance, rng):
@@ -43,15 +66,30 @@ def _inputs(instance, rng):
 
 
 def _alert_state(instance):
-    """(counts by state, open alerts worst first)."""
+    """(counts by state, EVERY open alert worst first).
+
+    Every open alert, not the newest 200: with thousands open, a capped read
+    made the headline say 200 and could pick a "worst" that was not."""
+    from core import storage
     from hydrasentinel.investigation import SEVERITY_RANK, UNRATED_RANK
     counts = load_alert_counts(instance)
-    open_alerts = [a for a in load_alerts(instance) if a.get("state") in ("new", "acknowledged")]
+    inst = instance or "default"
+    open_alerts = [a for st in ("new", "acknowledged")
+                   for a in storage.query_alerts(state=st, instance=inst, limit=1_000_000)]
+    # Newest first within a severity, then worst severity first (stable sort).
     # Unrated sorts below every rated level: the ruleset had nothing to read,
     # which is neither safety nor danger.
-    open_alerts.sort(key=lambda a: (-SEVERITY_RANK.get(a.get("severity"), UNRATED_RANK),
-                                    a.get("last_seen") or ""))     # higher rank = worse
+    open_alerts.sort(key=lambda a: a.get("last_seen") or "", reverse=True)
+    open_alerts.sort(key=lambda a: -SEVERITY_RANK.get(a.get("severity"), UNRATED_RANK))     # higher rank = worse
     return counts, open_alerts
+
+
+def _by_severity(alerts):
+    out: dict = {}
+    for a in alerts:
+        k = (a.get("severity") or "unrated").lower()
+        out[k] = out.get(k, 0) + 1
+    return out
 
 
 def _intel_rows(df):
@@ -126,9 +164,19 @@ def _no_data():
         return {"total": 0, "ssh": None}
 
 
+_summary_cache: dict = {}
+
+
 def summary_view(instance=None, rng="ALL"):
+    """Cached like the data under it: during a flood every open tab asks for
+    this every few seconds, and building it scans the whole window."""
+    from hydrasentinel.data import _swr
+    return _swr(_summary_cache, (instance or "all", rng), lambda: _build(instance, rng))
+
+
+def _build(instance, rng):
     overview, df, auth_entries, sensors, any_data, note = _inputs(instance, rng)
-    out = {"window": rng, "sensors": len(sensors), "any_data": any_data, "range_note": note, "overview": overview}
+    out = {"window": rng, "sensors": len(sensors), "any_data": any_data, "range_note": note, "overview": _trim(overview)}
     if not any_data:
         out["no_data"] = _no_data()
         return out
@@ -139,7 +187,8 @@ def summary_view(instance=None, rng="ALL"):
     vc = df["agent"].value_counts()
     out.update({
         "map": _origins(df),
-        "alerts": {"counts": counts, "open": open_alerts[:ALERT_ROWS], "more": max(0, len(open_alerts) - ALERT_ROWS)},
+        "alerts": {"counts": counts, "open": open_alerts[:ALERT_ROWS], "more": max(0, len(open_alerts) - ALERT_ROWS),
+                   "by_severity": _by_severity(open_alerts)},
         "high_impact": int((df["fi_score"] >= 3).sum()),
         "commands": int(len(df)),
         "savings": {k: float(v) for k, v in estimate_savings(df).items()},

@@ -6,6 +6,7 @@ storage.py. It does not compute security summaries or costs — those live in
 threat_intel/aggregator.py and hydrasentinel/cost.py respectively, imported by the
 API services that need them.
 """
+import threading
 import time
 
 import pandas as pd
@@ -84,7 +85,56 @@ def load_feed_rows(instance=None, limit=None):
     _feed_cache[key] = (rows, now)
     return rows
 
-_overview_cache = {}   # (preset, instance) -> (result, fetched_at)
+_overview_cache = {}   # (preset, instance) -> (result, fetched_at, db_version)
+
+# Under a live attack the DB changes every second, so a cache keyed on the
+# newest row is invalid on almost every request -- and at a million rows a
+# rebuild takes many seconds. Rather than make each request wait for one, a
+# stale result is served while ONE background thread per key rebuilds it, so
+# the numbers trail the data by at most one rebuild and no request blocks on
+# it. The live feed (/ws/events) is what carries second-by-second freshness.
+STALE_MAX_S = 600      # older than this, a request waits for a fresh build
+_rebuilding: set = set()
+_rebuild_lock = threading.Lock()
+_swr_caches: list = []     # every cache _swr() has served, so clear_caches() reaches them all
+
+
+def _in_background(token, fn):
+    """Run fn on a daemon thread unless one for `token` is already running."""
+    with _rebuild_lock:
+        if token in _rebuilding:
+            return
+        _rebuilding.add(token)
+
+    def _run():
+        try:
+            fn()
+        except Exception as e:
+            print(f"[cache] background rebuild failed: {e}")
+        finally:
+            with _rebuild_lock:
+                _rebuilding.discard(token)
+    threading.Thread(target=_run, name="hp-cache-rebuild", daemon=True).start()
+
+
+def _swr(cache: dict, key, build):
+    """Stale-while-revalidate over cache[key] = (value, built_at, db_version)."""
+    if not any(c is cache for c in _swr_caches):
+        _swr_caches.append(cache)
+    now = time.time()
+    ver = _db_version()
+    hit = cache.get(key)
+    if hit is not None and (now - hit[1]) < TTL and hit[2] == ver:
+        return hit[0]
+    if hit is not None and (now - hit[1]) < STALE_MAX_S:
+        def _rebuild():
+            cache[key] = (build(), time.time(), ver)
+        _in_background((id(cache), key), _rebuild)
+        return hit[0]
+    out = build()
+    cache[key] = (out, time.time(), ver)
+    return out
+
 
 
 def load_overview(preset="ALL", instance=None):
@@ -100,16 +150,9 @@ def load_overview(preset="ALL", instance=None):
     view of what counts as real attacker traffic.
     """
     from threat_intel.aggregator import aggregate_overview
-    now = time.time()
-    key = (preset or "ALL", instance or "all")
-    ver = _db_version()
-    hit = _overview_cache.get(key)
-    if hit is not None and (now - hit[1]) < TTL and hit[2] == ver:
-        return hit[0]
-    out = aggregate_overview(preset=preset or "ALL", instance=instance,
-                             exclude_row=is_experiment_row)
-    _overview_cache[key] = (out, now, ver)
-    return out
+    return _swr(_overview_cache, (preset or "ALL", instance or "all"),
+                lambda: aggregate_overview(preset=preset or "ALL", instance=instance,
+                                           exclude_row=is_experiment_row))
 
 
 _detect_cache = {}     # (preset, instance) -> (result, fetched_at)
@@ -133,15 +176,14 @@ def load_detections(preset="ALL", instance=None):
     surfaced ones, but suppressed and unmatched stay available so the UI can
     always say what it is NOT showing and why.
     """
+
+    return _swr(_detect_cache, (preset or "ALL", instance or "all"),
+                lambda: _build_detections(preset, instance))
+
+
+def _build_detections(preset, instance):
     from threat_intel import correlation, detection, severity, alert_records
     from threat_intel.ioc_extractor import build_iocs
-
-    now = time.time()
-    key = (preset or "ALL", instance or "all")
-    ver = _db_version()
-    hit = _detect_cache.get(key)
-    if hit is not None and (now - hit[1]) < TTL and hit[2] == ver:
-        return hit[0]
 
     win = load_overview(preset=preset or "ALL", instance=instance)["window"]
     rows = [r for r in storage.query_range(win["start"], win["end"],
@@ -176,8 +218,6 @@ def load_detections(preset="ALL", instance=None):
         alert_records.raise_alerts(out, instance=instance or "default")
     except Exception as e:
         print(f"[alerts] could not record alerts: {e}")
-
-    _detect_cache[key] = (out, now, ver)
     return out
 
 
@@ -224,6 +264,8 @@ def clear_caches():
     _feed_cache.clear()
     _overview_cache.clear()
     _detect_cache.clear()
+    for c in _swr_caches:
+        c.clear()
     _session_cmd_cache.clear()
     try:
         from api.services.common import _ioc_cache
@@ -338,9 +380,19 @@ def drop_experiment_rows(df: pd.DataFrame) -> pd.DataFrame:
 
 
 def load_all() -> pd.DataFrame:
-    now = time.time()
-    if _cache["all_df"] is not None and (now - _cache["all_ts"]) < TTL:
+    # Past the TTL the old frame is served while one thread re-reads: at a
+    # million rows the re-read takes seconds, and no request should wait for it.
+    age = time.time() - _cache["all_ts"]
+    if _cache["all_df"] is not None and age < TTL:
         return _cache["all_df"]
+    if _cache["all_df"] is not None and age < STALE_MAX_S:
+        _in_background("all_df", _read_all)
+        return _cache["all_df"]
+    return _read_all()
+
+
+def _read_all() -> pd.DataFrame:
+    now = time.time()
 
     # Deliberately NOT load_raw_session_rows(): this runs on every page render,
     # and it never reads `response`. Skipping that column alone is ~460ms ->
@@ -390,10 +442,17 @@ def load_all() -> pd.DataFrame:
     return df
 
 def load_auth_log() -> list:
-    now = time.time()
-    if _cache["auth"] is not None and (now - _cache["auth_ts"]) < TTL:
+    age = time.time() - _cache["auth_ts"]
+    if _cache["auth"] is not None and age < TTL:
         return _cache["auth"]
+    if _cache["auth"] is not None and age < STALE_MAX_S:
+        _in_background("auth", _read_auth)
+        return _cache["auth"]
+    return _read_auth()
 
+
+def _read_auth() -> list:
+    now = time.time()
     data = storage.query_auth()
     _cache["auth"] = data
     _cache["auth_ts"] = now

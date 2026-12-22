@@ -64,6 +64,9 @@ export interface Overview {
   };
   activity: { command_count: number; session_count: number; active_sessions: number; distinct_src_ips: number };
   timeline: { bucket_start: string; commands: number; logins: number; sessions: number }[];
+  /** Set by /views/summary, which sends only the top rows of sessions and source_ips. */
+  sessions_total?: number;
+  source_ips_total?: number;
   source_ips: SourceIp[];
   sessions: OverviewSession[];
   mitre: {
@@ -281,7 +284,7 @@ export interface SummaryView {
   overview: Overview;
   no_data?: { total: number; ssh: number };
   map: { countries: { country: string; commands: number; sources: number }[]; geolocated: number; message: string | null };
-  alerts: { counts: Record<string, number>; open: Alert[]; more: number };
+  alerts: { counts: Record<string, number>; open: Alert[]; more: number; by_severity?: Record<string, number> };
   high_impact: number;
   commands: number;
   savings: {

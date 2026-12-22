@@ -96,3 +96,13 @@ export function duration(seconds?: number | null): string {
 
 /** HH:MM from a DB timestamp, for chart axes. */
 export const hhmm = (ts: string) => (ts.length >= 16 ? ts.slice(11, 16) : ts);
+
+/** Big counts as 1.59M / 487.8k so a stat tile never truncates; exact below 100k. */
+export function compact(n: number | null | undefined): string {
+  if (n == null || !Number.isFinite(n)) return "—";
+  const a = Math.abs(n);
+  if (a >= 1e9) return `${(n / 1e9).toFixed(2)}B`;
+  if (a >= 1e6) return `${(n / 1e6).toFixed(2)}M`;
+  if (a >= 1e5) return `${(n / 1e3).toFixed(1)}k`;
+  return n.toLocaleString("en-US");
+}

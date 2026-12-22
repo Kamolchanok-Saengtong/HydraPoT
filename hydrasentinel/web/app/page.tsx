@@ -14,7 +14,7 @@ import { Bars, Empty, Fresh, PageHead, Panel, Severity, Skeleton, Stat, Tactic, 
 import type { CSSProperties } from "react";
 import { useSince } from "./providers";
 import { api } from "@/lib/api";
-import { AGENT_COLOR, agentLabel, ago, duration, num, parseTs, tacticColor, tacticRank } from "@/lib/format";
+import { AGENT_COLOR, agentLabel, ago, compact, duration, num, parseTs, tacticColor, tacticRank } from "@/lib/format";
 import { useLive } from "@/lib/live";
 import type { Alert, OverviewSession, Since, SummaryView } from "@/lib/types";
 
@@ -51,7 +51,7 @@ export default function OverviewPage() {
             </Panel>
           </div>
 
-          <SessionQueue sessions={v.overview.sessions} onOpen={drill.openSession} />
+          <SessionQueue sessions={v.overview.sessions} total={v.overview.sessions_total ?? v.overview.sessions.length} onOpen={drill.openSession} />
 
           <div className="section">
             <div className="section-head"><div><h2>Where it comes from, and what it left</h2><p>Click a source, technique or indicator type for the evidence.</p></div></div>
@@ -150,7 +150,9 @@ function Situation({ v, onSource, onSession }: { v: SummaryView; onSource: (ip: 
   const worst = open[0];
   const sev = (worst?.severity ?? "unrated").toLowerCase();
   const tone = worst ? SEV_ON_DARK[sev] ?? SEV_ON_DARK.unrated : "#74DCA4";
-  const bySev = SEV_ORDER.map((s) => [s, open.filter((a) => (a.severity ?? "unrated").toLowerCase() === s).length] as const).filter(([, n]) => n);
+  const sevCounts = v.alerts.by_severity
+    ?? Object.fromEntries(SEV_ORDER.map((s) => [s, open.filter((a) => (a.severity ?? "unrated").toLowerCase() === s).length]));
+  const bySev = SEV_ORDER.map((s) => [s, sevCounts[s] ?? 0] as const).filter(([, n]) => n);
   const rest = open.slice(1, 5);
   const a = v.overview.activity;
 
@@ -160,15 +162,15 @@ function Situation({ v, onSource, onSession }: { v: SummaryView; onSource: (ip: 
         <div className="sit-kicker"><i aria-hidden /> {worst ? "Needs you now" : "Situation"} · {WINDOW_TEXT[since]}</div>
         {worst ? (
           <>
-            <h2 className="sit-title"><em>{total}</em> open alert{total === 1 ? "" : "s"}
-              <span className="sit-chips">{bySev.map(([s, n]) => <span key={s} className={`sev sev-${s}`}>{n} {s}</span>)}</span>
+            <h2 className="sit-title"><em title={num(total)}>{compact(total)}</em> open alert{total === 1 ? "" : "s"}
+              <span className="sit-chips">{bySev.map(([s, n]) => <span key={s} className={`sev sev-${s}`}>{num(n)} {s}</span>)}</span>
             </h2>
             <article className="feature">
               <div className="feature-top"><Severity value={worst.severity} /><span className="feature-tag">Start here: highest severity</span><span className="feature-when">last activity {ago(worst.last_seen)}</span></div>
               <h3><Link href={`/investigate/?alert=${encodeURIComponent(worst.alert_key)}`}>{worst.title ?? worst.alert_rule}</Link></h3>
               <div className="feature-meta">
-                <span><b>{worst.distinct_sources ?? 1}</b> source{worst.distinct_sources === 1 ? "" : "s"}</span>
-                <span><b>{worst.member_count ?? 1}</b> session{worst.member_count === 1 ? "" : "s"}</span>
+                <span><b>{num(worst.distinct_sources ?? 1)}</b> source{worst.distinct_sources === 1 ? "" : "s"}</span>
+                <span><b>{num(worst.member_count ?? 1)}</b> session{worst.member_count === 1 ? "" : "s"}</span>
                 {worst.link_value && <span>linked by {worst.link_type ?? "key"} <code>{worst.link_value}</code></span>}
                 {worst.alert_rule && <span className="mono">{worst.alert_rule}</span>}
               </div>
@@ -183,13 +185,17 @@ function Situation({ v, onSource, onSession }: { v: SummaryView; onSource: (ip: 
               <div className="sit-list">
                 {rest.map((r) => (
                   <Link key={r.alert_key} className={`sit-row${r.state === "acknowledged" ? " acked" : ""}`} href={`/investigate/?alert=${encodeURIComponent(r.alert_key)}`}>
-                    <Severity value={r.severity} /><span className="t">{r.title ?? r.alert_rule}</span><span className="w">{ago(r.last_seen)}</span>
+                    <Severity value={r.severity} />
+                    <span className="t">{r.title ?? r.alert_rule}
+                      <small>{num(r.distinct_sources ?? 1)} source{r.distinct_sources === 1 ? "" : "s"} · {num(r.member_count ?? 1)} session{r.member_count === 1 ? "" : "s"}{r.link_value ? ` · ${r.link_type ?? "key"} ${r.link_value.length > 18 ? r.link_value.slice(0, 16) + "…" : r.link_value}` : ""}</small>
+                    </span>
+                    <span className="w">{ago(r.last_seen)}</span>
                   </Link>
                 ))}
               </div>
             )}
             <div className="sit-foot">
-              <span>{total > 1 + rest.length ? `and ${total - 1 - rest.length} more` : "Worst first"}</span>
+              <span>{total > 1 + rest.length ? `and ${num(total - 1 - rest.length)} more, worst first` : "Worst first"}</span>
               <Link href="/investigate/">All alerts in Investigation →</Link>
             </div>
           </>
@@ -218,7 +224,7 @@ type TickRow = { key: string; at: string; ip: string; cmd: string; session?: str
 /** The last commands, newest on top: the live socket on top of the stored backlog. */
 function Ticker({ onSource, onSession }: { onSource: (ip: string) => void; onSession: (id: string) => void }) {
   const { since } = useSince();
-  const { commands, state, paused } = useLive();
+  const { commands, state, paused, skipped } = useLive();
   const [logins, setLogins] = useState(false);
   const [mounted] = useState(() => Date.now());
   useNow(15_000);
@@ -241,7 +247,7 @@ function Ticker({ onSource, onSession }: { onSource: (ip: string) => void; onSes
   return (
     <section className="ticker embed" aria-label="Latest attacker commands">
       <div className="ticker-head">
-        <span className="row" style={{ gap: 8 }}><i className={`live-dot${state === "live" ? " on" : ""}`} aria-hidden /><b>Live commands</b> <span className="muted-dark">{state === "live" ? (paused ? "page refresh paused" : "streaming") : "reconnecting…"}</span></span>
+        <span className="row" style={{ gap: 8 }}><i className={`live-dot${state === "live" ? " on" : ""}`} aria-hidden /><b>Live commands</b> <span className="muted-dark">{state === "live" ? (paused ? "page refresh paused" : "streaming") : "reconnecting…"}</span>{skipped > 0 && <span className="term-warn" title="The attack rate outran the live stream; every command is still stored.">{skipped.toLocaleString("en-US")} not streamed</span>}</span>
         <span className="row" style={{ gap: 12 }}>
           <label className="row" style={{ gap: 6, color: "var(--rail-mut)", fontSize: "0.75rem", cursor: "pointer" }}>
             <input type="checkbox" checked={logins} onChange={(e) => setLogins(e.target.checked)} /> show logins
@@ -266,12 +272,12 @@ function Ticker({ onSource, onSession }: { onSource: (ip: string) => void; onSes
 }
 
 function VizStat({ label, value, sub, href, tone, children }: {
-  label: string; value: React.ReactNode; sub?: React.ReactNode; href: string; tone?: string; children?: React.ReactNode;
+  label: string; value: number | React.ReactNode; sub?: React.ReactNode; href: string; tone?: string; children?: React.ReactNode;
 }) {
   return (
     <Link className="stat stat-viz" href={href}>
       <span className="stat-l">{label}</span>
-      <span className="stat-v" style={tone ? { color: tone } : undefined}>{value}</span>
+      <span className="stat-v" style={tone ? { color: tone } : undefined} title={typeof value === "number" ? num(value) : undefined}>{typeof value === "number" ? compact(value) : value}</span>
       <span className="stat-viz-v">{children}</span>
       {sub != null && <span className="stat-s">{sub}</span>}
     </Link>
@@ -290,23 +296,23 @@ function KeyNumbers({ v }: { v: SummaryView }) {
   const hiPct = a.command_count ? (v.high_impact / a.command_count) * 100 : 0;
   return (
     <div className="stats stats-big" aria-label="Key numbers">
-      <VizStat label="Commands" value={num(a.command_count)} sub={`${num(v.overview.mitre.coverage.tagged)} mapped to ATT&CK`} href="/live/">
+      <VizStat label="Commands" value={a.command_count} sub={`${compact(v.overview.mitre.coverage.tagged)} mapped to ATT&CK`} href="/live/">
         <Spark values={tl.map((b) => b.commands)} color={COL.amber} label="Commands over the window" />
       </VizStat>
-      <VizStat label="Sessions" value={num(a.session_count)} sub={a.active_sessions ? `${a.active_sessions} active now` : "none active now"} href="/investigate/">
+      <VizStat label="Sessions" value={a.session_count} sub={a.active_sessions ? `${compact(a.active_sessions)} active now` : "none active now"} href="/investigate/">
         <Spark values={tl.map((b) => b.sessions)} color={COL.blue} label="Sessions over the window" />
       </VizStat>
-      <VizStat label="Source IPs" value={num(a.distinct_src_ips)} sub={srcs[0] ? `top source sent ${Math.round((srcs[0].commands / Math.max(1, a.command_count)) * 100)}%` : `${num(v.overview.funnel.connections)} connections`} href="/intel/">
+      <VizStat label="Source IPs" value={a.distinct_src_ips} sub={srcs[0] ? `top source sent ${Math.round((srcs[0].commands / Math.max(1, a.command_count)) * 100)}%` : `${num(v.overview.funnel.connections)} connections`} href="/intel/">
         <Segments parts={[...srcs.slice(0, 4).map((x, i) => ({ label: x.src_ip, n: x.commands, color: SOURCE_SHADES[i] })),
-          { label: "others", n: srcs.slice(4).reduce((t, x) => t + x.commands, 0), color: SOURCE_SHADES[4] }]} />
+          { label: "others", n: Math.max(0, a.command_count - srcs.slice(0, 4).reduce((t, x) => t + x.commands, 0)), color: SOURCE_SHADES[4] }]} />
       </VizStat>
-      <VizStat label="High-impact" value={num(v.high_impact)} tone={v.high_impact ? COL.red : undefined} sub={`${hiPct.toFixed(0)}% of commands: download, service, privilege, delete`} href="/live/">
+      <VizStat label="High-impact" value={v.high_impact} tone={v.high_impact ? COL.red : undefined} sub={`${hiPct.toFixed(0)}% of commands`} href="/live/">
         <Segments parts={[{ label: "high-impact", n: v.high_impact, color: COL.red }, { label: "other commands", n: Math.max(0, a.command_count - v.high_impact), color: "#F8F1DE" }]} />
       </VizStat>
-      <VizStat label="Techniques" value={num(v.overview.mitre.techniques.length)} sub={`${tactics.length} tactics, early to late`} href="/mitre/">
+      <VizStat label="Techniques" value={v.overview.mitre.techniques.length} sub={`${tactics.length} tactics, early to late`} href="/mitre/">
         <Segments parts={tactics.map(([t, n]) => ({ label: t, n, color: tacticColor(t) }))} />
       </VizStat>
-      <VizStat label="Indicators" value={num(v.overview.iocs.distinct_total)} sub={v.overview.iocs.compared ? `${v.overview.iocs.new_vs_prev} new vs previous window` : "unique values"} href="/intel/">
+      <VizStat label="Indicators" value={v.overview.iocs.distinct_total} sub={v.overview.iocs.compared ? `${v.overview.iocs.new_vs_prev} new vs previous window` : "unique values"} href="/intel/">
         <Segments parts={iocs.map(([t, n], i) => ({ label: IOC_LABEL[t] ?? t, n, color: IOC_SHADES[i % IOC_SHADES.length] }))} />
       </VizStat>
     </div>
@@ -345,7 +351,7 @@ function Progression({ v }: { v: SummaryView }) {
 type Rank = "impact" | "commands" | "recent";
 const RANKS: [Rank, string][] = [["impact", "Most techniques"], ["commands", "Most commands"], ["recent", "Latest"]];
 
-function SessionQueue({ sessions, onOpen }: { sessions: OverviewSession[]; onOpen: (id: string) => void }) {
+function SessionQueue({ sessions, total, onOpen }: { sessions: OverviewSession[]; total: number; onOpen: (id: string) => void }) {
   const [rank, setRank] = useState<Rank>("impact");
   const [all, setAll] = useState(false);
   const { ask } = useAnalyst();
@@ -394,7 +400,8 @@ function SessionQueue({ sessions, onOpen }: { sessions: OverviewSession[]; onOpe
         )}
         {sorted.length > 8 && (
           <div style={{ padding: "12px 20px", borderTop: "1px solid var(--line)" }}>
-            <button className="link-btn small" onClick={() => setAll(!all)}>{all ? "Show the top 8" : `Show all ${sorted.length} sessions`}</button>
+            <button className="link-btn small" onClick={() => setAll(!all)}>{all ? "Show the top 8" : `Show the top ${sorted.length}`}</button>
+            {total > sorted.length && <span className="muted small" style={{ marginLeft: 12 }}>of {num(total)} sessions in this window · <Link href="/investigate/">search them all in Investigation →</Link></span>}
           </div>
         )}
       </section>
