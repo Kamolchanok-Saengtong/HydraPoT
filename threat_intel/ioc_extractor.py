@@ -735,6 +735,15 @@ class IOCStore:
         return len(self._iocs)
 
 
+@functools.lru_cache(maxsize=262_144)
+def _extract_cached(text: str) -> tuple:
+    # Attackers repeat commands heavily (1M rows, 16k distinct in a load test),
+    # so extracting once per distinct text instead of once per row is ~60x less
+    # regex work on a big capture. Sized like the MITRE tag cache: an LRU
+    # smaller than the working set evicts everything before it is reused.
+    return tuple(extract_from_text(text))
+
+
 def build_iocs(session_rows, auth_rows=None) -> IOCStore:
     """Extract + aggregate IOCs from session command logs and (optionally) auth
     logs. `session_rows` = list of dicts with cmd/src_ip/session_id/
@@ -768,7 +777,7 @@ def build_iocs(session_rows, auth_rows=None) -> IOCStore:
                       session_id=sid, src_ip=ip, timestamp=ts, fi=fi,
                       context="attacker source IP", techniques=techs)
 
-        for t, v in extract_from_text(cmd):
+        for t, v in _extract_cached(cmd):
             store.add(t, v, session_id=sid, src_ip=ip, timestamp=ts, fi=fi,
                       context=cmd[:160], techniques=techs)
 
