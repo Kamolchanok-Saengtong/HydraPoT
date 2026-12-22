@@ -35,5 +35,5 @@ def soar_report(record: dict = Body(..., examples=[{"type": "firewall", "alert_k
 def soar_status():
     """The SOAR page's numbers: which channels are enabled, alerts sent, Teams cards,
     firewall rules, published indicators, canary trips. No secret: webhook URLs stay out."""
-    from hydrasentinel.pages.response import soar_status as status
+    from api.services.soar import soar_status as status
     return status()

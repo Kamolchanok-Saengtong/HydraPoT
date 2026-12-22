@@ -8,7 +8,7 @@ a STIX bundle, component health, the AI analyst, and the investigation
 workbench.
 
 Every function here reuses the SAME data layer the Dash dashboard uses --
-hydrasentinel.data, hydrasentinel.geo, hydrasentinel.investigation, hydrasentinel.ioc and core.storage
+hydrasentinel.data, core.geoip, hydrasentinel.investigation, hydrasentinel.ioc and core.storage
 -- so the v2 UI shows exactly what the Dash app showed. No new aggregation is
 invented here; this module is where the shaping/validation/masking logic lives
 so the routes in bridge.py stay thin (parse -> one call -> return).
@@ -89,9 +89,9 @@ def feed(instance=None, limit=50, since=None):
 # ─── overview-derived views ──────────────────────────────────────────────────
 
 def geo_rollup(instance=None, limit=500, since=None):
-    """Distinct recent source IPs rolled up by country (hydrasentinel.geo). `since`
+    """Distinct recent source IPs rolled up by country (core.geoip). `since`
     bounds the window the same way /feed does (window_filter)."""
-    from hydrasentinel.geo import geolocate
+    from core.geoip import geolocate
     from api.services.common import window_filter
     rows = window_filter(storage.query_recent(limit, instance=_instance(instance)),
                          since, "timestamp")

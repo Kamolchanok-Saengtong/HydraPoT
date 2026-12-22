@@ -142,7 +142,7 @@ def test_summary_view_is_json_with_open_alerts(client):
     assert [a["alert_key"] for a in body["alerts"]["open"]] == ["k2"]
     assert {"overview", "map", "savings", "intel", "agents", "auth"} <= body.keys()
     # A window with nothing in it says so instead of leaving the page half-built.
-    from hydrasentinel.pages.summary import summary_view
+    from api.services.summary_view import summary_view
     empty = summary_view("no-such-sensor", "ALL")
     assert empty["empty_window"] is True and "commands" not in empty
 
@@ -155,3 +155,4 @@ def test_assistant_view_never_carries_the_key(client, monkeypatch):
     body = r.json()
     assert {"available", "greeting", "unavailable", "suggestions"} <= body.keys()
     assert "sk-should-not-leak" not in r.text
+

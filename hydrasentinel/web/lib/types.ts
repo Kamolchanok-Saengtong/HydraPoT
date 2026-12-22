@@ -280,7 +280,7 @@ export interface SummaryView {
   range_note: string | null;
   overview: Overview;
   no_data?: { total: number; ssh: number };
-  map: { figure: { data: unknown[]; layout: Record<string, unknown> }; geolocated: number; message: string | null };
+  map: { countries: { country: string; commands: number; sources: number }[]; geolocated: number; message: string | null };
   alerts: { counts: Record<string, number>; open: Alert[]; more: number };
   high_impact: number;
   commands: number;
@@ -292,3 +292,4 @@ export interface SummaryView {
   agents: { legend: { label: string; color: string; pct: number }[]; sessions: number };
   auth: { users: [string, number][]; passwords: [string, number][]; unique: number; probes: number; attempts: number; src_ips: number } | null;
 }
+

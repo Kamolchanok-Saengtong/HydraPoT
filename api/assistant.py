@@ -304,6 +304,14 @@ def _dispatch(name: str, args: dict) -> dict:
 
 ASSISTANT_NAME = "Hydra"
 
+# What the panel offers before anything is typed: a roll-up, a consequence
+# question and a pivot, to show the range rather than to look impressive.
+SUGGESTIONS = [
+    "What's happening right now?",
+    "What is the most severe finding, and what would it have done to a real server?",
+    "Which ATT&CK techniques were observed?",
+]
+
 GREETING = (
     "Hi, I'm **Hydra**!! HydraPoT's security analyst.\n\n"
     "HydraPoT is a decoy SSH server. Attackers break into it believing it is "

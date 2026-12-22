@@ -80,7 +80,7 @@ export default function OverviewPage() {
           {v.map.geolocated > 0 && (
             <div className="section">
               <Panel title="Where attacks come from" aside={`${num(v.map.geolocated)} geolocated sources`}>
-                <Plot figure={v.map.figure as Figure} geo height={340} />
+                <Plot figure={originMap(v)} geo height={340} />
               </Panel>
             </div>
           )}
@@ -94,6 +94,28 @@ export default function OverviewPage() {
       {drill.sheet}
     </>
   );
+}
+
+/** Shade each country by commands from it: a filled landmass reads as "from
+ *  here" at a glance, where a dot on a city centroid has to be interpreted. */
+function originMap(v: SummaryView): Figure {
+  const c = v.map.countries;
+  return {
+    data: [{
+      type: "choropleth", locationmode: "country names", locations: c.map((x) => x.country), z: c.map((x) => x.commands),
+      customdata: c.map((x) => x.sources), zmin: 0, zmax: Math.max(1, ...c.map((x) => x.commands)), showscale: false,
+      colorscale: [[0, "#FCE3DF"], [0.45, "#E8735F"], [1, "#C8261B"]], marker: { line: { color: "rgba(23,21,18,0.26)", width: 0.6 } },
+      hovertemplate: "<b>%{location}</b><br>%{z} commands from %{customdata} source(s)<extra></extra>",
+    }],
+    layout: {
+      paper_bgcolor: "rgba(0,0,0,0)", margin: { t: 0, b: 0, l: 0, r: 0 }, dragmode: false,
+      font: { family: "Inter, sans-serif", color: "#171512" },
+      geo: { projection: { type: "equirectangular" }, bgcolor: "rgba(0,0,0,0)", showland: true, landcolor: "#FBEFC9",
+        showocean: true, oceancolor: "#FFFFFF", showlakes: true, lakecolor: "#FFFFFF", showcountries: true,
+        countrycolor: "rgba(23,21,18,0.26)", coastlinecolor: "rgba(23,21,18,0.26)", showframe: false,
+        lonaxis: { range: [-180, 180] }, lataxis: { range: [-56, 80] } },
+    },
+  };
 }
 
 function timeline(v: SummaryView): ActivityPoint[] {
