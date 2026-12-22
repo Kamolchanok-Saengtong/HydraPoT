@@ -2,7 +2,7 @@
 // /app), so the operator's session cookie rides along; the API key never reaches
 // the browser. A 401 means the session ended: go back to the login page.
 import type {
-  AssistantInfo, SoarStatus, SummaryView,
+  Accounts, AssistantInfo, SoarStatus, SummaryView,
   Alert, AssistantReply, Detection, FeedRow, Health, Investigation, Ioc, MitreTechniqueDetail,
   MitreView, OperatorSession, Overview, Page, QueryItem, QueryResult, SchemaDb, SessionDetail,
   Since, SourceDetail,
@@ -111,6 +111,11 @@ export const api = {
     post<{ alert_key: string; state: string; by: string }>("/alerts/state", { alert_key, state, instance }),
   soar: () => v1("/soar/status") as Promise<SoarStatus>,
   stixUrl: "/api/v1/threats/stix",
+  accounts: () => v1("/accounts") as Promise<Accounts>,
+  invite: (username: string | null, uses = 1) => post<{ link: string; for: string | null }>("/accounts/invite", { username, uses }),
+  revokeInvite: (id: number) => post<{ ok: boolean }>("/accounts/invite/revoke", { id }),
+  labelInvite: (id: number, label: string) => post<{ ok: boolean }>("/accounts/invite/label", { id, label }),
+  deleteAccount: (username: string) => post<{ ok: boolean }>("/accounts/delete", { username }),
   summaryView: (since: Since) => v1("/views/summary", { since }) as Promise<SummaryView>,
   assistantInfo: () => v1("/views/assistant") as Promise<AssistantInfo>,
 };

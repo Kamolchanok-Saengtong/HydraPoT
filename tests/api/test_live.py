@@ -156,3 +156,29 @@ def test_assistant_view_never_carries_the_key(client, monkeypatch):
     assert {"available", "greeting", "unavailable", "suggestions"} <= body.keys()
     assert "sk-should-not-leak" not in r.text
 
+
+def test_accounts_need_a_person_and_an_admin(client):
+    from hydrasentinel import auth as dash_auth
+    # API key: a machine, so no account management.
+    assert client.get("/api/v1/accounts", headers={"X-API-Key": KEY}).status_code == 403
+    dash_auth.set_role("op", dash_auth.ADMIN)
+    cookie = _sign_in(client)
+    csrf = {"X-HP-CSRF": dash_auth.csrf_token(cookie)}
+    body = client.get("/api/v1/accounts").json()
+    assert body["me"] == "op" and body["admin"] is True
+    assert [u["username"] for u in body["users"]] == ["op"] and "password" not in str(body)
+
+    r = client.post("/api/v1/accounts/invite", json={"username": "night-shift"}, headers=csrf)
+    assert r.status_code == 200 and dash_auth.INVITE_PATH in r.json()["link"]
+    inv = client.get("/api/v1/accounts").json()["invites"]
+    assert inv and inv[0]["for"] == "night-shift" and inv[0]["link"]
+    assert client.post("/api/v1/accounts/invite", json={"username": "op"}, headers=csrf).status_code == 422
+    assert client.post("/api/v1/accounts/invite/revoke", json={"id": inv[0]["id"]}, headers=csrf).status_code == 200
+    assert client.post("/api/v1/accounts/delete", json={"username": "op"}, headers=csrf).status_code == 422   # not yourself
+
+    # A non-admin can look but not change anything, and never sees a link.
+    dash_auth.write_credential("viewer", "another long passphrase")
+    client.cookies.set(dash_auth.COOKIE, dash_auth.open_session("viewer", "127.0.0.1"))
+    viewer_csrf = {"X-HP-CSRF": dash_auth.csrf_token(client.cookies.get(dash_auth.COOKIE))}
+    assert client.get("/api/v1/accounts").json()["admin"] is False
+    assert client.post("/api/v1/accounts/invite", json={}, headers=viewer_csrf).status_code == 403

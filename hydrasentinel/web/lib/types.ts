@@ -293,3 +293,9 @@ export interface SummaryView {
   auth: { users: [string, number][]; passwords: [string, number][]; unique: number; probes: number; attempts: number; src_ips: number } | null;
 }
 
+/** /accounts: who can sign in, and open invites (links only for admins). */
+export interface Accounts {
+  me: string; admin: boolean; now: number;
+  users: { username: string; role: string; created: number; you: boolean; last_seen: number | null; online: boolean }[];
+  invites: { id: number; for: string | null; label: string | null; uses_left: number; expires: number; link: string | null }[];
+}

@@ -4,6 +4,7 @@
 // columns of the login DB, so nothing typed here can change data.
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
+import { AccountsPanel } from "@/components/Accounts";
 import { Empty, Loaded, PageHead, Panel } from "@/components/ui";
 import { api } from "@/lib/api";
 import type { QueryResult } from "@/lib/types";
@@ -28,6 +29,7 @@ export default function DatabasePage() {
   const run = useMutation({ mutationFn: (v: { sql: string; db: string }) => api.query(v.sql, v.db) });
   const go = (s = sql, d = db) => { setSql(s); setDb(d); run.mutate({ sql: s, db: d }); };
   const res = run.data && !run.data.error ? run.data : null;
+  const [tab, setTab] = useState<"sql" | "access">("sql");
 
   const download = () => {
     if (!res) return;
@@ -39,8 +41,12 @@ export default function DatabasePage() {
 
   return (
     <>
-      <PageHead title="Database" sub="Browse the tables and run read-only SQL. Only a single SELECT is accepted." />
-      <div className="grid g-main" style={{ gridTemplateColumns: "minmax(0, 1fr) 300px", alignItems: "start" }}>
+      <PageHead title="Database" sub="The capture data, read-only, and who can sign in to this dashboard." />
+      <div className="tabs" role="tablist">
+        <button role="tab" aria-selected={tab === "sql"} onClick={() => setTab("sql")}>SQL console</button>
+        <button role="tab" aria-selected={tab === "access"} onClick={() => setTab("access")}>Dashboard access</button>
+      </div>
+      {tab === "access" ? <AccountsPanel /> : <div className="grid g-main" style={{ gridTemplateColumns: "minmax(0, 1fr) 300px", alignItems: "start" }}>
         <div className="stack">
           <Panel title="Query" aside="⌘/Ctrl + Enter to run">
             <div className="row" style={{ marginBottom: 10 }}>
@@ -109,11 +115,8 @@ export default function DatabasePage() {
               </div>
             )}
           </Loaded>
-          <p className="muted small" style={{ margin: "16px 0 0" }}>
-            Operator accounts are still managed in the <a href="/">classic dashboard</a>.
-          </p>
         </Panel>
-      </div>
+      </div>}
     </>
   );
 }
