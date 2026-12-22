@@ -1,5 +1,5 @@
 // The pixel squid, the AI analyst's mark. Same picture as
-// hydrasentinel/pages/assistant.py SQUID: '#' ink, 'o' eye, '.' clear.
+// The pixel squid: '#' ink, 'o' eye, '.' clear.
 const SQUID = `
 ....####....
 ..########..

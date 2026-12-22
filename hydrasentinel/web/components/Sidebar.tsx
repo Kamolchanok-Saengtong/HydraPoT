@@ -75,7 +75,6 @@ export function Sidebar() {
               <span />
             </span>
           </label>
-          <a className="rail-link" href="/">Classic dashboard</a>
           <a className="rail-link" href="/_hp/logout">Sign out</a>
         </div>
       </nav>

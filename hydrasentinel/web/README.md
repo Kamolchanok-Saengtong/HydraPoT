@@ -1,6 +1,6 @@
 # HydraSentinel web (Next.js)
 
-The new dashboard. It shows the same data as the Dash dashboard, and every page
+HydraPoT's dashboard (v2.0.0 and later). Every page
 updates within about a second of an attacker typing a command. `PRODUCT.md` at the
 repo root says who it is for and the principles the design follows.
 
@@ -8,15 +8,15 @@ repo root says who it is for and the principles the design follows.
 
 ```
 browser ──https──> Caddy :8443 ──> FastAPI (api/api_server.py)
-                                    ├─ /app/        this app, static files from hydrasentinel/web/out
+                                    ├─ /            this app, static files from hydrasentinel/web/out
                                     ├─ /api/v1/...  data (operator cookie + CSRF header)
                                     ├─ /ws/events   one WebSocket: event / alert / status
-                                    └─ /            the classic Dash dashboard
+                                    └─ /_hp/login   sign-in page, rendered by the server
 ```
 
 - **No Node process in production.** `npm run build` writes a static export to
-  `out/`, and FastAPI serves it at `/app`. If `out/` is missing, `/app`
-  explains how to build it.
+  `out/`, and FastAPI serves it at `/`. If `out/` is missing, every page
+  explains how to build it. Old `/app/...` links redirect.
 - **Login** is the dashboard's existing login (`/_hp/login`). The browser never holds
   the API key: `/api/v1` accepts the operator session cookie, and writes also need
   the `X-HP-CSRF` header from `/_hp/session`.
@@ -29,7 +29,7 @@ browser ──https──> Caddy :8443 ──> FastAPI (api/api_server.py)
 ```bash
 cd hydrasentinel/web
 npm ci
-npm run build        # -> out/, served at https://localhost:8443/app/
+npm run build        # -> out/, served at https://localhost:8443/
 ```
 
 Restart the dashboard afterwards (`hp --dashboard-stop && hp --dashboard`).
@@ -38,7 +38,7 @@ Restart the dashboard afterwards (`hp --dashboard-stop && hp --dashboard`).
 
 ```bash
 hp --dashboard --foreground          # backend on 127.0.0.1:8050
-cd hydrasentinel/web && npm run dev                # http://localhost:3000/app/
+cd hydrasentinel/web && npm run dev                # http://localhost:3000/
 ```
 
 `next dev` forwards `/api`, `/ws`, `/_hp` and `/assets` to `HP_BACKEND`
@@ -58,7 +58,7 @@ cd hydrasentinel/web && npm run dev                # http://localhost:3000/app/
 | `lib/api.ts` | every request the app makes |
 | `lib/live.tsx` | the WebSocket and what each message refreshes |
 | `lib/types.ts` | the JSON shapes of `/api/v1` |
-| `lib/format.ts` | colours and labels, copied from `hydrasentinel/theme.py` |
+| `lib/format.ts` | colours and labels for agents, FI scores and tactics |
 | `components/` | sidebar, shared building blocks (`ui.tsx`), charts, the new-alert toast |
 
-Not ported yet: operator account management. Use the classic dashboard (`/`) for that.
+Operator accounts and invites are on the Database page, Dashboard access tab (`/api/v1/accounts`).

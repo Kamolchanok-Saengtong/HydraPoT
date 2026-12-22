@@ -1,6 +1,6 @@
 import type { NextConfig } from "next";
 
-// Production: a static export (web/out) that FastAPI serves at /app
+// Production: a static export (out/) that FastAPI serves at /
 // (api/api_server.py). Every page loads its data in the browser from /api/v1 and
 // /ws/events, so no Node process runs in production.
 //
@@ -11,7 +11,6 @@ const backend = process.env.HP_BACKEND ?? "http://127.0.0.1:8050";
 const isDev = process.env.NODE_ENV === "development";
 
 const config: NextConfig = {
-  basePath: "/app",
   trailingSlash: true,
   reactStrictMode: true,
   ...(isDev
@@ -20,7 +19,6 @@ const config: NextConfig = {
           return ["/api/:path*", "/ws/:path*", "/_hp/:path*", "/assets/:path*"].map((source) => ({
             source,
             destination: `${backend}${source}`,
-            basePath: false as const,
           }));
         },
       }

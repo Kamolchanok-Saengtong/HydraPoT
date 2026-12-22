@@ -1,12 +1,6 @@
 """
 api/api_server.py — FastAPI front door for HydraPoT's dashboard.
 
-Replaces Flask's dev server as the thing that actually listens on the
-network. Dash itself is completely untouched -- dash_app.server is still
-the exact same Flask app Dash always built; it's mounted here via a2wsgi
-rather than served directly. Every existing dashboard.py callback keeps
-working exactly as before, no callback changes, no async rewrite.
-
 What this file serves:
   /api/v1/*   the versioned REST contract -- see api/v1/, which owns it.
               Nothing under /api is unversioned any more; /api/<anything else>
@@ -14,8 +8,9 @@ What this file serves:
   /ws/events  WebSocket, poll-and-push (see the note above ws_events for why
               polling, not a live main.py hook)
   /docs       Swagger, re-themed to the dashboard's palette
-  /           the existing Dash app, unchanged, mounted last so it doesn't
-              swallow /api or /ws first
+  /assets/*   logo and favicon, open so the login page can show them
+  /           the dashboard: hydrasentinel/web's static export, mounted last
+              so it doesn't swallow /api or /ws first
 
 Run via `hp --dashboard` (hp.py's _serve_dashboard calls uvicorn on this file)
 or directly for testing:
@@ -30,12 +25,9 @@ from fastapi import FastAPI, Form, Request, WebSocket, WebSocketDisconnect
 from fastapi.openapi.docs import get_swagger_ui_html
 from fastapi.responses import (HTMLResponse, JSONResponse, RedirectResponse,
                                Response)
-from a2wsgi import WSGIMiddleware
-
-from hydrasentinel import app as dash_app
 from hydrasentinel import auth as dash_auth
 from hydrasentinel import login_page
-from hydrasentinel.theme import INK, PAPER, Y_400, Y_500
+from hydrasentinel.brand import INK, PAPER, Y_400, Y_500
 from core import storage
 
 # docs_url=None disables FastAPI's default (blue) /docs route so the
@@ -52,7 +44,7 @@ def _warm():
     warm_caches(background=True)
 
 # Swagger UI ships blue by default; this overrides just the color-bearing
-# rules with HydraPoT's real palette (hydrasentinel/theme.py), not a copy of it.
+# rules with HydraPoT's palette (hydrasentinel/brand.py), not a copy of it.
 _SWAGGER_THEME_CSS = f"""
 <style>
   body {{ background: {PAPER}; }}
@@ -79,7 +71,7 @@ async def hydrapot_docs():
 # ── REST ─────────────────────────────────────────────────────────────────
 # Five unversioned routes used to sit here -- /api/stats, /api/sessions,
 # /api/sessions/{id}, /api/windows, /api/feed. Removed: nothing referenced
-# them (the Dash dashboard calls hydrasentinel/data.py directly, not over HTTP) and
+# them and
 # /api/v1 answers all five, with a version contract they never had:
 #
 #   /api/stats            -> /api/v1/health
@@ -137,7 +129,6 @@ def _health():
 
 
 def _status_msg(components):
-    # "components" is for the Next.js dashboard; Dash only reads "type".
     return {"type": "status", "components": components}
 
 
@@ -284,8 +275,8 @@ def _replacement_for(path: str):
 def api_fallback(rest: str):
     """Anything under /api/ that no route above claimed.
 
-    Without this, Dash's mount catches it and returns the dashboard's HTML with
-    200 -- so a typo'd path or a retired endpoint looks like success to a client
+    Without this, the dashboard's mount at / answers it with HTML --
+    so a typo'd path or a retired endpoint looks like success to a client
     that then tries to parse HTML as JSON. Registered after every real route and
     before the mount, so it only ever sees genuine misses.
     """
@@ -303,7 +294,7 @@ def api_fallback(rest: str):
 
 
 # ── Operator login ───────────────────────────────────────────────────────
-# ONE gate for the whole operator surface: the Dash UI, /docs, and the
+# ONE gate for the whole operator surface: the dashboard, /docs, and the
 # Database page's SQL console. Attached as middleware rather than as a
 # dependency per route, for the same reason api/v1 attaches its key check to
 # the router rather than to each endpoint -- a page added later is protected
@@ -365,11 +356,11 @@ def _set_session_cookie(response: Response, value: str, request: Request):
 
 
 def _wants_html(request: Request) -> bool:
-    """A browser navigation, as opposed to Dash's own fetch() calls.
+    """A browser navigation, as opposed to the dashboard's own fetch() calls.
 
     The distinction decides 302-to-login versus 401: a redirect is what the
-    operator wants in the address bar, and JSON is the only thing Dash's
-    callback endpoint can do anything sensible with.
+    operator wants in the address bar, and JSON is the only thing a fetch()
+    can do anything sensible with.
     """
     return "text/html" in request.headers.get("accept", "")
 
@@ -574,7 +565,7 @@ async def logout_submit(request: Request, csrf_token: str = Form("")):
 
 @api.get("/_hp/session", include_in_schema=False)
 async def operator_session(request: Request):
-    """Who is signed in, for the Next.js dashboard at /app.
+    """Who is signed in, for the dashboard.
 
     Behind the operator middleware like every page, so reaching it at all means
     the session is valid. Returns the CSRF token the app must send as
@@ -586,22 +577,41 @@ async def operator_session(request: Request):
             "csrf": dash_auth.csrf_token(cookie)}
 
 
-# ── The Next.js dashboard (hydrasentinel/web), static files at /app ──────
-# `npm run build` in hydrasentinel/web writes a static export to its out/. Every page loads
-# its data from /api/v1 and /ws/events in the browser, so there is no Node
-# process to run in production: this mount is the whole deployment, and the
-# operator middleware above gates it like every other page.
-WEB_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "hydrasentinel", "web", "out")
+# ── The dashboard ───────────────────────────────────────────────────────
+# `npm run build` in hydrasentinel/web writes a static export to its out/. Every
+# page loads its data from /api/v1 and /ws/events in the browser, so there is
+# no Node process in production: these mounts are the whole deployment, and
+# the operator middleware above gates them like everything else.
+from fastapi.staticfiles import StaticFiles  # noqa: E402
+
+_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+WEB_DIR = os.path.join(_ROOT, "hydrasentinel", "web", "out")
+api.mount("/assets", StaticFiles(directory=os.path.join(_ROOT, "assets")), name="assets")
+
+
+@api.get("/favicon.ico", include_in_schema=False)
+async def favicon():
+    from fastapi.responses import FileResponse
+    return FileResponse(os.path.join(_ROOT, "assets", "favicon.ico"))
+
+
+@api.get("/favicon.ico", include_in_schema=False)
+async def favicon():
+    from fastapi.responses import FileResponse
+    return FileResponse(os.path.join(_ROOT, "assets", "favicon.ico"))
+
+
+@api.get("/app{rest:path}", include_in_schema=False)
+async def old_app_path(rest: str = ""):
+    """v1 served the new dashboard under /app; keep those bookmarks working."""
+    return RedirectResponse("/" + rest.lstrip("/"), status_code=308)
+
+
 if os.path.isdir(WEB_DIR):
-    from fastapi.staticfiles import StaticFiles
-    api.mount("/app", StaticFiles(directory=WEB_DIR, html=True), name="web")
+    api.mount("/", StaticFiles(directory=WEB_DIR, html=True), name="web")
 else:
-    @api.get("/app{rest:path}", include_in_schema=False)
+    @api.get("/{rest:path}", include_in_schema=False)
     async def web_not_built(rest: str = ""):
-        return HTMLResponse("<p>The new dashboard is not built yet. Run "
+        return HTMLResponse("<p>The dashboard is not built yet. Run "
                             "<code>npm ci &amp;&amp; npm run build</code> in <code>hydrasentinel/web/</code>, "
                             "then restart the dashboard.</p>", status_code=503)
-
-
-# ── Mount Dash last -- catches everything /api and /ws don't ─────────────
-api.mount("/", WSGIMiddleware(dash_app.server))

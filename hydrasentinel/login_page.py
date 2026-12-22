@@ -1,19 +1,16 @@
 """
 hydrasentinel/login_page.py — the sign-in, sign-out and no-account pages.
 
-PLAIN HTML, NOT DASH, on purpose. A Dash login page would need the session gate
-to let `/_dash-update-component` through so the form's callbacks could fire --
-and that endpoint is what serves every chart's data. The gate would have a hole
-in exactly the shape of the thing it protects. Hand-written HTML has no
-callbacks, so the gate stays closed around the whole Dash app.
+Plain server-rendered HTML, not a page of the web app, on purpose: the app is
+behind the session gate, and a login page that needed the app's own files or
+API calls would need holes in that gate. This page needs only /assets/.
 
-Colors are imported from hydrasentinel/theme.py rather than restated, so the login
-page cannot drift from the dashboard it fronts.
+Colours come from hydrasentinel/brand.py, shared with /docs.
 """
 from html import escape
 
-from hydrasentinel.theme import (CARD, CRITICAL, INK, INK_3, PAPER, SIDEBAR_BG,
-                           SIDEBAR_FG, Y_50, Y_300, Y_400, Y_500, Y_700)
+from hydrasentinel.brand import (CARD, CRITICAL, INK, INK_3, PAPER, SIDEBAR_BG,
+                                 SIDEBAR_FG, Y_50, Y_300, Y_400, Y_500, Y_700)
 
 
 def _attr(value) -> str:

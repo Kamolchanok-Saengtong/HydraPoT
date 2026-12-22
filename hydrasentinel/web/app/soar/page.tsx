@@ -1,7 +1,7 @@
 "use client";
 // Response (SOAR): what HydraPoT is connected to, whether each connection is
 // live, and exactly what it carries. Same data as the Dash page
-// (hydrasentinel/pages/response.py soar_status).
+// (api/services/soar.py soar_status).
 import { useQuery } from "@tanstack/react-query";
 import { Fresh, Loaded, PageHead, Stat } from "@/components/ui";
 import { api } from "@/lib/api";

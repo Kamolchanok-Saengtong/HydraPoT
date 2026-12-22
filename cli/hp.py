@@ -157,16 +157,9 @@ def _serve_dashboard(host, port, debug):
     logging.getLogger("werkzeug").setLevel(logging.ERROR)
     logging.getLogger("uvicorn.access").setLevel(logging.ERROR)
 
-    # FastAPI (api_server.py) is now what actually listens on the socket --
-    # Dash/Flask is mounted underneath it, completely unchanged (still the
-    # same dash_app.server, still every existing callback as-is). This is
-    # what gives the dashboard real /api/* REST endpoints and a real
-    # /ws/events WebSocket alongside the same Dash UI.
-    #
-    # uvicorn's own thread pool is what a2wsgi dispatches the mounted Flask
-    # app onto, same role threaded=True played for Flask's own dev server
-    # before this change (the Threat Intel "Generate Intelligence" button's
-    # ~11s regex extraction must not block every other request).
+    # FastAPI (api_server.py) serves the API, /ws/events and the built web
+    # dashboard. Sync endpoints run on uvicorn's thread pool, so a slow one
+    # (IOC extraction takes seconds on a big capture) never blocks the rest.
     import uvicorn
     uvicorn.run("api.api_server:api", host=host, port=port, reload=debug)
 

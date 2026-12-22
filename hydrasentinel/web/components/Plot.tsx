@@ -1,6 +1,6 @@
 "use client";
-// Renders a Plotly figure exactly as dcc.Graph does: the backend builds the
-// figure with the Dash page's own code, this only draws it.
+// Draws a Plotly figure (only the world map uses it), loaded on demand so
+// pages without a map never download Plotly.
 import { useEffect, useRef } from "react";
 
 export type Figure = { data: object[]; layout: Record<string, unknown> };

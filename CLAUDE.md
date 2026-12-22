@@ -17,8 +17,8 @@ hp --init                            # wizard -> config.yaml
 docker compose up -d cowrie          # or docker-compose; start Cowrie only
 hp --router                          # train + approve the Honey Router (smart_router mode)
 hp --run                             # honeypot on honeypot.port (2223)
+cd hydrasentinel/web && npm ci && npm run build && cd -   # the dashboard's static files
 hp --dashboard-passwd && hp --dashboard   # https://localhost:8443
-cd hydrasentinel/web && npm ci && npm run build        # new dashboard at https://localhost:8443/app/
 ```
 
 `hp --run` runs `cli/preflight.py` first and refuses to start with a list of
@@ -48,8 +48,8 @@ cloud key, Ollama down).
 | `core/snapshot.py`, `plugins/image_snapshot.py` | the OS identity read from the real Docker image |
 | `core/storage.py` | SQLite: sessions, commands, health heartbeats |
 | `api/` | FastAPI REST API (`/api/v1`) and the AI analyst |
-| `hydrasentinel/` | the dashboard: Dash pages (`pages/`), operator login (`auth.py`) |
-| `hydrasentinel/web/` | the Next.js dashboard, a static export served at `/app` (see its `README.md`); `PRODUCT.md` is who it is for |
+| `hydrasentinel/` | the dashboard's Python side: operator login (`auth.py`, `login_page.py`), cached data (`data.py`) |
+| `hydrasentinel/web/` | the dashboard itself: Next.js, a static export served at `/` (see its `README.md`); `PRODUCT.md` is who it is for |
 | `threat_intel/` | MITRE ATT&CK mapping, IOC extraction, detections, alert sweeper |
 | `config.yaml` | the single source of truth for the fake machine and the agents |
 

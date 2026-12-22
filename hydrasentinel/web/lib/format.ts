@@ -1,7 +1,7 @@
 // Labels and colours, copied from the Dash dashboard so a value looks the same in
 // both while they run side by side:
-//   FI_*, AGENT_*      hydrasentinel/theme.py (FI labels from prompt/fi_manager.py)
-//   TACTIC_*           hydrasentinel/pages/mitre.py MITRE_STAGES / TACTIC_ORDER
+//   FI_*, AGENT_*      FI labels from prompt/fi_manager.py
+//   TACTIC_*           ATT&CK's own tactic order
 
 export const COLORS = {
   ink: "#171512",

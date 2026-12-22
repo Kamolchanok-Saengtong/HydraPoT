@@ -1,15 +1,11 @@
 """
-hydrasentinel/data.py — dashboard-facing data-access/cache layer (Dash has no
-st.cache_data, so this is a simple TTL cache).
+hydrasentinel/data.py — the dashboard's data access, behind a simple TTL cache.
 
 THIN on purpose: this module only fetches and caches raw rows from
 storage.py. It does not compute security summaries or costs — those live in
 threat_intel/aggregator.py and hydrasentinel/cost.py respectively, imported by the
-pages that need them.
+API services that need them.
 """
-import functools
-import ipaddress
-import threading
 import time
 
 import pandas as pd
@@ -43,12 +39,6 @@ FEED_TTL = 4.0    # feed is cheap, so it can stay near-real-time
 
 _feed_cache = {}   # instance key ("all" or sensor name) -> (rows, fetched_at)
 
-# Rendered pages, keyed by everything they depend on -> (component, built_at).
-# Kept to the same TTL as the data caches: a page built from a snapshot of the
-# data is valid for exactly as long as that snapshot is, so this adds no
-# staleness beyond what the dashboard already had.
-PAGE_TTL = TTL
-_page_cache = {}
 
 
 def _db_version() -> int:
@@ -67,52 +57,6 @@ def _db_version() -> int:
             conn.close()
     except Exception:
         return 0
-
-
-def _cached_page(key, build):
-    """Serve an already-rendered page instead of rebuilding it.
-
-    Switching pages rebuilt every Plotly figure and Dash component from
-    scratch — ~550ms for the Summary page — even when nothing behind it had
-    changed. Profiling showed the cost is figure/component construction
-    (26% plotly, 39% Dash components), not the data query, so the only real
-    fix is to not rebuild at all.
-
-    The live terminal is deliberately NOT frozen by this: it has its own 5s
-    callback writing into live-feed-wrap, which replaces the feed inside
-    whatever page is on screen, cached or not."""
-    now = time.time()
-    ver = _db_version()
-    hit = _page_cache.get(key)
-    if hit is not None and hit[2] == ver:
-        if (now - hit[1]) < PAGE_TTL:
-            return hit[0]
-        # Same data, just older than the TTL: show it now and rebuild behind
-        # it. Waiting for the rebuild made the first click after a pause cost ~3s.
-        with _rebuild_lock:
-            start = key not in _rebuilding
-            _rebuilding.add(key)
-        if start:
-            threading.Thread(target=_rebuild_page, args=(key, build, ver),
-                             daemon=True).start()
-        return hit[0]
-    page = build()
-    _page_cache[key] = (page, now, ver)
-    return page
-
-
-_rebuilding = set()
-_rebuild_lock = threading.Lock()
-
-
-def _rebuild_page(key, build, ver):
-    try:
-        _page_cache[key] = (build(), time.time(), ver)
-    except Exception as e:
-        print(f"[dashboard] background rebuild of {key!r} failed: {type(e).__name__}: {e}")
-    finally:
-        with _rebuild_lock:
-            _rebuilding.discard(key)
 
 
 def load_feed_rows(instance=None, limit=None):
@@ -278,7 +222,6 @@ def clear_caches():
     _cache["auth_ts"] = 0
     _cache["raw_rows_ts"] = 0
     _feed_cache.clear()
-    _page_cache.clear()
     _overview_cache.clear()
     _detect_cache.clear()
     _session_cmd_cache.clear()
@@ -369,11 +312,9 @@ def load_raw_session_rows() -> list:
 # The definition of "real attacker traffic" now lives in storage.py, so every
 # layer that reads rows gets the same answer. It started here, which is why
 # /export and /threats/iocs never had it -- they do not import the dashboard.
-# Re-exported under the old names; hydrasentinel/pages/summary.py imports them from here.
 from core.storage import (EXPERIMENT_SRC_PREFIXES, EXPERIMENT_SRC_EXACT,   # noqa: E402
                      HARNESS_TOKEN_MAXLEN as _HARNESS_TOKEN_MAXLEN,
-                     is_experiment_ip as _is_experiment_ip,
-                     is_experiment_row, real_rows, _is_non_routable)
+                     is_experiment_row, _is_non_routable)
 
 
 def drop_experiment_rows(df: pd.DataFrame) -> pd.DataFrame:

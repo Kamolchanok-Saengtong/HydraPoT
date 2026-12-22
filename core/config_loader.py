@@ -393,7 +393,7 @@ class DashboardAuthCfg:
     open_paths: list = field(default_factory=lambda: [
         r"^/_hp/(?:login|logout)$",
         r"^/assets/",
-        r"^/_favicon\.ico$",
+        r"^/favicon\.ico$",
         # The whole machine surface, not just /api/v1. Everything under /api
         # is either v1 -- which has its OWN gate (api/auth.py's X-API-Key), so
         # a SIEM never needs a browser cookie -- or an error telling a client

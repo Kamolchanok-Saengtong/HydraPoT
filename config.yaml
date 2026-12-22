@@ -106,7 +106,7 @@ dashboard:
     open_paths:
     - ^/_hp/(?:login|logout)$
     - ^/assets/
-    - ^/_favicon\.ico$
+    - ^/favicon\.ico$
     - ^/api(?:/|$)
     - ^/(?:docs|redoc|openapi\.json)$
 

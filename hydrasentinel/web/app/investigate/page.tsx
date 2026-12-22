@@ -4,6 +4,7 @@
 // with the selected case open beside it. ?alert=<key> selects one on arrival.
 // Keys: j / k move, a acknowledges, c closes, o reopens.
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useSince } from "../providers";
 import { useAnalyst } from "@/components/AiWidget";
@@ -213,7 +214,7 @@ function CaseDetail({ c, change, onSession, onSource }: { c: Case; change: Chang
           <h3>ATT&CK story</h3>
           <div className="chips" style={{ marginBottom: 8 }}>{v.tactics.slice().sort((x, y) => tacticRank(x) - tacticRank(y)).map((t) => <Tactic key={t} name={t} />)}</div>
           <div className="chips">{v.techniques.map((t) => (
-            <a key={t.id} className="chip" href={`/app/mitre/?t=${encodeURIComponent(t.id)}`}><span className="tech">{t.id}</span> {t.name}</a>))}</div>
+            <Link key={t.id} className="chip" href={`/mitre/?t=${encodeURIComponent(t.id)}`}><span className="tech">{t.id}</span> {t.name}</Link>))}</div>
         </div>
       )}
 
