@@ -11,13 +11,13 @@
 // reconnects with backoff and refreshes everything once it is back, so nothing
 // typed while it was away is missed.
 import { useQueryClient } from "@tanstack/react-query";
-import { createContext, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import type { Alert, Component, LiveCommand } from "./types";
 
 const BUFFER = 500;
 const REFRESH_MS = 4000;
-const COMMAND_QUERIES = [["overview"], ["series"], ["feed"], ["sessions"], ["queue"], ["mitre"], ["iocs"], ["source"]];
-const ALERT_QUERIES = [["alerts"], ["investigation"], ["detections"]];
+const COMMAND_QUERIES = [["views"], ["overview"], ["series"], ["feed"], ["sessions"], ["queue"], ["mitre"], ["iocs"], ["source"]];
+const ALERT_QUERIES = [["views"], ["alerts"], ["investigation"], ["detections"]];
 
 export type LinkState = "connecting" | "live" | "reconnecting";
 
@@ -49,7 +49,15 @@ export function LiveProvider({ children }: { children: React.ReactNode }) {
   const [commands, setCommands] = useState<LiveCommand[]>([]);
   const [components, setComponents] = useState<Component[] | null>(null);
   const [lastAlert, setLastAlert] = useState<Alert | null>(null);
-  const [paused, setPaused] = useState(false);
+  const [paused, setPausedState] = useState(false);
+  const pausedRef = useRef(false);
+  // Auto-refresh off: the socket keeps streaming, pages stop reloading.
+  // Turning it back on catches every page up at once.
+  const setPaused = useCallback((p: boolean) => {
+    pausedRef.current = p;
+    setPausedState(p);
+    if (!p) qc.invalidateQueries();
+  }, [qc]);
   const pending = useRef<Set<string>>(new Set());
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -65,6 +73,7 @@ export function LiveProvider({ children }: { children: React.ReactNode }) {
       pending.current.clear();
     };
     const refresh = (keys: string[][]) => {
+      if (pausedRef.current) return;
       for (const k of keys) pending.current.add(k[0]);
       timer.current ??= setTimeout(flush, REFRESH_MS);
     };
@@ -119,7 +128,7 @@ export function LiveProvider({ children }: { children: React.ReactNode }) {
 
   const value = useMemo(
     () => ({ state, commands, components, lastAlert, paused, setPaused }),
-    [state, commands, components, lastAlert, paused],
+    [state, commands, components, lastAlert, paused, setPaused],
   );
   return <LiveContext.Provider value={value}>{children}</LiveContext.Provider>;
 }

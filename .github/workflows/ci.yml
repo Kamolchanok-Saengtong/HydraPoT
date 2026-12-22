@@ -65,7 +65,7 @@ jobs:
       - name: The export has every page
         run: |
           test -f out/index.html
-          for p in live investigate intel mitre soar database assistant; do test -f "out/$p/index.html"; done
+          for p in live investigate intel mitre soar database; do test -f "out/$p/index.html"; done
 
   dashboard-boot:
     # Catches what deptry can't: an import that resolves but fails at runtime

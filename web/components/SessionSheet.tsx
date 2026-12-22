@@ -1,93 +1,123 @@
 "use client";
-// One attacker session in full: who, how long, what they typed, which agent
-// answered each command, ATT&CK mapping, indicators and detections.
+// Drill-down panels: one attacker session, or one source address, in full.
+// Reachable from any page through useDrilldown(); one panel at a time, and the
+// panels link to each other (session -> its source -> its other sessions).
 import { useQuery } from "@tanstack/react-query";
-import { useState } from "react";
+import Link from "next/link";
+import { useCallback, useState } from "react";
 import { api } from "@/lib/api";
-import { duration, num } from "@/lib/format";
-import { Agent, Empty, Fact, Fi, Loaded, Severity, Sheet, Tactic } from "./ui";
+import { agentColor, agentLabel, duration, num } from "@/lib/format";
+import { Agent, Empty, Fact, Fi, Loaded, Severity, Sheet, StateTag, Tactic } from "./ui";
+
+function TermReplay({ s }: { s: import("@/lib/types").SessionDetail }) {
+  return (
+    <div className="term">
+      <div className="term-bar">
+        <i style={{ background: "#ff6b5f" }} /><i style={{ background: "#f5b21b" }} /><i style={{ background: "#3fc56b" }} />
+        <span className="grow">{s.src_ip} · {s.command_count} commands</span>
+        <span>{s.first_seen?.slice(0, 10)}</span>
+      </div>
+      <div className="term-body" style={{ maxHeight: 420 }}>
+        {s.commands.length === 0 && <div className="term-empty">Logged in, typed nothing.</div>}
+        {s.commands.map((c) => (
+          <div key={c.sequence} className="term-line" style={{ gridTemplateColumns: "4.5rem minmax(0,1fr) auto" }}>
+            <span className="ts">{c.timestamp?.slice(11, 19)}</span>
+            <span className="cmd"><span className="term-prompt">$ </span>{c.command}</span>
+            <span style={{ display: "inline-flex", gap: 8, alignItems: "baseline" }}>
+              {c.technique_id && <span style={{ color: "#f6cf5c" }} title={c.technique ?? ""}>{c.technique_id}</span>}
+              <span style={{ color: agentColor(c.operational?.agent) }} title={agentLabel(c.operational?.agent)}>●</span>
+            </span>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
 
 export function SessionSheet({ id, onClose, onSource }: { id: string; onClose: () => void; onSource?: (ip: string) => void }) {
   const q = useQuery({ queryKey: ["session", id], queryFn: () => api.session(id) });
   return (
     <Sheet onClose={onClose} label={`Session ${id}`}>
-      <div className="mono muted" style={{ fontSize: "0.72rem" }}>SESSION</div>
-      <h2 style={{ fontSize: "1.3rem", paddingRight: 48 }} className="mono">{id}</h2>
-      <Loaded q={q}>
+      <div className="sheet-kicker">Attacker session</div>
+      <h2 className="mono">{id}</h2>
+      <Loaded q={q} h={300}>
         {(s) => (
           <>
             <div className="facts">
               <Fact label="Source">
-                {onSource ? <button className="chip" onClick={() => onSource(s.src_ip)}>{s.src_ip}</button> : s.src_ip}
+                {onSource ? <button className="link-btn mono" onClick={() => onSource(s.src_ip)}>{s.src_ip}</button> : <span className="mono">{s.src_ip}</span>}
               </Fact>
               <Fact label="Commands">{num(s.command_count)}</Fact>
               <Fact label="Duration">{duration(s.duration_s)}</Fact>
-              <Fact label="First seen">{s.first_seen}</Fact>
-              <Fact label="Peak FI"><Fi score={s.operational?.max_fi_score} /></Fact>
-              <Fact label="Avg latency">{s.operational ? `${Math.round(s.operational.avg_latency_ms)} ms` : "—"}</Fact>
+              <Fact label="Started">{s.first_seen?.slice(5, 16)}</Fact>
+              <Fact label="Highest impact"><Fi score={s.operational?.max_fi_score} /></Fact>
+            </div>
+
+            {s.alerts?.length > 0 && (
+              <div className="sheet-section">
+                <h3>Alerts on this session</h3>
+                <div className="stack" style={{ gap: 6 }}>
+                  {s.alerts.map((a) => (
+                    <Link key={a.alert_key} className="alert-item panel" style={{ padding: "10px 12px" }} href={`/investigate/?alert=${encodeURIComponent(a.alert_key)}`}>
+                      <Severity value={a.severity} /><span className="t">{a.title ?? a.alert_rule}</span><StateTag state={a.state} />
+                    </Link>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            <div className="sheet-section">
+              <h3>What they typed <small>● colour = agent that answered</small></h3>
+              <TermReplay s={s} />
             </div>
 
             {s.mitre?.tactics?.length > 0 && (
-              <>
-                <div className="section">ATT&CK</div>
+              <div className="sheet-section">
+                <h3>ATT&CK</h3>
                 <div className="chips" style={{ marginBottom: 8 }}>{s.mitre.tactics.map((t) => <Tactic key={t} name={t} />)}</div>
                 <div className="chips">
                   {s.mitre.techniques.map((t) => (
-                    <a key={t.technique_id} className="chip" href={t.url} target="_blank" rel="noreferrer" title={t.name}>
-                      {t.technique_id} · {t.name}
-                    </a>
+                    <Link key={t.technique_id} className="chip" href={`/mitre/?t=${encodeURIComponent(t.technique_id)}`} title={t.tactic}>
+                      <span className="tech">{t.technique_id}</span> {t.name}
+                    </Link>
                   ))}
                 </div>
-              </>
+              </div>
             )}
 
-            <div className="section">Agents</div>
-            <div className="chips">
-              {Object.entries(s.operational?.agents_used ?? {}).map(([a, n]) => (
-                <span key={a} className="chip"><Agent name={a} /> × {n}</span>
-              ))}
+            {s.detections.length > 0 && (
+              <div className="sheet-section">
+                <h3>Detections</h3>
+                <div className="stack" style={{ gap: 8 }}>
+                  {s.detections.map((d) => (
+                    <div key={d.detection_id} className="fact" style={{ border: "1.5px solid var(--line-strong)", borderRadius: 9 }}>
+                      <div className="row" style={{ gap: 8 }}>
+                        <Severity value={d.severity} /> <b>{d.title}</b>
+                        <span className="muted mono small" style={{ marginLeft: "auto" }}>{d.detection_rule}</span>
+                      </div>
+                      <div className="muted small" style={{ marginTop: 4 }}>{d.reason}</div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            <div className="sheet-section">
+              <h3>Indicators</h3>
+              {s.iocs.length ? (
+                <div className="chips">{s.iocs.map((i) => <span key={i.type + i.value} className="chip"><span className="muted">{i.type}</span> <span className="mono wrap-any">{i.value}</span></span>)}</div>
+              ) : <Empty>No indicators extracted from this session.</Empty>}
             </div>
 
-            <div className="section">Commands</div>
-            {s.commands.length ? (
-              <div className="table-wrap">
-                <table className="data">
-                  <thead><tr><th>#</th><th>Time</th><th>Command</th><th>FI</th><th>Agent</th><th>Technique</th></tr></thead>
-                  <tbody>
-                    {s.commands.map((c) => (
-                      <tr key={c.sequence}>
-                        <td className="num">{c.sequence}</td>
-                        <td className="mono" style={{ whiteSpace: "nowrap" }}>{c.timestamp?.slice(11)}</td>
-                        <td className="cmd">{c.command}</td>
-                        <td><Fi score={c.operational?.fi_score} /></td>
-                        <td style={{ whiteSpace: "nowrap" }}><Agent name={c.operational?.agent} /></td>
-                        <td className="mono">{c.technique_id ?? ""}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            ) : <Empty>No commands recorded.</Empty>}
-
-            <div className="section">Indicators</div>
-            {s.iocs.length ? (
-              <div className="chips">{s.iocs.map((i) => <span key={i.type + i.value} className="chip" title={i.type}>{i.type}: {i.value}</span>)}</div>
-            ) : <Empty>No indicators extracted.</Empty>}
-
-            <div className="section">Detections</div>
-            {s.detections.length ? (
-              <div className="stack" style={{ gap: 8 }}>
-                {s.detections.map((d) => (
-                  <div key={d.detection_id} className="fact">
-                    <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
-                      <Severity value={d.severity} /> <strong style={{ fontSize: "0.86rem" }}>{d.title}</strong>
-                      <span className="muted mono" style={{ marginLeft: "auto", fontSize: "0.66rem" }}>{d.bucket}</span>
-                    </div>
-                    <div className="muted" style={{ fontSize: "0.78rem", marginTop: 4 }}>{d.reason}</div>
-                  </div>
+            <div className="sheet-section">
+              <h3>Who answered</h3>
+              <div className="chips">
+                {Object.entries(s.operational?.agents_used ?? {}).map(([a, n]) => (
+                  <span key={a} className="chip"><Agent name={a} /> <b className="num">{n}</b></span>
                 ))}
+                {s.operational && <span className="chip">avg {Math.round(s.operational.avg_latency_ms)} ms</span>}
               </div>
-            ) : <Empty>No detections for this session.</Empty>}
+            </div>
           </>
         )}
       </Loaded>
@@ -99,32 +129,41 @@ export function SourceSheet({ ip, onClose, onSession }: { ip: string; onClose: (
   const q = useQuery({ queryKey: ["source", ip], queryFn: () => api.source(ip) });
   return (
     <Sheet onClose={onClose} label={`Source ${ip}`}>
-      <div className="mono muted" style={{ fontSize: "0.72rem" }}>SOURCE ADDRESS</div>
-      <h2 style={{ fontSize: "1.3rem" }} className="mono">{ip}</h2>
-      <Loaded q={q}>
+      <div className="sheet-kicker">Source address</div>
+      <h2 className="mono">{ip}</h2>
+      <Loaded q={q} h={260}>
         {(s) => (
           <>
             <div className="facts">
               {Object.entries(s.summary).map(([k, v]) => <Fact key={k} label={k.replace(/_/g, " ")}>{String(v ?? "—")}</Fact>)}
             </div>
-            <p className="muted" style={{ fontSize: "0.8rem" }}>{s.note}</p>
+            {s.note && <p className="muted small">{s.note}</p>}
             {s.tactics.length > 0 && <div className="chips">{s.tactics.map((t) => <Tactic key={t} name={t} />)}</div>}
-            <div className="section">Sessions</div>
-            <div className="table-wrap">
-              <table className="data">
-                <thead><tr><th>Session</th><th>Commands</th><th>First seen</th><th>Last seen</th></tr></thead>
-                <tbody>
-                  {s.sessions.map((x) => (
-                    <tr key={x.session_id} className="clickable" onClick={() => onSession(x.session_id)}>
-                      <td className="mono">{x.session_id}</td>
-                      <td className="num">{x.commands}</td>
-                      <td className="mono">{x.first_seen}</td>
-                      <td className="mono">{x.last_seen}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+            <div className="sheet-section">
+              <h3>Sessions <small>click to open</small></h3>
+              <div className="table-wrap inset">
+                <table className="t">
+                  <thead><tr><th>Session</th><th className="r">Commands</th><th>Started</th><th>Last seen</th></tr></thead>
+                  <tbody>
+                    {s.sessions.map((x) => (
+                      <tr key={x.session_id} className="click" tabIndex={0} onClick={() => onSession(x.session_id)}
+                        onKeyDown={(e) => e.key === "Enter" && onSession(x.session_id)}>
+                        <td className="id">{x.session_id}</td>
+                        <td className="r num">{x.commands}</td>
+                        <td className="nowrap">{x.first_seen?.slice(5, 16)}</td>
+                        <td className="nowrap">{x.last_seen?.slice(5, 16)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
             </div>
+            {s.iocs.length > 0 && (
+              <div className="sheet-section">
+                <h3>Indicators</h3>
+                <div className="chips">{s.iocs.map((i) => <span key={i.type + i.value} className="chip"><span className="muted">{i.type}</span> <span className="mono wrap-any">{i.value}</span></span>)}</div>
+              </div>
+            )}
           </>
         )}
       </Loaded>
@@ -135,14 +174,15 @@ export function SourceSheet({ ip, onClose, onSession }: { ip: string; onClose: (
 /** Open a session or a source from anywhere on a page; one sheet at a time. */
 export function useDrilldown() {
   const [open, setOpen] = useState<{ kind: "session" | "source"; id: string } | null>(null);
+  const close = useCallback(() => setOpen(null), []);
   const sheet = open?.kind === "session" ? (
-    <SessionSheet id={open.id} onClose={() => setOpen(null)} onSource={(ip) => setOpen({ kind: "source", id: ip })} />
+    <SessionSheet key={open.id} id={open.id} onClose={close} onSource={(ip) => setOpen({ kind: "source", id: ip })} />
   ) : open?.kind === "source" ? (
-    <SourceSheet ip={open.id} onClose={() => setOpen(null)} onSession={(id) => setOpen({ kind: "session", id })} />
+    <SourceSheet key={open.id} ip={open.id} onClose={close} onSession={(id) => setOpen({ kind: "session", id })} />
   ) : null;
   return {
     sheet,
-    openSession: (id: string) => setOpen({ kind: "session", id }),
-    openSource: (ip: string) => setOpen({ kind: "source", id: ip }),
+    openSession: useCallback((id: string) => setOpen({ kind: "session", id }), []),
+    openSource: useCallback((ip: string) => setOpen({ kind: "source", id: ip }), []),
   };
 }

@@ -267,3 +267,28 @@ export interface SoarStatus {
   canary_on: boolean; canary_port: number; canary_trips: number;
   n_active: number;
 }
+
+/** /views/assistant: whether the AI analyst is configured, and what to suggest. */
+export interface AssistantInfo { available: boolean; greeting: string | null; unavailable: string | null; suggestions: string[] }
+
+/** /views/summary: everything the Overview page shows, computed like the Dash Summary. */
+export interface SummaryView {
+  window: string;
+  sensors: number;
+  any_data: boolean;
+  empty_window?: boolean;
+  range_note: string | null;
+  overview: Overview;
+  no_data?: { total: number; ssh: number };
+  map: { figure: { data: unknown[]; layout: Record<string, unknown> }; geolocated: number; message: string | null };
+  alerts: { counts: Record<string, number>; open: Alert[]; more: number };
+  high_impact: number;
+  commands: number;
+  savings: {
+    cloud_saved_usd: number; cloud_avoided_pct: number; energy_saved_thb: number; energy_avoided_pct: number;
+    n_total: number; n_cloud: number; n_switches: number;
+  };
+  intel: { band: string; agent: string; commands: number; pct: number; agent_label: string; color: string }[];
+  agents: { legend: { label: string; color: string; pct: number }[]; sessions: number };
+  auth: { users: [string, number][]; passwords: [string, number][]; unique: number; probes: number; attempts: number; src_ips: number } | null;
+}

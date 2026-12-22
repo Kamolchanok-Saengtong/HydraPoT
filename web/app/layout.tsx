@@ -1,28 +1,27 @@
 import type { Metadata } from "next";
-import { Inter, JetBrains_Mono } from "next/font/google";
-import { Sidebar } from "@/components/Sidebar";
+import { AiWidgetHost } from "./ai-host";
 import { Providers } from "./providers";
 import "./globals.css";
 
-// Self-hosted at build time: the dashboard makes no request to Google at runtime.
-const inter = Inter({ subsets: ["latin"], variable: "--font-inter", display: "swap" });
-const mono = JetBrains_Mono({ subsets: ["latin"], variable: "--font-mono-jb", display: "swap" });
-
 export const metadata: Metadata = {
   title: "HydraSentinel",
-  description: "HydraPoT honeypot monitoring",
+  description: "HydraPoT honeypot console",
   robots: { index: false, follow: false },
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en" className={`${inter.variable} ${mono.variable}`}>
+    <html lang="en">
+      <head>
+        {/* Same fonts as the classic dashboard. */}
+        <link rel="preconnect" href="https://fonts.googleapis.com" />
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="" />
+        <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap" />
+        <link rel="icon" href="/assets/hydrapot_logo.png" />
+      </head>
       <body>
         <Providers>
-          <div className="shell">
-            <Sidebar />
-            <main className="content">{children}</main>
-          </div>
+          <AiWidgetHost>{children}</AiWidgetHost>
         </Providers>
       </body>
     </html>

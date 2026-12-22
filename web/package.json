@@ -12,16 +12,17 @@
   "dependencies": {
     "@tanstack/react-query": "5.108.4",
     "next": "16.4.6",
+    "plotly.js-dist-min": "4.1.1",
     "react": "19.3.1",
     "react-dom": "19.3.1",
+    "react-markdown": "10.1.0",
     "recharts": "3.11.3"
   },
   "devDependencies": {
-    "@tailwindcss/postcss": "4.3.5",
     "@types/node": "22.20.7",
+    "@types/plotly.js-dist-min": "2.3.4",
     "@types/react": "19.3.3",
     "@types/react-dom": "19.3.0",
-    "tailwindcss": "4.3.5",
     "typescript": "5.9.3"
   }
 }

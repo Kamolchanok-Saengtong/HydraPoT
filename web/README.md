@@ -1,7 +1,8 @@
 # HydraSentinel web (Next.js)
 
-The new dashboard. It shows the same data as the Dash dashboard, and the Live page
-updates within about a second of an attacker typing a command.
+The new dashboard. It shows the same data as the Dash dashboard, and every page
+updates within about a second of an attacker typing a command. `PRODUCT.md` at the
+repo root says who it is for and the principles the design follows.
 
 ## How it fits
 
@@ -50,11 +51,14 @@ cd web && npm run dev                # http://localhost:3000/app/
 
 | Path | What it is |
 |---|---|
-| `app/<page>/page.tsx` | one page each: Summary (`app/page.tsx`), live, investigate, intel, mitre, soar, database, assistant |
+| `app/<page>/page.tsx` | one page each: Overview (`app/page.tsx`), live, investigate, intel, mitre, soar, database |
+| `app/globals.css` | the whole design system: tokens, components, layout |
+| `components/AiWidget.tsx` | the AI analyst, a panel over every page; `useAnalyst().ask()` opens it with a question |
+| `components/SessionSheet.tsx` | the session and source drill-down panels, `useDrilldown()` |
 | `lib/api.ts` | every request the app makes |
 | `lib/live.tsx` | the WebSocket and what each message refreshes |
 | `lib/types.ts` | the JSON shapes of `/api/v1` |
 | `lib/format.ts` | colours and labels, copied from `hydrasentinel/theme.py` |
-| `components/` | sidebar, panels, charts, the session and source drill-down sheet |
+| `components/` | sidebar, shared building blocks (`ui.tsx`), charts, the new-alert toast |
 
 Not ported yet: operator account management. Use the classic dashboard (`/`) for that.

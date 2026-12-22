@@ -1,19 +1,23 @@
 "use client";
-// Small building blocks shared by every page.
+// Building blocks shared by every page. Class names live in app/globals.css.
 import type { UseQueryResult } from "@tanstack/react-query";
+import { useQueryClient } from "@tanstack/react-query";
+import Link from "next/link";
+import { useEffect, useRef, useState } from "react";
 import { useSince } from "@/app/providers";
-import { agentColor, agentLabel, FI_COLOR, FI_LABEL, tacticColor } from "@/lib/format";
+import { agentColor, agentLabel, FI_LABEL, tacticColor } from "@/lib/format";
+import { useLive } from "@/lib/live";
 import type { Since } from "@/lib/types";
 
-export function PageHead({ title, sub, children }: { title: string; sub?: string; children?: React.ReactNode }) {
+export function PageHead({ title, sub, children }: { title: string; sub?: React.ReactNode; children?: React.ReactNode }) {
   return (
-    <div className="page-head">
+    <header className="page-head">
       <div>
-        <h1 className="page-title">{title}</h1>
-        {sub && <div className="page-sub">{sub}</div>}
+        <h1>{title}</h1>
+        {sub && <p>{sub}</p>}
       </div>
-      <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>{children}</div>
-    </div>
+      <div className="page-actions">{children}</div>
+    </header>
   );
 }
 
@@ -24,120 +28,185 @@ export function WindowPicker() {
   return (
     <div className="seg" role="group" aria-label="Time window">
       {WINDOWS.map(([value, label]) => (
-        <button key={value} aria-pressed={since === value} onClick={() => setSince(value)}>
-          {label}
-        </button>
+        <button key={value} aria-pressed={since === value} onClick={() => setSince(value)}>{label}</button>
       ))}
     </div>
   );
 }
 
-export function Metric({ label, value, sub, tone }: { label: string; value: React.ReactNode; sub?: React.ReactNode; tone?: "good" | "alarm" }) {
+/** Re-renders every `ms` so relative times ("12s ago") stay true. */
+export function useNow(ms = 5000) {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const t = setInterval(() => setNow(Date.now()), ms);
+    return () => clearInterval(t);
+  }, [ms]);
+  return now;
+}
+
+function sinceText(ms: number) {
+  const s = Math.max(0, Math.round(ms / 1000));
+  if (s < 5) return "just now";
+  if (s < 60) return `${s}s ago`;
+  if (s < 3600) return `${Math.floor(s / 60)}m ago`;
+  return `${Math.floor(s / 3600)}h ago`;
+}
+
+/** Answers "is this live?": connection state plus when this page's data last arrived. */
+export function Fresh({ at }: { at?: number }) {
+  const { state, paused } = useLive();
+  const now = useNow(5000);
+  const cls = state !== "live" ? "down" : paused ? "paused" : "live";
+  const label = state !== "live" ? "Reconnecting" : paused ? "Paused" : "Live";
   return (
-    <div className={`metric${tone ? ` ${tone}` : ""}`}>
-      <div className="metric-label">{label}</div>
-      <div className="metric-value">{value}</div>
-      {sub != null && <div className="metric-sub">{sub}</div>}
-    </div>
+    <span className={`fresh ${cls}`} role="status" title={paused ? "Auto-refresh is off (sidebar)" : undefined}>
+      <i />{label}{at ? <span className="muted">· updated {sinceText(now - at)}</span> : null}
+    </span>
   );
 }
 
-export function Panel({ title, note, children, className }: { title: string; note?: React.ReactNode; children: React.ReactNode; className?: string }) {
+export function Stat({ label, value, sub, tone, href, onClick }: {
+  label: string; value: React.ReactNode; sub?: React.ReactNode; tone?: "good" | "alarm";
+  href?: string; onClick?: () => void;
+}) {
+  const body = (
+    <>
+      <span className="stat-l">{label}</span>
+      <span className={`stat-v${tone ? ` ${tone}` : ""}`}>{value}</span>
+      {sub != null && <span className="stat-s">{sub}</span>}
+    </>
+  );
+  if (href) return <Link className="stat" href={href}>{body}</Link>;
+  if (onClick) return <button className="stat" onClick={onClick}>{body}</button>;
+  return <div className="stat">{body}</div>;
+}
+
+export function Panel({ title, aside, children, className, id }: {
+  title: React.ReactNode; aside?: React.ReactNode; children: React.ReactNode; className?: string; id?: string;
+}) {
   return (
-    <section className={`panel${className ? ` ${className}` : ""}`}>
+    <section className={`panel${className ? ` ${className}` : ""}`} id={id}>
       <div className="panel-head">
-        <h2 className="panel-title">{title}</h2>
-        {note != null && <span className="panel-note">{note}</span>}
+        <h2>{title}</h2>
+        {aside != null && <span className="aside">{aside}</span>}
       </div>
       {children}
     </section>
   );
 }
 
-export function Empty({ children }: { children: React.ReactNode }) {
-  return <div className="empty">{children}</div>;
+export function Empty({ title, children }: { title?: string; children?: React.ReactNode }) {
+  return <div className="empty">{title && <b>{title}</b>}{children}</div>;
+}
+
+export function Skeleton({ h = 120 }: { h?: number }) {
+  return <div className="skel" style={{ height: h }} aria-busy="true" aria-label="Loading" />;
 }
 
 /** Loading / error / content for one query, so no page forgets a state. */
-export function Loaded<T>({ q, children, empty, isEmpty }: {
+export function Loaded<T>({ q, children, empty, isEmpty, h }: {
   q: UseQueryResult<T>;
   children: (data: T) => React.ReactNode;
   empty?: React.ReactNode;
   isEmpty?: (data: T) => boolean;
+  h?: number;
 }) {
-  if (q.isPending) return <div className="empty" aria-busy="true">Loading…</div>;
-  if (q.isError) return <div className="empty error">Could not load: {q.error.message}</div>;
-  if (isEmpty?.(q.data)) return <div className="empty">{empty ?? "Nothing in this window."}</div>;
-  return <>{children(q.data)}</>;
+  if (q.isPending) return <Skeleton h={h} />;
+  if (q.isError && q.data === undefined) return <div className="error-box">Could not load this: {q.error.message}</div>;
+  if (q.data !== undefined && isEmpty?.(q.data)) return <>{empty ?? <Empty>Nothing in this window.</Empty>}</>;
+  return <>{children(q.data as T)}</>;
+}
+
+/** When a query's data last changed, for the freshness pill. */
+export function useUpdatedAt(q: UseQueryResult<unknown>) {
+  return q.dataUpdatedAt || undefined;
 }
 
 export function Severity({ value }: { value?: string | null }) {
-  if (!value) return <span className="sev sev-unrated">UNRATED</span>;
-  return <span className={`sev sev-${value.toLowerCase()}`}>{value.toUpperCase()}</span>;
+  const v = (value || "unrated").toLowerCase();
+  return <span className={`sev sev-${v}`}>{v}</span>;
+}
+
+export function StateTag({ state }: { state?: string | null }) {
+  const s = state === "new" ? "open" : state || "open";
+  return <span className={`state-tag ${s}`}>{s === "acknowledged" ? "acknowledged" : s}</span>;
 }
 
 export function Fi({ score }: { score?: number | null }) {
   if (score == null) return <span className="muted">—</span>;
-  return (
-    <span className="fi" style={{ background: FI_COLOR[score] ?? "transparent" }} title={`FI ${score}: ${FI_LABEL[score] ?? ""}`}>
-      {score}
-    </span>
-  );
+  const tone = score >= 4 ? "critical" : score >= 3 ? "high" : score >= 1 ? "medium" : "info";
+  return <span className={`sev sev-${tone}`} title={FI_LABEL[score] ?? ""}>FI {score}</span>;
 }
 
 export function Agent({ name }: { name?: string | null }) {
-  return (
-    <span className="agent">
-      <i style={{ background: agentColor(name) }} />
-      {agentLabel(name)}
-    </span>
-  );
+  return <span className="agent" style={{ "--c": agentColor(name) } as React.CSSProperties}>{agentLabel(name)}</span>;
 }
 
-export function Tactic({ name }: { name: string }) {
-  return <span className="tactic" style={{ background: tacticColor(name) }}>{name}</span>;
+/** Ink or white, whichever reads on `hex` (WCAG relative luminance). */
+export function textOn(hex: string): string {
+  const m = /^#?([0-9a-f]{6})$/i.exec(hex);
+  if (!m) return "#fff";
+  const [r, g, b] = [0, 2, 4].map((i) => {
+    const c = parseInt(m[1].slice(i, i + 2), 16) / 255;
+    return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+  });
+  const L = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  return (L + 0.05) / 0.05 > 1.05 / (L + 0.05) ? "#171512" : "#fff";
 }
 
-/** Horizontal bar list: label, bar, count. */
-export function Bars({ rows, color, limit = 8, onPick }: {
-  rows: { label: string; n: number; color?: string; key?: string }[];
-  color?: string;
-  limit?: number;
-  onPick?: (key: string) => void;
+export function Tactic({ name, onClick }: { name: string; onClick?: () => void }) {
+  const bg = tacticColor(name);
+  const style = { background: bg, color: textOn(bg) };
+  return onClick
+    ? <button className="chip tactic" style={style} onClick={onClick}>{name}</button>
+    : <span className="chip tactic" style={style}>{name}</span>;
+}
+
+export type BarRow = { label: string; n: number; color?: string; key?: string; title?: string };
+
+/** Horizontal bar list: label, bar, count. With onPick every row opens its evidence. */
+export function Bars({ rows, limit = 8, onPick, wide, mono }: {
+  rows: BarRow[]; limit?: number; onPick?: (key: string) => void; wide?: boolean; mono?: boolean;
 }) {
   const top = rows.slice(0, limit);
   const max = Math.max(1, ...top.map((r) => r.n));
-  if (!top.length) return <Empty>No data yet.</Empty>;
+  if (!top.length) return <Empty>Nothing yet in this window.</Empty>;
   return (
-    <div className="bars">
-      {top.map((r) => (
-        <div
-          key={r.key ?? r.label}
-          className="bar-row"
-          style={onPick ? { cursor: "pointer" } : undefined}
-          onClick={onPick ? () => onPick(r.key ?? r.label) : undefined}
-        >
-          <div>
-            <div className="bar-label"><span title={r.label}>{r.label}</span></div>
-            <div className="bar-track">
-              <div className="bar-fill" style={{ width: `${(r.n / max) * 100}%`, background: r.color ?? color ?? "var(--y-400)" }} />
-            </div>
-          </div>
-          <div className="bar-n">{r.n.toLocaleString("en-US")}</div>
-        </div>
-      ))}
+    <div className={`bars${wide ? " bars-wide" : ""}`}>
+      {top.map((r) => {
+        const inner = (
+          <>
+            <span className={`bar-l${mono ? " mono" : ""}`} title={r.title ?? r.label}>{r.label}</span>
+            <span className="bar-track"><span className="bar-fill" style={{ display: "block", width: `${(r.n / max) * 100}%`, background: r.color }} /></span>
+            <span className="bar-n">{r.n.toLocaleString("en-US")}</span>
+          </>
+        );
+        return onPick
+          ? <button key={r.key ?? r.label} className="bar" onClick={() => onPick(r.key ?? r.label)}>{inner}</button>
+          : <div key={r.key ?? r.label} className="bar">{inner}</div>;
+      })}
     </div>
   );
 }
 
+/** Right-hand detail panel. Escape or the backdrop closes it; focus returns where it was. */
 export function Sheet({ onClose, children, label }: { onClose: () => void; children: React.ReactNode; label: string }) {
+  const ref = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const before = document.activeElement as HTMLElement | null;
+    ref.current?.focus();
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("keydown", onKey);
+      before?.focus?.();
+    };
+  }, [onClose]);
   return (
     <>
-      <div className="sheet-backdrop" onClick={onClose} />
-      <aside className="sheet" role="dialog" aria-label={label}
-        onKeyDown={(e) => e.key === "Escape" && onClose()} tabIndex={-1}
-        ref={(el) => el?.focus()}>
-        <button className="btn btn-ghost sheet-close" onClick={onClose} aria-label="Close">✕</button>
+      <div className="backdrop" onClick={onClose} />
+      <aside className="sheet" role="dialog" aria-modal="true" aria-label={label} tabIndex={-1} ref={ref}>
+        <button className="sheet-close" onClick={onClose} aria-label="Close">✕</button>
         {children}
       </aside>
     </>
@@ -151,4 +220,10 @@ export function Fact({ label, children }: { label: string; children: React.React
       <div className="fact-v">{children}</div>
     </div>
   );
+}
+
+/** Reloads every query on the page; for the "Refresh" affordances. */
+export function useRefreshAll() {
+  const qc = useQueryClient();
+  return () => qc.invalidateQueries();
 }

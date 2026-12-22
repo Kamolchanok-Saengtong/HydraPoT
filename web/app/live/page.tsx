@@ -1,117 +1,154 @@
 "use client";
-// Live: every command as it is typed, pushed over /ws/events (lib/live.tsx).
-// Opens with the recent backlog from /api/v1/feed, then grows from the socket.
+// Live: every command as it is typed, pushed over /ws/events (lib/live.tsx),
+// on top of the recent backlog from /api/v1/feed. Filters work on both; a click
+// on an address follows that attacker, a click on a line opens its session.
 import { useQuery } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
 import { useDrilldown } from "@/components/SessionSheet";
-import { Empty, PageHead } from "@/components/ui";
+import { Fresh, PageHead, Panel } from "@/components/ui";
 import { api } from "@/lib/api";
-import { agentLabel, FI_COLOR } from "@/lib/format";
+import { agentLabel, FI_LABEL, parseTs } from "@/lib/format";
 import { useLive } from "@/lib/live";
 
-interface Line { key: string; time: string; ip: string; cmd: string; agent: string; fi: number | null;
+interface Line { key: string; at: string; ip: string; cmd: string; agent: string; fi: number | null;
   session?: string; response?: string; fresh: boolean; login: boolean }
 
 const AGENTS = ["all", "cowrie", "on_device", "cloud"] as const;
+type Impact = "all" | "high";
 
 export default function LivePage() {
-  const { commands, state } = useLive();
-  const backlog = useQuery({ queryKey: ["feed", "backlog"], queryFn: () => api.feed("all", 200) });
-  const [paused, setPaused] = useState(false);
-  const [frozen, setFrozen] = useState<typeof commands>([]);
-  const [ip, setIp] = useState("");
+  const { commands } = useLive();
+  const backlog = useQuery({ queryKey: ["feed", "backlog"], queryFn: () => api.feed("all", 300) });
+  const [hold, setHold] = useState<typeof commands | null>(null);
+  const [text, setText] = useState("");
   const [agent, setAgent] = useState<(typeof AGENTS)[number]>("all");
-  const [showOutput, setShowOutput] = useState(false);
-  const { sheet, openSession } = useDrilldown();
+  const [impact, setImpact] = useState<Impact>("all");
+  const [logins, setLogins] = useState(false);
+  const [output, setOutput] = useState(false);
+  const [opened] = useState(() => Date.now());
+  const { sheet, openSession, openSource } = useDrilldown();
 
-  const live = paused ? frozen : commands;
-  const lines: Line[] = useMemo(() => {
+  const live = hold ?? commands;
+  const all: Line[] = useMemo(() => {
     const fromLive: Line[] = live.map((c) => ({
-      key: `l${c.id}`, time: String(c.timestamp ?? "").slice(11, 19), ip: String(c.src_ip ?? "?"),
+      key: `l${c.id}`, at: String(c.timestamp ?? ""), ip: String(c.src_ip ?? "?"),
       cmd: String(c.cmd ?? ""), agent: String(c.agent ?? ""), fi: typeof c.fi_score === "number" ? c.fi_score : null,
       session: c.session_id ? String(c.session_id) : undefined, response: c.response ? String(c.response) : undefined,
-      fresh: true, login: false,
+      fresh: (parseTs(String(c.timestamp ?? ""))?.getTime() ?? 0) > opened - 2000, login: false,
     }));
-    // Logins and commands come as two blocks; one timeline, newest first.
-    const fromBacklog: Line[] = [...(backlog.data ?? [])]
-      .sort((a, b) => (b.at ?? b.ts).localeCompare(a.at ?? a.ts))
-      .map((r, i) => ({
-        key: `b${i}`, time: r.ts, ip: r.ip, cmd: r.cmd, agent: r.agent, fi: r.fi, fresh: false, login: r.kind === "login",
-      }));
-    return [...fromLive, ...fromBacklog].filter(
-      (l) => (!ip || l.ip.includes(ip.trim())) && (agent === "all" || l.agent === agent),
-    );
-  }, [live, backlog.data, ip, agent]);
+    const seen = new Set(fromLive.map((l) => `${l.at}|${l.cmd}`));
+    const fromBacklog: Line[] = (backlog.data ?? [])
+      .map((r, i) => ({ key: `b${i}`, at: r.at ?? r.ts, ip: r.ip, cmd: r.cmd, agent: r.agent, fi: r.fi, fresh: false, login: r.kind === "login" }))
+      .filter((l) => !seen.has(`${l.at}|${l.cmd}`));
+    return [...fromLive, ...fromBacklog].sort((a, b) => b.at.localeCompare(a.at));
+  }, [live, backlog.data, opened]);
 
-  const togglePause = () => {
-    if (!paused) setFrozen(commands);
-    setPaused(!paused);
-  };
+  const needle = text.trim().toLowerCase();
+  const lines = all.filter((l) =>
+    (logins || !l.login) &&
+    (agent === "all" || l.agent === agent) &&
+    (impact === "all" || (!l.login && (l.fi ?? 0) >= 3)) &&
+    (!needle || l.ip.toLowerCase().includes(needle) || l.cmd.toLowerCase().includes(needle)));
+
+  const sources = useMemo(() => {
+    const m = new Map<string, number>();
+    for (const l of lines) if (!l.login) m.set(l.ip, (m.get(l.ip) ?? 0) + 1);
+    return [...m.entries()].sort((a, b) => b[1] - a[1]).slice(0, 8);
+  }, [lines]);
+  const high = lines.filter((l) => !l.login && (l.fi ?? 0) >= 3).length;
+  const waiting = hold ? commands.length - hold.length : 0;
+  const filtered = !!needle || agent !== "all" || impact !== "all";
 
   return (
     <>
-      <PageHead title="Live" sub="Commands appear the moment an attacker types them">
-        <span className="link-state"><span className={`dot ${state === "live" ? "dot-live" : "dot-wait"}`} />
-          {state === "live" ? "Streaming" : "Reconnecting…"}</span>
-        <button className="btn" onClick={togglePause} aria-pressed={paused}>{paused ? "▶ Resume" : "❚❚ Pause"}</button>
+      <PageHead title="Live" sub="Every command the moment an attacker types it. Click an address to follow that attacker.">
+        <Fresh at={backlog.dataUpdatedAt || undefined} />
+        <button className={`btn${hold ? "" : " btn-quiet"}`} onClick={() => setHold(hold ? null : commands)} aria-pressed={!!hold}>
+          {hold ? `▶ Resume${waiting ? ` (${waiting} new)` : ""}` : "❚❚ Hold the view"}
+        </button>
       </PageHead>
 
-      <div style={{ display: "flex", gap: 10, flexWrap: "wrap", margin: "16px 0", alignItems: "center" }}>
-        <input className="input" style={{ maxWidth: 220 }} placeholder="Filter by source IP" value={ip}
-          onChange={(e) => setIp(e.target.value)} aria-label="Filter by source IP" />
-        <div className="seg" role="group" aria-label="Agent">
-          {AGENTS.map((a) => (
-            <button key={a} aria-pressed={agent === a} onClick={() => setAgent(a)}>{a === "all" ? "All agents" : agentLabel(a)}</button>
-          ))}
+      <div className="row" style={{ marginBottom: 14, gap: 12 }}>
+        <input className="input" style={{ width: 260 }} placeholder="Search an address or a command" value={text}
+          onChange={(e) => setText(e.target.value)} aria-label="Search the feed" />
+        <div className="seg seg-sm" role="group" aria-label="Agent that answered">
+          {AGENTS.map((a) => <button key={a} aria-pressed={agent === a} onClick={() => setAgent(a)}>{a === "all" ? "All agents" : agentLabel(a)}</button>)}
         </div>
-        <label style={{ display: "flex", gap: 6, alignItems: "center", fontSize: "0.82rem", fontWeight: 600 }}>
-          <input type="checkbox" checked={showOutput} onChange={(e) => setShowOutput(e.target.checked)} /> Show what the attacker saw
+        <div className="seg seg-sm" role="group" aria-label="Impact">
+          <button aria-pressed={impact === "all"} onClick={() => setImpact("all")}>Any impact</button>
+          <button aria-pressed={impact === "high"} onClick={() => setImpact("high")}>High impact only</button>
+        </div>
+        <label className="row small" style={{ gap: 6, fontWeight: 600 }}>
+          <input type="checkbox" checked={logins} onChange={(e) => setLogins(e.target.checked)} /> Logins and probes
         </label>
-        {paused && commands.length > frozen.length && (
-          <span className="chip">{commands.length - frozen.length} new while paused</span>
-        )}
+        <label className="row small" style={{ gap: 6, fontWeight: 600 }}>
+          <input type="checkbox" checked={output} onChange={(e) => setOutput(e.target.checked)} /> What the attacker saw
+        </label>
+        {filtered && <button className="link-btn small" onClick={() => { setText(""); setAgent("all"); setImpact("all"); }}>Clear filters</button>}
       </div>
 
-      <div className="terminal">
-        <div className="term-chrome">
-          <span className="term-dot" style={{ background: "#FF5F56" }} />
-          <span className="term-dot" style={{ background: "#FFBD2E" }} />
-          <span className="term-dot" style={{ background: "#27C93F" }} />
-          <span className="term-title">hydrapot — live attacker activity</span>
-        </div>
-        <div className="term-body" aria-live="polite" aria-relevant="additions">
-          {lines.length === 0 ? (
-            <div style={{ color: "#8b949e" }}>Waiting for attacker activity…</div>
-          ) : (
-            lines.map((l) => (
-              <div key={l.key} style={l.fresh ? { animation: "fresh-term 2s ease-out" } : undefined}>
-                <div className="term-line">
-                  <span className="term-time">{l.time}</span>
-                  <span className="term-ip">{l.ip}</span>
-                  <span className={`term-agent-${l.agent}`} style={{ minWidth: 76 }}>{l.login ? "login" : l.agent || "—"}</span>
-                  {l.fi != null && !l.login && (
-                    <span style={{ color: FI_COLOR[l.fi] ?? "#8b949e" }} title={`FI ${l.fi}`}>FI{l.fi}</span>
-                  )}
-                  <span className="cmd">
-                    {l.login ? "" : "$ "}{l.cmd}
-                    {l.session && (
-                      <button onClick={() => openSession(l.session!)} style={{ marginLeft: 10, background: "none",
-                        border: 0, color: "#8b949e", cursor: "pointer", textDecoration: "underline", font: "inherit" }}>
-                        session
-                      </button>
-                    )}
-                  </span>
-                </div>
-                {showOutput && l.response && <div className="term-out">{l.response.slice(0, 600)}</div>}
+      <div className="grid g-main" style={{ gridTemplateColumns: "minmax(0, 3fr) minmax(0, 1fr)", alignItems: "start" }}>
+        <div className="term">
+          <div className="term-bar">
+            <i style={{ background: "#ff6b5f" }} /><i style={{ background: "#f5b21b" }} /><i style={{ background: "#3fc56b" }} />
+            <span className="grow">hydrapot · live attacker activity</span>
+            <span>{lines.length} lines{hold ? " · held" : ""}</span>
+          </div>
+          <div className="term-body" aria-live={hold ? "off" : "polite"} aria-relevant="additions" style={{ maxHeight: "calc(100vh - 230px)" }}>
+            {lines.length === 0 && (
+              <div className="term-empty">
+                {backlog.isPending ? "Loading the recent backlog…" : filtered ? "Nothing matches these filters." : "Waiting for attacker activity. Commands appear here as they are typed."}
               </div>
-            ))
-          )}
+            )}
+            {lines.slice(0, 600).map((l) => (
+              <div key={l.key} className={`term-line${l.fresh ? " new" : ""}`}>
+                <span className="ts">{l.at.slice(5, 19).replace("-", "/")}</span>
+                <button className="ip" style={{ border: 0, background: "none", font: "inherit", padding: 0, cursor: "pointer", textAlign: "left" }}
+                  onClick={() => setText(l.ip)} title="Follow this address">{l.ip}</button>
+                <span className={`ag ag-${l.login ? "login" : l.agent || "none"}`}>{l.login ? "login" : agentLabel(l.agent)}</span>
+                <span className="fi" title={l.fi != null ? FI_LABEL[l.fi] : undefined}
+                  style={{ color: (l.fi ?? 0) >= 3 && !l.login ? "#ff9f5a" : undefined }}>{l.login || l.fi == null ? "" : l.fi}</span>
+                <span className="cmd">
+                  {!l.login && <span className="term-prompt">$ </span>}{l.cmd}
+                  {l.session && (
+                    <button onClick={() => openSession(l.session!)} style={{ marginLeft: 10, background: "none", border: 0, color: "#a59c8d", cursor: "pointer", textDecoration: "underline", font: "inherit" }}>
+                      open session
+                    </button>
+                  )}
+                </span>
+                {output && l.response && <span className="out">{l.response.slice(0, 800)}</span>}
+              </div>
+            ))}
+          </div>
+        </div>
+
+        <div className="stack" style={{ position: "sticky", top: 20 }}>
+          <div className="stats" style={{ gridTemplateColumns: "1fr 1fr" }}>
+            <div className="stat"><span className="stat-l">This visit</span><span className="stat-v">{commands.length}</span><span className="stat-s">pushed live</span></div>
+            <button className="stat" onClick={() => setImpact(impact === "high" ? "all" : "high")}>
+              <span className="stat-l">High impact</span><span className={`stat-v${high ? " alarm" : ""}`}>{high}</span><span className="stat-s">FI 3–4 in view</span>
+            </button>
+          </div>
+          <Panel title="Most active in view" aside="click to follow">
+            {sources.length === 0 ? <p className="muted small" style={{ margin: 0 }}>No commands in view.</p> : (
+              <div className="bars">
+                {sources.map(([ip, n]) => (
+                  <div key={ip} className="row" style={{ justifyContent: "space-between", flexWrap: "nowrap" }}>
+                    <button className="link-btn mono small" onClick={() => setText(ip)}>{ip}</button>
+                    <span className="row" style={{ gap: 10, flexWrap: "nowrap" }}>
+                      <b className="num small">{n}</b>
+                      <button className="btn btn-quiet btn-sm" onClick={() => openSource(ip)}>Profile</button>
+                    </span>
+                  </div>
+                ))}
+              </div>
+            )}
+          </Panel>
+          <p className="muted small" style={{ margin: 0 }}>
+            The feed opens with the last 300 stored events, then grows live. Hold the view to read without it moving; nothing is lost while held.
+          </p>
         </div>
       </div>
-      {backlog.isError && <Empty>Could not load the backlog: {backlog.error.message}</Empty>}
-      <p className="muted mono" style={{ fontSize: "0.72rem", marginTop: 10 }}>
-        {commands.length} live this visit · the last 200 before it from the database
-      </p>
       {sheet}
     </>
   );
