@@ -568,9 +568,11 @@ def agent_health():
     # SIEM — an export plugin is configured and switched on
     try:
         import yaml
-        _root = os.path.dirname(os.path.abspath(storage.__file__))
+        # Same folder as plugins/plugin_loader.py EXPORT_CONFIG_DIR; core/plugins/export
+        # never existed, so this row always said "not configured".
+        _root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
         ok, detail = False, "not configured"
-        for fp in glob.glob(os.path.join(_root, "plugins", "export", "*.yml")):
+        for fp in glob.glob(os.path.join(_root, "threat_intel", "export", "*.yml")):
             y = yaml.safe_load(open(fp)) or {}
             if y.get("enabled"):
                 ok, detail = True, os.path.basename(fp).replace(".yml", "")

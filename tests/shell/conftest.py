@@ -43,7 +43,7 @@ def _pinned_router(config, monkeypatch):
 
 @pytest.fixture
 def new_session(config, tmp_path, monkeypatch):
-    """Factory: new_session(username="root") -> Session, with time frozen for the test."""
+    """Factory: new_session(username="root", model=None) -> Session, with time frozen for the test."""
     from shell import session_setup
     real_register = session_setup.Register
     monkeypatch.setattr(session_setup, "Register",
@@ -52,8 +52,8 @@ def new_session(config, tmp_path, monkeypatch):
     freezer.start()
     made = []
 
-    def make(username="root"):
-        s = Session(config, tmp_path / f"store{len(made)}", username=username)
+    def make(username="root", model=None):
+        s = Session(config, tmp_path / f"store{len(made)}", username=username, model=model)
         made.append(s)
         return s
 

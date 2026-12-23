@@ -9,7 +9,7 @@ behaviour: if you are looking for how a command is answered, it is not here.
     agent_manager/     who answers: cowrie, on_device, cloud
     plugins/           FI rules, static handlers, SIEM exporters
     threat_intel/      correlation -> detection -> severity -> alerting
-    storage.py         SQLite
+    core/storage/      SQLite
 
 Run with `hp --run`, or `python main.py`.
 """
@@ -55,7 +55,7 @@ ALERT_SWEEP_SEC = sweeper.SWEEP_INTERVAL_SEC
 
 def _exit_no_cloud_key() -> None:
     """Explain the missing key and stop, instead of a traceback."""
-    from cli.setup_wizard import sad_squid
+    from cli.wizard.banner import sad_squid
 
     lines = [
         "",
@@ -238,7 +238,7 @@ def _restart_cowrie() -> None:
 
 def _exit_port_in_use(host: str, port: int) -> None:
     """Name the taken port and how to move, instead of a bind traceback."""
-    from cli.setup_wizard import sad_squid
+    from cli.wizard.banner import sad_squid
 
     finder = ("lsof -nP -iTCP:%d -sTCP:LISTEN" % port if sys.platform == "darwin"
               else "ss -ltnp | grep :%d" % port)

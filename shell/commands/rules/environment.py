@@ -9,6 +9,9 @@ import re
 from shell.state.world import Fact
 from shell.commands.rules.common import _SSH_PORT
 
+# A variable set to $(cmd): we know which command fills it, not what it printed.
+UNKNOWN = object()
+
 
 class EnvironmentRules:
 
@@ -68,11 +71,20 @@ class EnvironmentRules:
             return False, None
         return True, "\n".join(f"{k}={v}" for k, v in env)
 
-    def _value(self, name):
+    def _value(self, name, exported=False):
+        """The variable's text, None if unset, UNKNOWN if set to $(cmd).
+
+        exported=True is printenv's view: a bare NAME=value is a shell variable,
+        not in the environment, so only `export` and the login environment count."""
         if self.inst.get("env", name) is not None:
             return self.inst.get("env", name)
-        if name in self.variables:
-            return self.variables[name]
+        if name in self.variables and not (exported and isinstance(self.variables[name], dict)):
+            rec = self.variables[name]
+            # `export` stores the text; StateTracker stores a bare NAME=value as
+            # {"value": ...}, or {"from_command": ...} for NAME=$(cmd).
+            if isinstance(rec, dict):
+                return rec["value"] if "value" in rec else UNKNOWN
+            return rec
         login = self._login_env()
         if login is not None and name != "_":
             found = dict(login).get(name)
@@ -88,7 +100,10 @@ class EnvironmentRules:
             return self._print_environ(argv, "printenv")
         if len(argv) != 2:
             return False, None
-        value = self._value(argv[1])
+        value = self._value(argv[1], exported=True)
+        if value is None and argv[1] in self.variables:
+            self.status = 1                 # a shell variable, set but not exported
+            return True, ""
         if value is None:
             # An unset variable prints nothing; only claim it when we set others
             return (True, "") if self.inst.keys("env") else (False, None)
@@ -96,6 +111,8 @@ class EnvironmentRules:
 
     def _echo_var(self, name):
         value = self._value(name)
+        if value is UNKNOWN:
+            return False, None
         if value is None:
             return (True, "") if self.inst.keys("env") else (False, None)
         return True, value

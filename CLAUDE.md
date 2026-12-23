@@ -29,7 +29,7 @@ cloud key, Ollama down).
 
 | Path | What it is |
 |---|---|
-| `cli/hp.py` | the `hp` command; `cli/setup_wizard.py` is `hp --init` |
+| `cli/hp.py` | the `hp` command; `cli/setup_wizard.py` is `hp --init`, its screens in `cli/wizard/` |
 | `main.py` | `hp --run`: loads config, agents, starts Cowrie and the SSH server |
 | `core/ssh_server.py` | asyncssh server; one command handler per connection |
 | `shell/session.py` | **the command pipeline** — wires one session together and dispatches each command |
@@ -46,7 +46,7 @@ cloud key, Ollama down).
 | `guardrail/` | prompt-injection guardrail: detector, sanitizer, isolation, output validator |
 | `plugins/cowrie_fs.py` | builds Cowrie's filesystem and identity from `config.yaml` |
 | `core/snapshot.py`, `plugins/image_snapshot.py` | the OS identity read from the real Docker image |
-| `core/storage.py` | SQLite: sessions, commands, health heartbeats |
+| `core/storage/` | SQLite, one module per table: commands, auth, alerts, health, browse, retention |
 | `api/` | FastAPI REST API (`/api/v1`) and the AI analyst |
 | `hydrasentinel/` | the dashboard's Python side: operator login (`auth.py`, `login_page.py`), cached data (`data.py`) |
 | `hydrasentinel/web/` | the dashboard itself: Next.js, a static export served at `/` (see its `README.md`); `PRODUCT.md` is who it is for |

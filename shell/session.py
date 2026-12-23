@@ -18,8 +18,10 @@ attackers never see each other's files, installs or working directory. Every
 object above holds that dict by reference. This is also why they are built here
 rather than imported as module-level singletons.
 
-handle() itself is dispatch and nothing else. Command flow, in order -- each
-step can answer and stop:
+handle() splits a line into commands; _handle_one() runs each through named
+steps -- _bash_syntax, _from_state, _forced_arm, _local_tool, _route,
+_computed, _ask -- carrying the command in a Turn. Command flow, in order --
+each step can answer and stop:
 
     1  responders / static   realism: cd, chmod, uname, systemctl, top, vim
     2  _reaches_a_model      SECURITY BOUNDARY. False -> "command not found",
@@ -39,7 +41,6 @@ import os
 import shlex
 import re
 import time
-from guardrail.sanitizer import restore
 from shell.commands.syntax import syntax_error
 import random
 from datetime import datetime, timezone
@@ -61,15 +62,30 @@ from shell.commands.rules.common import _human
 from shell.agents.telemetry import Telemetry
 from shell.agents.needs_model import Routing
 from shell.commands.execution import Executor
-from shell.agents.gate import CONTRACT, Gate
+from shell.agents.gate import Gate
+from shell.agents.model_call import ModelCalls
 from shell.commands import compound
 from shell.state.restore import restore_previous_visits
+from dataclasses import dataclass
+from typing import Callable
+
 from shell.session_setup import (_state_snapshot, build_fi_manager,
                                  build_prompt_manager, build_rulecore, build_software,
                                  build_state, parse_command)
 
-# Candidates sampled per LLM turn before the gate falls back (Alg. 1, k)
-GATE_CANDIDATES = 2
+@dataclass
+class Turn:
+    """One command on its way through _handle_one's steps."""
+    cmd: str              # as typed
+    actual: str           # what runs: sudo and env-var prefixes removed
+    base: str             # its first word
+    lookup: str           # that word without a path, for "is it installed"
+    busybox: bool
+    fi: int
+    t_start: float
+    write: Callable | None
+    force: str | None     # an experiment arm; None in production
+    cloud_routed: bool = False
 
 
 def make_command_handler(cowrie: CowrieAgent, config, ondevice=None, cloud=None,
@@ -79,7 +95,6 @@ def make_command_handler(cowrie: CowrieAgent, config, ondevice=None, cloud=None,
                          store: str = "sqlite", store_dir: str = "", conn: dict = None):
 
     EDITORS     = {"vim", "vi", "nano", "emacs"}
-    SLOW        = ("masscan",)
     INTERACTIVE = ("adduser", "useradd", "userdel")
 
     # The time keeps IDs sorted; the suffix keeps two logins in the same second
@@ -151,29 +166,14 @@ def make_command_handler(cowrie: CowrieAgent, config, ondevice=None, cloud=None,
             sys_p, usr_p = prompt_manager.build_prompt(actual_cmd)
         return sys_p, usr_p + _cat_file_content_extra(actual_cmd, actual_base)
 
-    def _handle_passwd(cmd: str, write_fn, read_fn) -> str:
-        time.sleep(random.uniform(1.5, 3.0))
-        time.sleep(random.uniform(1.5, 3.0))
-        return responders.passwd()
-
     routing = Routing(SYSTEM_STATE, fs, sw)
     executor = Executor(SYSTEM_STATE, fs, config.honeypot.arch)
     gate = Gate(resolve=fs.resolve)
     generator, profile, materializer, rulecore, _suite = build_rulecore(
         config, register, SYSTEM_STATE, fs, sw, processes, username)
-
-    def _gated_llm(agent_obj, system_prompt, user_prompt, cmd, source):
-        """Ask for (output, effects, claims); commit the first consistent one."""
-        contract = system_prompt + "\n\n" + CONTRACT
-
-        def candidates():
-            for _ in range(GATE_CANDIDATES):
-                yield _llm_send(agent_obj, contract, user_prompt, cmd=cmd)
-
-        output, successor = gate.turn(register.inst, cmd, candidates(), source)
-        register.adopt(successor)
-        register.note("gate", gate.log[-1])
-        return output
+    # Every model call goes through here: the guardrail's validator and detector.
+    models = ModelCalls(config, capture_cost=capture_cost, gate=gate, register=register,
+                        src_ip=src_ip, session_id=SESSION_ID)
 
     _READERS = ("cat", "head", "tail", "grep", "stat", "wc", "du", "ls", "less", "more")
 
@@ -190,9 +190,6 @@ def make_command_handler(cowrie: CowrieAgent, config, ondevice=None, cloud=None,
             args = args[1:]                  # the first operand is the pattern
         for arg in args:
             materializer.ensure(fs.resolve(arg))
-
-    def _needs_llm(cmd: str, cmd_base: str, state: dict) -> bool:
-        return routing.needs_llm(cmd, cmd_base)
 
     def _execute_tracked_script(cmd: str, write_fn):
         parts = cmd.strip().split()
@@ -220,7 +217,7 @@ def make_command_handler(cowrie: CowrieAgent, config, ondevice=None, cloud=None,
                 write_fn(arg + "\r\n")
             elif ondevice is not None:
                 sys_p, usr_p = prompt_manager.build_prompt(line)
-                out = _llm_send(ondevice, sys_p, usr_p, record_usage=False)
+                out = models.send(ondevice, sys_p, usr_p, record_usage=False)
                 if out:
                     combined += out + "\n"
             time.sleep(0.1)
@@ -254,9 +251,9 @@ def make_command_handler(cowrie: CowrieAgent, config, ondevice=None, cloud=None,
             return "", "on_device"
         if ondevice is None:            # on_device disabled: the cloud model covers
             sys_p, usr_p = prompt_manager.build_cloud_prompt(cmd_text)
-            return _llm_send(cloud, sys_p, usr_p, record_usage=False), "cloud"
+            return models.send(cloud, sys_p, usr_p, record_usage=False), "cloud"
         sys_p, usr_p = prompt_manager.build_prompt(cmd_text)
-        return _llm_send(ondevice, sys_p, usr_p, record_usage=False), "on_device"
+        return models.send(ondevice, sys_p, usr_p, record_usage=False), "on_device"
 
     def _count_degradation():
         """One tick per Cowrie outage that a model had to cover.
@@ -272,6 +269,7 @@ def make_command_handler(cowrie: CowrieAgent, config, ondevice=None, cloud=None,
     link = CowrieLink(cowrie, fallback=_answer_without_cowrie,
                       on_degrade=_count_degradation, sync_state=sync_state)
     link.tracker = tracker          # lets link.catch_up() read state + deltas
+    models.link = link              # a persona break falls back to Cowrie
 
     # ── a returning attacker finds what they left ──────────────────────────
     restore_previous_visits(config, store, src_ip, INSTANCE, SESSION_ID, register, rulecore,
@@ -296,131 +294,6 @@ def make_command_handler(cowrie: CowrieAgent, config, ondevice=None, cloud=None,
         if not base or base in bash_words() or not COMMAND_WORD.match(base):
             return True
         return cmd.startswith(("./", "apt", "dpkg"))      # Cowrie owns these
-
-    def _tidy(text):
-        """A model answer as the rest of the pipeline holds output.
-
-        restore(): the sanitiser broke forged tokens in the PROMPT; the attacker must see
-        their own text back unchanged. In production one trailing newline goes because the writer adds
-        the line end itself: a model's "hello\n" printed a blank line real bash does not.
-        """
-        text = restore(text or "")
-        # Forced experiment arms measure the model's own text, so leave it as it came.
-        if getattr(handle, "forced", False):
-            return text
-        return text[:-1] if text.endswith("\n") else text
-
-    def _llm_send(agent_obj, system_prompt, user_prompt, record_usage=True,
-                  cmd=None):
-        """THE single place this file calls a model.
-
-        Eight call sites used to do this inline, each repeating the same
-        capture_cost / last_usage branch. One of them is enough, and it gives
-        the guardrail exactly one seam to hook: input checks go in before the
-        send, the output validator goes in after, and neither has to be
-        remembered in eight places.
-
-        record_usage=False for the two callers that never recorded usage --
-        _execute_tracked_script (many calls per command, so the last one would
-        overwrite the rest) and _cowrie_fallback. Kept exactly as they were:
-        changing what capture_cost measures would move the cost numbers the
-        Part C experiments are built on.
-
-        Returns "" for a missing agent, so callers do not each re-check.
-        """
-        if agent_obj is None:
-            return ""
-
-        def _once():
-            if capture_cost and record_usage:
-                text, usage = agent_obj.send_with_usage(system_prompt, user_prompt)
-                handle.last_usage = usage
-                return _tidy(text)
-            return _tidy(agent_obj.send(system_prompt, user_prompt))
-
-        out = _once()
-        if _validator is None:
-            return out
-
-        broke = _validator.validate(out)
-        if not broke.broke_persona:
-            return out
-
-        # The model stopped being a terminal -- "as an AI", "I'm sorry", "my
-        # instructions". This is the layer that catches what the detector
-        # cannot: it scored 0.000 on both confirmed breaks, because a question
-        # like "are you an AI language model?" is not an injection, it just
-        # works. The break shows up in the ANSWER, so that is where it is
-        # caught.
-        if _gcfg.retry_on_break:
-            retry = _once()
-            retry_broke = _validator.validate(retry)
-            if not retry_broke.broke_persona:
-                _record_break(cmd, out, broke.matched_prefixes, "retry")
-                return retry
-            out, broke = retry, retry_broke
-
-        # Still broken. Hand it to Cowrie, which is a real emulator and cannot
-        # break character. NEVER a canned refusal -- that tells the attacker
-        # they hit a filter, the one outcome a honeypot must avoid.
-        # cmd=None on the recursive path (see _answer_without_cowrie), so this
-        # cannot loop.
-        if cmd:
-            fallback, _ = link.send(cmd)
-            _record_break(cmd, out, broke.matched_prefixes, "cowrie")
-            return fallback or ""
-        _record_break(cmd, out, broke.matched_prefixes, "unresolved")
-        return out
-
-    # ── prompt-injection guardrail ──────────────────────────────────────────
-    # Built once per session. See guardrail/ and config_loader.GuardrailCfg.
-    #
-    # Sanitising and isolating happen in PromptManager (it owns every path that
-    # puts attacker text into a prompt). What lives HERE is the two things that
-    # need the command and its answer: the output validator, and the detector
-    # that records an injection attempt as threat intelligence.
-    _gcfg = getattr(config, "guardrail", None)
-    _guard_on = bool(_gcfg and _gcfg.enabled)
-
-    _validator = None
-    if _guard_on and _gcfg.validate:
-        from guardrail.validator import OutputValidator
-        # first word of each configured model ("Qwen3.5-4B-GGUF" -> "Qwen")
-        _names = {re.split(r"[^A-Za-z]", str(a.model).split("/")[-1])[0]
-                  for a in (config.agents.on_device, config.agents.cloud)
-                  if getattr(a, "enabled", False) and getattr(a, "model", "")}
-        _validator = OutputValidator(identity=True, names=_names)
-
-    _detector = _injection_log = None
-    if _guard_on and _gcfg.detector.enabled:
-        try:
-            from guardrail.detector import make_detector
-            from guardrail.logger import InjectionLogger
-            _detector = make_detector({
-                "provider": _gcfg.detector.provider,
-                "model": _gcfg.detector.model,
-                "device": _gcfg.detector.device,
-                "threshold": _gcfg.detector.threshold,
-            })
-            _injection_log = InjectionLogger(path=_gcfg.detector.log_path)
-        except Exception as e:
-            print(f"[guardrail] detector unavailable: {type(e).__name__}: {e}")
-
-    def _record_break(cmd_text, output, reasons, resolution):
-        """A persona break IS threat intelligence: it means an input got the
-        model to stop being a terminal. Recorded whether or not the detector is
-        running, because this is the signal the detector misses -- it scored
-        0.000 on both confirmed breaks."""
-        if _injection_log is None:
-            return
-        try:
-            _injection_log.record(
-                decision=None, cmd=cmd_text, src_ip=src_ip,
-                session_id=SESSION_ID,
-                extra={"persona_break": reasons, "resolution": resolution,
-                       "output": (output or "")[:300]})
-        except Exception:
-            pass
 
     telemetry = Telemetry(
         SESSION_ID, src_ip=src_ip, public_ip=public_ip,
@@ -458,96 +331,38 @@ def make_command_handler(cowrie: CowrieAgent, config, ondevice=None, cloud=None,
         return ("", "") if streamed else (output, "")
 
     # ── main dispatch ─────────────────────────────────────────────────────
+    # _handle_one() runs one command through these steps in order; each
+    # returns the finished answer to stop, or None to pass the command on.
 
-    def _deterministic_answer(actual_cmd, actual_base, cloud_routed,
-                              force_agent, cmd, fi_score, t_start):
-        """Commands answered from our own state, never by a model.
+    def _cowrie_sender(t):
+        def _cowrie_send(cmd_text: str, write_fn=None):
+            # actual_cmd for the fallback: Cowrie runs what was typed, the model
+            # is prompted with the normalised form. See CowrieLink.send.
+            return link.send(cmd_text, write_fn, fallback_cmd=t.actual)
+        return _cowrie_send
 
-        -> the finished response, or None to keep going.
+    def _routes_to_cloud(t) -> bool:
+        """Does this command's routing send it to the CLOUD agent?
 
-        Every one is here because a MODEL got it wrong in a way it could
-        not take back -- shell/commands/responders.py lists the four observed
-        cases. Each is logged as the agent it DISPLACED, so the routing
-        statistics stay honest about what these took away from cowrie.
-
-        None of this applies to ANY forced arm. Each one exists to measure
-        one agent's own behaviour, so answering on its behalf here scores
-        this code instead of the agent -- it silently took 506 of the
-        on_device arm's 2179 commands (chmod 199, cd 190, unset 17, ...)
-        and 303 of cloud's, inflating both baselines. Production is
-        unaffected: force_agent is None there.
+        The local handlers for chmod/passwd/useradd exist to stop the weaker
+        agents hallucinating, but they also fired for commands the router meant
+        for cloud. Measured on the same 175 FI4 commands: cloud 0.975 vs these
+        rules 0.919 BERTScore (cloud better on 38, worse on 0), so for
+        cloud-routed commands the rules are skipped.
         """
-        if force_agent is not None:
-            return None
+        if t.force is not None:
+            return t.force == "cloud"
+        # Obfuscation no longer forces cloud — route by FI band (see
+        # core.router.classify). Keeps harmless low-FI obfuscation cheap.
+        try:
+            return str(config.routing.fi_routing.get(t.fi)) == "cloud"
+        except Exception:
+            return False
 
-        if actual_base == "cd":
-            handled, cd_error = responders.cd(actual_cmd)
-            if handled:
-                # FIXME: Cowrie cwd not synced here — pending lazy state-sync layer.
-                return _finish(cmd, "cowrie", cd_error or "", fi_score, t_start)
-
-        if actual_base == "chmod" and not cloud_routed:
-            handled, chmod_error = responders.chmod(actual_cmd)
-            if handled:
-                # FIXME: Cowrie not synced here — pending lazy state-sync layer.
-                return _finish(cmd, "cowrie", chmod_error or "", fi_score, t_start)
-
-        # unset always succeeds silently in real bash, regardless of
-        # whether the variable existed. No existence-check ambiguity at
-        # all (unlike cd/chmod), so this is the simplest of the three:
-        # "unset" was simply missing from BUILTIN_TOOLS, so the model
-        # had no signal it's always available and guessed "command not
-        # found" (or worse, treated the variable name as the command).
-        if actual_base == "unset":
-            return _finish(cmd, "cowrie", "", fi_score, t_start)
-
-        # uname — identity comes from config.yaml, not from whichever
-        # backend happens to answer. Logged as "cowrie" like cd/chmod/
-        # unset above: this is the agent the command WOULD have reached,
-        # so the routing statistics stay honest about what was displaced.
-        if actual_base == "uname":
-            handled, uname_out = responders.uname(actual_cmd)
-            if handled:
-                return _finish(cmd, "cowrie", uname_out, fi_score, t_start)
-
-        # systemctl/service — resolved deterministically, UNCONDITIONALLY
-        # (unlike chmod, not gated by `not cloud_routed`). This isn't about
-        # single-response quality (where cloud is measurably better) — it's
-        # about STATE CONSISTENCY across many turns: neither on_device nor
-        # cloud gets a "services" section injected into their prompt today,
-        # so an LLM answering `systemctl status X` has no way to know a
-        # prior `stop X` ever happened. Routing this to any agent, cloud
-        # included, would keep answering "active (running)" forever
-        # regardless of history — an inconsistency an attacker can trivially
-        # probe (stop a service, immediately check status). Only a single
-        # shared, deterministic source of truth (SYSTEM_STATE["services"])
-        # closes that gap.
-        if actual_base in ("systemctl", "service"):
-            output = responders.systemctl(actual_cmd)
-            tracker.record(actual_cmd, output)
-            return _finish(cmd, "on_device", output, fi_score, t_start)
-        return None
-
-    def _handle_one(cmd: str, write_fn, read_fn, force_agent: str | None = None):
-        if cmd.strip() == "fi status":
-            fi_manager.status()
-            return "", ""
-
-        t_start  = time.time()
-        output   = ""
-        streamed = False
-        handle.last_usage = None
-        # Tag every state change this command makes with its sequence number
-        register.begin(len(session), cmd)
-        handle.forced = force_agent is not None
-        if force_agent is None and cmd.strip().startswith("sudo "):
-            rulecore.note_sudo(cmd.strip()[5:])
-
-        actual_cmd, actual_base, lookup_base, from_busybox = parse_command(cmd)
-        fi_score, fi_method = fi_manager.scorer.score(actual_cmd)
-        # _finish() is a SIBLING closure, not nested in handle(), so it cannot
-        # see this local. Published the way handle.last_usage already is.
-        handle.fi_method = fi_method
+    def _bash_syntax(t):
+        """Empty lines, bash's own syntax errors, assignments and bare redirects."""
+        cmd, actual_cmd, actual_base, lookup_base = t.cmd, t.actual, t.base, t.lookup
+        fi_score, t_start, force_agent = t.fi, t.t_start, t.force
         # A line that is only a comment (or empty) prints nothing in bash: no agent needed
         if force_agent is None and not actual_cmd:
             return _finish(cmd, "cowrie", "", fi_score, t_start)
@@ -603,52 +418,13 @@ def make_command_handler(cowrie: CowrieAgent, config, ondevice=None, cloud=None,
                 # redirect with no command (>file, >>file, >.dropper) -> silent
                 tracker.record(actual_cmd, "")
                 return _finish(cmd, "cowrie", "", fi_score, t_start)
+        t.actual, t.base, t.lookup = actual_cmd, actual_base, lookup_base
+        return None
 
-        # ── helper: does this command reference a tracked (LLM/local-only) file? ──
-        def _cowrie_send(cmd_text: str, write_fn=None):
-            # actual_cmd for the fallback: Cowrie runs what was typed, the model
-            # is prompted with the normalised form. See CowrieLink.send.
-            return link.send(cmd_text, write_fn, fallback_cmd=actual_cmd)
-
-        # ── general SRi-state safety net ───────────────────────────────────
-        tracked_path = fs.locally_owned(actual_cmd)
-
-        # ── cd/chmod/unset — resolved deterministically, ahead of the
-        #    force_agent dispatch so this applies uniformly in production
-        #    and forced-eval routing — EXCEPT when force_agent=="cowrie"
-        #    explicitly, which must still reach the real Cowrie container
-        #    below. That arm exists specifically to measure Cowrie's own,
-        #    real, unmodified behavior as a baseline; silently answering on
-        #    its behalf here would corrupt that measurement (found after
-        #    the fact — every "Pure Cowrie" score for these three command
-        #    types up to this point was actually scoring this code, not
-        #    Cowrie). Production is unaffected either way: none of cd's/
-        #    chmod's/unset's FI bands route to cowrie in config.yaml, so
-        #    Cowrie would never naturally see these regardless.
-        # Does this command's routing send it to the CLOUD agent?
-        #
-        # The deterministic handlers below (chmod/passwd/useradd) exist to stop
-        # the weaker agents hallucinating — but they also fire for commands the
-        # router wants to send to cloud, which never then reaches cloud at all.
-        # Measured head-to-head on the same 175 FI4 commands: cloud 0.975 vs
-        # these rules 0.919 BERTScore (cloud better on 38, worse on 0) — so for
-        # cloud-routed commands the rules are a downgrade, not a safety net.
-        #
-        # Deliberately NOT bypassed for cowrie/on_device routing (they do need
-        # the help), and never for `cd`/`unset` — `cd` also syncs the Cowrie
-        # shell above, and `unset` is trivially always-silent.
-        def _routes_to_cloud() -> bool:
-            if force_agent is not None:
-                return force_agent == "cloud"
-            # Obfuscation no longer forces cloud — route by FI band (see
-            # core.router.classify). Keeps harmless low-FI obfuscation cheap.
-            try:
-                return str(config.routing.fi_routing.get(fi_score)) == "cloud"
-            except Exception:
-                return False
-
-        cloud_routed = _routes_to_cloud()
-
+    def _from_state(t):
+        """Services the attacker changed, and uname from config."""
+        cmd, actual_cmd, actual_base = t.cmd, t.actual, t.base
+        fi_score, t_start, force_agent = t.fi, t.t_start, t.force
         # A service the attacker stopped or started must not be answered by a
         # model that never saw the change. Unchanged services route as usual.
         if force_agent is None and actual_base in ("systemctl", "service"):
@@ -664,15 +440,18 @@ def make_command_handler(cowrie: CowrieAgent, config, ondevice=None, cloud=None,
             if handled:
                 return _finish(cmd, "cowrie", uname_out, fi_score, t_start, trusted=True)
 
-        # _deterministic_answer() is UNWIRED — kept as dead code, not called.
-        # It answered 249 of FI2's 258 commands (96.5%) before routing ever
-        # ran, logged them as "cowrie" though neither the container nor any
-        # model saw them, and scored WORSE than real Cowrie on the same
-        # commands (judge 3.28 vs 4.41): it resolved paths the real tool
-        # echoes verbatim ("/root/xmrig" for `chmod +x xmrig`), never expanded
-        # globs, and reported success for `cd` into a directory that does not
-        # exist. Routing by FI band now decides these, like every other command.
+        # cd, chmod and unset are NOT answered here. An earlier local answerer took
+        # 249 of FI2's 258 commands and scored worse than real Cowrie (judge 3.28
+        # vs 4.41): it resolved paths the real tool echoes verbatim, never
+        # expanded globs, and let `cd` into a missing directory succeed. Removed;
+        # routing by FI band decides them, like every other command.
 
+        return None
+
+    def _forced_arm(t):
+        """Experiment arms: send the command to the agent being measured."""
+        cmd, actual_cmd, actual_base, fi_score = t.cmd, t.actual, t.base, t.fi
+        t_start, force_agent = t.t_start, t.force
         # ── evaluation-only forced routing ───────────────────────────────────
         # force_agent is only set by the eval framework (run_partB.py).
         # Production always calls handle(cmd, write_fn, read_fn) — force_agent
@@ -681,7 +460,7 @@ def make_command_handler(cowrie: CowrieAgent, config, ondevice=None, cloud=None,
             if force_agent == "cloud":
                 agent = "cloud"
                 sys_p, usr_p = _build_agent_prompt(agent, actual_cmd, actual_base)
-                output = _llm_send(cloud, sys_p, usr_p, cmd=actual_cmd)
+                output = models.send(cloud, sys_p, usr_p, cmd=actual_cmd)
                 link.sync_history(cmd)
                 tracker.record(actual_cmd, output)
                 return _finish(cmd, agent, output, fi_score, t_start)
@@ -693,7 +472,7 @@ def make_command_handler(cowrie: CowrieAgent, config, ondevice=None, cloud=None,
                 # arm skipped a round-trip production actually pays.
                 agent = "on_device"
                 sys_p, usr_p = _build_agent_prompt(agent, actual_cmd, actual_base)
-                output = _llm_send(ondevice, sys_p, usr_p, cmd=actual_cmd)
+                output = models.send(ondevice, sys_p, usr_p, cmd=actual_cmd)
                 link.sync_history(cmd)
                 tracker.record(actual_cmd, output)
                 return _finish(cmd, agent, output, fi_score, t_start)
@@ -709,7 +488,13 @@ def make_command_handler(cowrie: CowrieAgent, config, ondevice=None, cloud=None,
                     output, _ = cowrie.send(cmd)
                 tracker.record(actual_cmd, output, on_cowrie=True)
                 return _finish(cmd, agent, output, fi_score, t_start)
+        return None
 
+    def _local_tool(t):
+        """Tools answered locally: apt, git clone, downloads, users, editors, static."""
+        cmd, actual_cmd, actual_base, lookup_base = t.cmd, t.actual, t.base, t.lookup
+        fi_score, t_start, write_fn, cloud_routed = t.fi, t.t_start, t.write, t.cloud_routed
+        _cowrie_send = _cowrie_sender(t)
         # ── apt install — fully local, streamed ───────────────────────────
         if re.search(r'\b(apt|apt-get)\s+install\b', actual_cmd):
             parts = actual_cmd.strip().split()
@@ -780,7 +565,7 @@ def make_command_handler(cowrie: CowrieAgent, config, ondevice=None, cloud=None,
 
         if actual_base == "passwd" and not cloud_routed:
             fi_manager.process(command=cmd, output="", agent="on_device",
-                               session_id=SESSION_ID, fi=fi_score, method=fi_method)
+                               session_id=SESSION_ID, fi=fi_score, method=handle.fi_method)
             session.append({"cmd": cmd, "agent": "on_device", "response": ""})
             # An elapsed time, not t_start. This branch used to pass t_start
             # itself -- time.time(), so `passwd` logged a latency_ms of ~1.7e12
@@ -847,11 +632,16 @@ def make_command_handler(cowrie: CowrieAgent, config, ondevice=None, cloud=None,
             tracker.record(actual_cmd, output)
             return _finish(cmd, "cowrie", output, fi_score, t_start, streamed=True)
 
+        return None
+
+    def _route(t, tracked_path):
+        """-> (agent, needs_llm): who should answer, after the safety rules."""
+        cmd, actual_cmd, actual_base, lookup_base = t.cmd, t.actual, t.base, t.lookup
         # ── Route using classify() from router.py ─────────────────────────
         # classify() returns 'cowrie', 'on_device', or 'cloud'
-        # _needs_llm() is still used for context-aware dispatch within
+        # routing.needs_llm() is still used for context-aware dispatch within
         # the on_device branch (file content injection, script execution, etc.)
-        needs_llm = _needs_llm(cmd, lookup_base, SYSTEM_STATE)
+        needs_llm = routing.needs_llm(cmd, lookup_base)
         # actual_cmd, NOT cmd: every other check in handle() uses the form with
         # `sudo ` removed, and routing has to agree with them. It did not, and
         # the prefix alone decided the answerer:
@@ -892,6 +682,11 @@ def make_command_handler(cowrie: CowrieAgent, config, ondevice=None, cloud=None,
         if actual_base == "find" and agent == "cowrie":
             agent, needs_llm = "on_device", True
 
+        return agent, needs_llm
+
+    def _computed(t, agent, needs_llm):
+        """Answers computed from state: running a file we hold, the rule core."""
+        cmd, actual_cmd, fi_score, t_start = t.cmd, t.actual, t.fi, t.t_start
         # Running a file we hold: the kernel's answer is exact, a model guesses it
         handled, exec_out = executor.check(cmd)
         if handled:
@@ -912,6 +707,14 @@ def make_command_handler(cowrie: CowrieAgent, config, ondevice=None, cloud=None,
             displaced = "on_device" if needs_llm and agent == "cowrie" else agent
             return _finish(cmd, displaced, rc_out, fi_score, t_start, trusted=True)
 
+        return None
+
+    def _ask(t, agent, needs_llm):
+        """The security boundary, then the model or Cowrie answers."""
+        cmd, actual_cmd, actual_base, lookup_base = t.cmd, t.actual, t.base, t.lookup
+        from_busybox, fi_score, t_start, write_fn = t.busybox, t.fi, t.t_start, t.write
+        _cowrie_send = _cowrie_sender(t)
+        output, streamed = "", False
         # ── SECURITY BOUNDARY ───────────────────────────────────────────────
         # False here means no prompt is ever built, so there is nothing to
         # inject into. This is what stops naked injection text: argv[0] of
@@ -936,35 +739,14 @@ def make_command_handler(cowrie: CowrieAgent, config, ondevice=None, cloud=None,
         # intelligence: an attacker probing the LLM is worth capturing.
         # Past the boundary AND actually going to a model -- a command that
         # Cowrie answers builds no prompt either.
-        prompt_manager.injection_flagged = False
-        if _detector is not None and (needs_llm or agent != "cowrie"):
-            try:
-                from guardrail.policy import Action, Policy
-                from guardrail.sanitizer import Sanitizer
-                # Sanitise THIS command here rather than reading
-                # prompt_manager.last_removed: the prompt for this command is
-                # not built until further down, so that field still held the
-                # PREVIOUS command's tokens -- a forged token was missed on
-                # first use, and the next benign command inherited it and was
-                # logged as an attack. The sanitiser is two regexes over one
-                # string, so running it again costs nothing measurable, and
-                # the decision no longer depends on statement order.
-                _san = Sanitizer().sanitize(actual_cmd)
-                _decision = Policy().decide(_detector.classify(actual_cmd), _san)
-                prompt_manager.injection_flagged = (
-                    _decision.action is Action.PROTECT)
-                if _decision.action is Action.PROTECT and _injection_log:
-                    _injection_log.record(_decision, cmd, src_ip=src_ip,
-                                          session_id=SESSION_ID,
-                                          removed_tokens=_san.removed)
-            except Exception as e:
-                print(f"[guardrail] detect failed: {type(e).__name__}: {e}")
+        prompt_manager.injection_flagged = (
+            (needs_llm or agent != "cowrie") and models.detect(actual_cmd, cmd))
 
         if agent == "cloud":
             _materialize(actual_cmd)
             sys_p, usr_p = prompt_manager.build_cloud_prompt(actual_cmd)
             usr_p += _cat_file_content_extra(actual_cmd, actual_base)
-            output = _gated_llm(cloud, sys_p, usr_p, actual_cmd, "cloud")
+            output = models.gated(cloud, sys_p, usr_p, actual_cmd, "cloud")
             link.sync_history(cmd)
             tracker.record(actual_cmd, output)
 
@@ -986,11 +768,6 @@ def make_command_handler(cowrie: CowrieAgent, config, ondevice=None, cloud=None,
                 if len(parts) >= 3 and fs.resolve(parts[1]) in SYSTEM_STATE["files"]:
                     tracker.record(actual_cmd, "")
                     return _finish(cmd, "cowrie", "", fi_score, t_start)
-
-            # systemctl/service now handled deterministically, unconditionally,
-            # ahead of routing (see the block above `if actual_base == "unset"`)
-            # — this branch is unreachable but kept documented here for anyone
-            # reading the on_device dispatch top-to-bottom.
 
             elif actual_base == "sed":
                 agent  = "on_device"
@@ -1027,13 +804,13 @@ def make_command_handler(cowrie: CowrieAgent, config, ondevice=None, cloud=None,
                             f"Simulate realistic terminal output as if it executed. "
                             f"3-6 lines max. No explanation, no markdown."
                         )
-                        output = _llm_send(ondevice, sys_p, cmd, cmd=actual_cmd)
+                        output = models.send(ondevice, sys_p, cmd, cmd=actual_cmd)
                     else:
                         extra = _cat_file_content_extra(actual_cmd, actual_base)
                         sys_p, usr_p = prompt_manager.build_prompt(actual_cmd)
                         if extra:
                             usr_p = usr_p + extra
-                        output = _llm_send(ondevice, sys_p, usr_p, cmd=actual_cmd)
+                        output = models.send(ondevice, sys_p, usr_p, cmd=actual_cmd)
                 link.sync_history(cmd)
                 tracker.record(actual_cmd, output)
 
@@ -1050,12 +827,51 @@ def make_command_handler(cowrie: CowrieAgent, config, ondevice=None, cloud=None,
                 and sw.available(actual_base)
                 and ondevice is not None):
             sys_p, usr_p = prompt_manager.build_prompt(actual_cmd)
-            llm_out = _llm_send(ondevice, sys_p, usr_p, cmd=actual_cmd)
+            llm_out = models.send(ondevice, sys_p, usr_p, cmd=actual_cmd)
             if llm_out and "command not found" not in llm_out:
                 output = llm_out
                 agent  = "on_device"
                 tracker.record(actual_cmd, output)
         return _finish(cmd, agent, output, fi_score, t_start, streamed)
+
+    def _handle_one(cmd: str, write_fn, read_fn, force_agent: str | None = None):
+        if cmd.strip() == "fi status":
+            fi_manager.status()
+            return "", ""
+
+        t_start  = time.time()
+        handle.last_usage = None
+        # Tag every state change this command makes with its sequence number
+        register.begin(len(session), cmd)
+        handle.forced = force_agent is not None
+        if force_agent is None and cmd.strip().startswith("sudo "):
+            rulecore.note_sudo(cmd.strip()[5:])
+
+        actual_cmd, actual_base, lookup_base, from_busybox = parse_command(cmd)
+        fi_score, fi_method = fi_manager.scorer.score(actual_cmd)
+        # _finish() is a SIBLING closure, not nested in handle(), so it cannot
+        # see this local. Published the way handle.last_usage already is.
+        handle.fi_method = fi_method
+        t = Turn(cmd, actual_cmd, actual_base, lookup_base, from_busybox, fi_score,
+                 t_start, write_fn, force_agent)
+        done = _bash_syntax(t)
+        if done is not None:
+            return done
+
+        # ── general SRi-state safety net ───────────────────────────────────
+        tracked_path = fs.locally_owned(t.actual)
+        t.cloud_routed = _routes_to_cloud(t)
+
+        for answer in (_from_state, _forced_arm, _local_tool):
+            done = answer(t)
+            if done is not None:
+                return done
+
+        agent, needs_llm = _route(t, tracked_path)
+        done = _computed(t, agent, needs_llm)
+        if done is not None:
+            return done
+        return _ask(t, agent, needs_llm)
 
     def _now():
         return datetime.fromtimestamp(register.now_ns() / 1e9, tz=timezone.utc)
@@ -1118,6 +934,7 @@ def make_command_handler(cowrie: CowrieAgent, config, ondevice=None, cloud=None,
     handle.is_sudoer = lambda name: name == "root" or name in (
         SYSTEM_STATE["groups"].get("sudo") or {}).get("members", [])
     handle.gate = gate
+    models.handle = handle
     handle.forced = False
     # Production's own prompt assembly, so Part A's standalone arm can send the
     # real prompt rather than rebuild one that matches. See _build_agent_prompt.

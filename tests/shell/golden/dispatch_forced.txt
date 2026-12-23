@@ -1,0 +1,15 @@
+$ cat /etc/os-release   (forced cloud)   [cloud]
+<<model>>
+  -> model 680da898be
+$ cat /etc/passwd   (forced on_device)   [on_device]
+<<model>>
+  -> model 6c3369ea10
+$ cd /tmp   (forced cowrie)   [cowrie]
+<<cowrie:cd /tmp>>
+  -> cowrie 'cd /tmp'
+$ chmod +x x   (forced on_device)   [on_device]
+<<model>>
+  -> model e9e73f8269
+$ X=1   (forced cloud)   [cloud]
+<<model>>
+  -> model fe33f1dfef

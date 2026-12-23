@@ -49,7 +49,7 @@ def local_model_problem(config):
     if not od.enabled or (getattr(od, "mode", "local") or "local").lower() != "local":
         return None
     from agent_manager.ondevice_agent import _find_gguf_file, _is_gguf
-    from cli.setup_wizard import _is_cached
+    from cli.wizard.models import _is_cached
     if _is_gguf(od.model) and importlib.util.find_spec("llama_cpp") is None:
         return (f"The on-device model '{od.model}' is a GGUF, which needs llama-cpp-python.\n"
                 f"  It is compiled from source (see README, The local model):\n"

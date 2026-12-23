@@ -6,7 +6,7 @@ import pytest
 def _no_production_db(monkeypatch, tmp_path):
     """Every storage call that would open data/logs/hydrapot.db opens a throwaway copy.
 
-    Redirected at connect(), which every reader and writer in core/storage.py goes
+    Redirected at connect(), which every reader and writer in core/storage/ goes
     through, so a write path nobody thought to stub still cannot reach real data.
     """
     from core import storage
