@@ -34,6 +34,7 @@ config and the two model agents arrive as ARGUMENTS. They were module globals in
 main.py, read across a 1,500-line closure; passing them makes the dependency
 visible and lets a test build a session without importing main.
 """
+import secrets
 import os
 import shlex
 import re
@@ -81,7 +82,9 @@ def make_command_handler(cowrie: CowrieAgent, config, ondevice=None, cloud=None,
     SLOW        = ("masscan",)
     INTERACTIVE = ("adduser", "useradd", "userdel")
 
-    SESSION_ID = datetime.now().strftime("%Y%m%d_%H%M%S")
+    # The time keeps IDs sorted; the suffix keeps two logins in the same second
+    # apart. Without it they shared an ID and their commands merged into one session.
+    SESSION_ID = f"{datetime.now():%Y%m%d_%H%M%S}_{secrets.token_hex(2)}"
     INSTANCE = getattr(getattr(config, "honeypot", None),
                        "instance_name", "default")
     print(f"[HydraPot] New session {SESSION_ID} from {src_ip}")
