@@ -783,7 +783,9 @@ def make_command_handler(cowrie: CowrieAgent, config, ondevice=None, cloud=None,
 
         elif agent == "on_device" or needs_llm:
             _materialize(actual_cmd)
-            if re.search(r'--version\b|-V\b', cmd):
+            # Only a version the machine knows: for any other tool sw.version made one
+            # up ("watch version 1.0.0"), so the model answers it from the package list.
+            if re.search(r'--version\b|-V\b', cmd) and sw.knows_version(lookup_base):
                 agent  = "on_device"
                 output = sw.version(lookup_base)
                 tracker.record(actual_cmd, output)
