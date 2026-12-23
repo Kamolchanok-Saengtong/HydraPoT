@@ -116,6 +116,9 @@ class EnvironmentRules:
         ("value", text), ("command", cmd) for NAME=$(cmd), which Cowrie runs itself,
         or None to leave $name as typed (a bash variable we cannot give a value).
         """
+        special = self._special(name)
+        if special is not None:
+            return "value", special
         value = self._value(name)
         if value is UNKNOWN:
             return "command", self.variables[name]["from_command"]
@@ -133,6 +136,26 @@ class EnvironmentRules:
         # One of bash's own we cannot value ($PPID, $SECONDS): as typed. Anything
         # else is unset, and bash expands an unset name to nothing.
         return None if name in known or not self.image else ("value", "")
+
+    def _special(self, name):
+        """bash's special parameters, as an interactive login shell has them."""
+        if name == "?":
+            return str(self.last_exit)
+        if name == "$":
+            return str(self._shell_pid())
+        if name == "PPID":
+            return str(self.reg.session("sshd_pid") or 1)
+        if name == "!":
+            return str(self._job_table[max(self._job_table)][0]) if self._job_table else ""
+        if name == "0":
+            return "-bash"                    # a login shell is started as -bash
+        if name == "#":
+            return "0"
+        if name == "-":
+            return "himBHs"                   # set flags of an interactive bash 5
+        if name in ("@", "*") or name.isdigit():
+            return ""                         # a login shell has no arguments
+        return None
 
     def _echo_var(self, name):
         value = self._value(name)

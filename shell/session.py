@@ -66,6 +66,7 @@ from shell.agents.gate import Gate
 from shell.agents.model_call import ModelCalls
 from shell.commands import compound
 from shell.commands import pipeline
+from shell.commands.expansion import expand_for_cowrie
 from shell.state.restore import restore_previous_visits
 from dataclasses import dataclass
 from typing import Callable
@@ -224,7 +225,7 @@ def make_command_handler(cowrie: CowrieAgent, config, ondevice=None, cloud=None,
             time.sleep(0.1)
         return combined.strip()
     tracker = StateTracker(SYSTEM_STATE, fs, sw,
-                           expand=lambda c: state_mod.expand_for_cowrie(c, rulecore.expansion))
+                           expand=lambda c: expand_for_cowrie(c, rulecore.expansion))
 
     def _cowrie_dir_exists(path: str) -> bool:
         """Does Cowrie know this directory? `cd X && pwd` prints the new path
@@ -341,7 +342,7 @@ def make_command_handler(cowrie: CowrieAgent, config, ondevice=None, cloud=None,
             # actual_cmd for the fallback: Cowrie runs what was typed, the model
             # is prompted with the normalised form. See CowrieLink.send.
             # Cowrie's shell keeps no variables, so the session's are written in.
-            return link.send(state_mod.expand_for_cowrie(cmd_text, rulecore.expansion),
+            return link.send(expand_for_cowrie(cmd_text, rulecore.expansion),
                              write_fn, fallback_cmd=t.actual)
         return _cowrie_send
 
@@ -910,6 +911,14 @@ def make_command_handler(cowrie: CowrieAgent, config, ondevice=None, cloud=None,
     def _now():
         return datetime.fromtimestamp(register.now_ns() / 1e9, tz=timezone.utc)
 
+    def _record_exit(out) -> bool:
+        """Did the command succeed? Kept as $? for the next one."""
+        # the rule core knows its own exit status; anything else is judged from its text
+        ok = (rulecore.status == 0) if rulecore.handled_last else not compound.failed(out)
+        rulecore.last_exit = (rulecore.status if rulecore.handled_last and rulecore.status is not None
+                              else 0 if ok else 127 if "command not found" in (out or "") else 1)
+        return ok
+
     def handle(cmd: str, write_fn, read_fn, force_agent: str | None = None):
         """One line can hold several commands (`a && b ; c`): run them in order.
 
@@ -921,8 +930,10 @@ def make_command_handler(cowrie: CowrieAgent, config, ondevice=None, cloud=None,
             if force_agent is not None:
                 return _handle_one(cmd, write_fn, read_fn, force_agent)
             streamed = []
+            rulecore.handled_last = False
             out, err = _handle_one(cmd, lambda d: (streamed.append(d), write_fn(d)), read_fn, None)
             responders.service_seen(parse_command(cmd)[0], out or "".join(streamed))
+            _record_exit(out or "".join(streamed))
             return out, err
         outputs, ok = [], True
         for text, op in parts:
@@ -931,6 +942,7 @@ def make_command_handler(cowrie: CowrieAgent, config, ondevice=None, cloud=None,
             verdict = rulecore.test_status(text)
             if verdict is not None:       # `test` / `[ ]` print nothing, only a status
                 ok = verdict
+                rulecore.last_exit = 0 if ok else 1
                 continue
             streamed = []
             rulecore.handled_last = False
@@ -939,8 +951,7 @@ def make_command_handler(cowrie: CowrieAgent, config, ondevice=None, cloud=None,
             responders.service_seen(parse_command(text)[0], out)
             if out:
                 outputs.append(out.rstrip("\n"))
-            # the rule core knows its own exit status; anything else is judged from its text
-            ok = (rulecore.status == 0) if rulecore.handled_last else not compound.failed(out)
+            ok = _record_exit(out)
         return "\n".join(outputs), ""
 
     handle.fi_manager = fi_manager

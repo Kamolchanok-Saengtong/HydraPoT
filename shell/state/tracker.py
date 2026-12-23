@@ -49,46 +49,6 @@ _ASSIGN_ONE = re.compile(r"(?P<name>[A-Za-z_][A-Za-z0-9_]*)=(?P<value>"
                          r"'[^']*'|\"[^\"]*\"|\$\([^)]*\)|(?:\\.|[^\s;\\])*)")
 _SUBST = re.compile(r"^\$\((?P<inner>.*)\)$", re.S)
 
-_VAR_REF = re.compile(r"\$(?:\{(?P<braced>[A-Za-z_][A-Za-z0-9_]*)\}|(?P<bare>[A-Za-z_][A-Za-z0-9_]*))")
-# Outside quotes a value goes in as it is only if bash would read it back the same
-# way (words and paths); anything else is quoted so ; | & or * stay plain text.
-_PLAIN_VALUE = re.compile(r"[\w ./:@%+=,~-]*")
-
-
-def expand_for_cowrie(cmd: str, lookup) -> str:
-    """`cmd` with its variables written in, for Cowrie's shell, which expands none.
-
-    lookup(name) is RuleCore.expansion: ("value", text), ("command", cmd) for
-    NAME=$(cmd), which Cowrie runs itself, or None to leave $name as typed.
-    Nothing is evaluated here, and single-quoted text is never touched.
-    """
-    if "$" not in cmd:
-        return cmd
-    out, i, quote = [], 0, None
-    while i < len(cmd):
-        c = cmd[i]
-        if c == "\\" and quote != "'":
-            out.append(cmd[i:i + 2]); i += 2
-            continue
-        if c in "'\"" and quote in (None, c):
-            quote = None if quote else c
-        elif c == "$" and quote != "'":
-            m = _VAR_REF.match(cmd, i)
-            found = lookup(m.group("braced") or m.group("bare")) if m else None
-            if found is not None:
-                kind, text = found
-                if kind == "command":
-                    out.append(f"$({text})")
-                elif quote == '"':
-                    out.append(re.sub(r'([\\"$`])', r"\\\1", text))
-                else:
-                    out.append(text if _PLAIN_VALUE.fullmatch(text) else shlex.quote(text))
-                i = m.end()
-                continue
-        out.append(c); i += 1
-    return "".join(out)
-
-
 # `echo [flags] <content> >|>> <path>` -- one pattern for all three real forms.
 # A looser pattern is what broke SRi: for `echo -e '\xNN...' > f` it kept the
 # flag AND the opening quote but ate the closing one, leaving an unbalanced
@@ -441,6 +401,5 @@ class StateTracker:
         src, dst = self.fs.resolve(m.group(1)), self.fs.resolve(m.group(2))
         if src in self.state["files"]:
             self.state["files"][dst] = self.state["files"].pop(src)
-
 
 

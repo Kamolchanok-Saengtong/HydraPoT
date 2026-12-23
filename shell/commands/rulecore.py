@@ -27,6 +27,7 @@ import re
 import shlex
 
 from shell.commands import pipeline
+from shell.commands.expansion import expand_for_cowrie
 from shell.commands.compound import failed as _printed_an_error
 from shell.state.world import Fact
 from shell.commands.rules.common import _SPECIAL
@@ -54,6 +55,7 @@ class RuleCore(PathRules, FileInfoRules, FileEditRules, SystemRules, InstalledRu
         self.users = users or (lambda: {})
         self.variables = variables if variables is not None else {}
         self.username = username
+        self.last_exit = 0            # $? : the status of the line's last command
         self.device = device
         self.changed = False          # the last answer changed the state
         self._peers = []              # later stages of the pipe being answered
@@ -117,6 +119,10 @@ class RuleCore(PathRules, FileInfoRules, FileEditRules, SystemRules, InstalledRu
         if stderr:                       # the shell discards stderr: errors never print
             text, quiet = text[:stderr.start()], True
         self._quiet = quiet
+        if "$" in text:
+            # Names we can value are written in, as bash does before it runs the line.
+            # A $(...) or an unvalued name stays, and declines below as before.
+            text = expand_for_cowrie(text, self.expansion)
         redirect = self._redirect(text)
         if redirect is not None:
             return redirect

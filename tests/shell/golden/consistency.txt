@@ -69,3 +69,20 @@ Change: 2026-06-01 12:00:00.000000000 +0000
  Birth: -
 $ touch -r nope x
 touch: failed to get attributes of 'nope': No such file or directory
+$ nosuchcmd
+bash: nosuchcmd: command not found
+$ echo $?
+127
+$ ls /nope
+ls: cannot access '/nope': No such file or directory
+$ echo $?
+2
+$ false || echo "rc=$?"
+rc=1
+$ echo $$ $PPID $0 $# [$1]
+18473 18470 -bash 0 []
+$ ps -ef | grep bash
+root       18473   18470  0 12:00 pts/0    00:00:00 -bash
+root       18770   18473  0 12:00 pts/0    00:00:00 grep bash
+$ wget http://h/$?.sh
+<<cowrie:wget http://h/0.sh>>
