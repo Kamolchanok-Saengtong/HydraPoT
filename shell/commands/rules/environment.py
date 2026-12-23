@@ -135,7 +135,7 @@ class EnvironmentRules:
         known = set(((self.image.text("/bash_variables.txt") if self.image else None) or "").split())
         # One of bash's own we cannot value ($PPID, $SECONDS): as typed. Anything
         # else is unset, and bash expands an unset name to nothing.
-        return None if name in known or not self.image else ("value", "")
+        return None if name in known or not self.image else ("unset", "")
 
     def _special(self, name):
         """bash's special parameters, as an interactive login shell has them."""

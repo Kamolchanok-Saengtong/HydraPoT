@@ -86,3 +86,11 @@ root       18473   18470  0 12:00 pts/0    00:00:00 -bash
 root       18770   18473  0 12:00 pts/0    00:00:00 grep bash
 $ wget http://h/$?.sh
 <<cowrie:wget http://h/0.sh>>
+$ E=
+
+$ Y=abc
+
+$ echo "[${NOPE:-d}][${E:-d}][${E-d}][${Y:+alt}][${E+alt}][${#Y}][${#NOPE}]"
+[d][d][][alt][alt][3][0]
+$ cd ${TMPDIR:-/tmp}; pwd
+/tmp
