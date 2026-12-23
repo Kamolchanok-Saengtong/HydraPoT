@@ -47,6 +47,43 @@ _ASSIGN_ONE = re.compile(r"(?P<name>[A-Za-z_][A-Za-z0-9_]*)=(?P<value>"
                          r"'[^']*'|\"[^\"]*\"|\$\([^)]*\)|[^\s;]*)")
 _SUBST = re.compile(r"^\$\((?P<inner>.*)\)$", re.S)
 
+_VAR_REF = re.compile(r"\$(?:\{(?P<braced>[A-Za-z_][A-Za-z0-9_]*)\}|(?P<bare>[A-Za-z_][A-Za-z0-9_]*))")
+# A value pasted into the command must stay one plain word list: anything that
+# bash would not re-read after expansion (; | & $ ` quotes, globs) is left alone.
+_PLAIN_VALUE = re.compile(r"[\w ./:@%+=,~-]*")
+
+
+def expand_for_cowrie(cmd: str, variables: dict) -> str:
+    """`cmd` with the session's variables written in, for Cowrie's shell, which has none.
+
+    $X set by X=42 becomes 42; $V set by V=$(uname -r) becomes $(uname -r), which
+    Cowrie runs itself. Nothing is evaluated here. Single-quoted text, unknown
+    names and values that are not plain words are left exactly as typed.
+    """
+    if "$" not in cmd or not variables:
+        return cmd
+    out, i, quote = [], 0, None
+    while i < len(cmd):
+        c = cmd[i]
+        if c == "\\" and quote != "'":
+            out.append(cmd[i:i + 2]); i += 2
+            continue
+        if c in "'\"" and quote in (None, c):
+            quote = None if quote else c
+        elif c == "$" and quote != "'":
+            m = _VAR_REF.match(cmd, i)
+            rec = variables.get(m.group("braced") or m.group("bare")) if m else None
+            if isinstance(rec, str):
+                rec = {"value": rec}
+            if isinstance(rec, dict) and "from_command" in rec:
+                out.append(f"$({rec['from_command']})"); i = m.end()
+                continue
+            if isinstance(rec, dict) and _PLAIN_VALUE.fullmatch(rec.get("value", "")):
+                out.append(rec["value"]); i = m.end()
+                continue
+        out.append(c); i += 1
+    return "".join(out)
+
 
 # `echo [flags] <content> >|>> <path>` -- one pattern for all three real forms.
 # A looser pattern is what broke SRi: for `echo -e '\xNN...' > f` it kept the

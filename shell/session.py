@@ -338,7 +338,9 @@ def make_command_handler(cowrie: CowrieAgent, config, ondevice=None, cloud=None,
         def _cowrie_send(cmd_text: str, write_fn=None):
             # actual_cmd for the fallback: Cowrie runs what was typed, the model
             # is prompted with the normalised form. See CowrieLink.send.
-            return link.send(cmd_text, write_fn, fallback_cmd=t.actual)
+            # Cowrie's shell keeps no variables, so the session's are written in.
+            return link.send(state_mod.expand_for_cowrie(cmd_text, SYSTEM_STATE.get("vars") or {}),
+                             write_fn, fallback_cmd=t.actual)
         return _cowrie_send
 
     def _routes_to_cloud(t) -> bool:
