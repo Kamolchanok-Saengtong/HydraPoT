@@ -1,14 +1,11 @@
 """
-hydrasentinel/data.py — dashboard-facing data-access/cache layer (Dash has no
-st.cache_data, so this is a simple TTL cache).
+hydrasentinel/data.py — the dashboard's data access, behind a simple TTL cache.
 
 THIN on purpose: this module only fetches and caches raw rows from
 storage.py. It does not compute security summaries or costs — those live in
 threat_intel/aggregator.py and hydrasentinel/cost.py respectively, imported by the
-pages that need them.
+API services that need them.
 """
-import functools
-import ipaddress
 import threading
 import time
 
@@ -43,12 +40,6 @@ FEED_TTL = 4.0    # feed is cheap, so it can stay near-real-time
 
 _feed_cache = {}   # instance key ("all" or sensor name) -> (rows, fetched_at)
 
-# Rendered pages, keyed by everything they depend on -> (component, built_at).
-# Kept to the same TTL as the data caches: a page built from a snapshot of the
-# data is valid for exactly as long as that snapshot is, so this adds no
-# staleness beyond what the dashboard already had.
-PAGE_TTL = TTL
-_page_cache = {}
 
 
 def _db_version() -> int:
@@ -58,59 +49,15 @@ def _db_version() -> int:
     is right for an idle dashboard but made the first session of a fresh
     install invisible for five minutes, which reads as broken.
     """
-    import sqlite3
     from core import storage
     try:
-        with sqlite3.connect(storage.DB_PATH) as conn:
+        conn = storage.connect_readonly()
+        try:
             return conn.execute("SELECT COALESCE(MAX(id),0) FROM sessions").fetchone()[0]
+        finally:
+            conn.close()
     except Exception:
         return 0
-
-
-def _cached_page(key, build):
-    """Serve an already-rendered page instead of rebuilding it.
-
-    Switching pages rebuilt every Plotly figure and Dash component from
-    scratch — ~550ms for the Summary page — even when nothing behind it had
-    changed. Profiling showed the cost is figure/component construction
-    (26% plotly, 39% Dash components), not the data query, so the only real
-    fix is to not rebuild at all.
-
-    The live terminal is deliberately NOT frozen by this: it has its own 5s
-    callback writing into live-feed-wrap, which replaces the feed inside
-    whatever page is on screen, cached or not."""
-    now = time.time()
-    ver = _db_version()
-    hit = _page_cache.get(key)
-    if hit is not None and hit[2] == ver:
-        if (now - hit[1]) < PAGE_TTL:
-            return hit[0]
-        # Same data, just older than the TTL: show it now and rebuild behind
-        # it. Waiting for the rebuild made the first click after a pause cost ~3s.
-        with _rebuild_lock:
-            start = key not in _rebuilding
-            _rebuilding.add(key)
-        if start:
-            threading.Thread(target=_rebuild_page, args=(key, build, ver),
-                             daemon=True).start()
-        return hit[0]
-    page = build()
-    _page_cache[key] = (page, now, ver)
-    return page
-
-
-_rebuilding = set()
-_rebuild_lock = threading.Lock()
-
-
-def _rebuild_page(key, build, ver):
-    try:
-        _page_cache[key] = (build(), time.time(), ver)
-    except Exception as e:
-        print(f"[dashboard] background rebuild of {key!r} failed: {type(e).__name__}: {e}")
-    finally:
-        with _rebuild_lock:
-            _rebuilding.discard(key)
 
 
 def load_feed_rows(instance=None, limit=None):
@@ -138,7 +85,56 @@ def load_feed_rows(instance=None, limit=None):
     _feed_cache[key] = (rows, now)
     return rows
 
-_overview_cache = {}   # (preset, instance) -> (result, fetched_at)
+_overview_cache = {}   # (preset, instance) -> (result, fetched_at, db_version)
+
+# Under a live attack the DB changes every second, so a cache keyed on the
+# newest row is invalid on almost every request -- and at a million rows a
+# rebuild takes many seconds. Rather than make each request wait for one, a
+# stale result is served while ONE background thread per key rebuilds it, so
+# the numbers trail the data by at most one rebuild and no request blocks on
+# it. The live feed (/ws/events) is what carries second-by-second freshness.
+STALE_MAX_S = 600      # older than this, a request waits for a fresh build
+_rebuilding: set = set()
+_rebuild_lock = threading.Lock()
+_swr_caches: list = []     # every cache _swr() has served, so clear_caches() reaches them all
+
+
+def _in_background(token, fn):
+    """Run fn on a daemon thread unless one for `token` is already running."""
+    with _rebuild_lock:
+        if token in _rebuilding:
+            return
+        _rebuilding.add(token)
+
+    def _run():
+        try:
+            fn()
+        except Exception as e:
+            print(f"[cache] background rebuild failed: {e}")
+        finally:
+            with _rebuild_lock:
+                _rebuilding.discard(token)
+    threading.Thread(target=_run, name="hp-cache-rebuild", daemon=True).start()
+
+
+def _swr(cache: dict, key, build):
+    """Stale-while-revalidate over cache[key] = (value, built_at, db_version)."""
+    if not any(c is cache for c in _swr_caches):
+        _swr_caches.append(cache)
+    now = time.time()
+    ver = _db_version()
+    hit = cache.get(key)
+    if hit is not None and (now - hit[1]) < TTL and hit[2] == ver:
+        return hit[0]
+    if hit is not None and (now - hit[1]) < STALE_MAX_S:
+        def _rebuild():
+            cache[key] = (build(), time.time(), ver)
+        _in_background((id(cache), key), _rebuild)
+        return hit[0]
+    out = build()
+    cache[key] = (out, time.time(), ver)
+    return out
+
 
 
 def load_overview(preset="ALL", instance=None):
@@ -154,16 +150,9 @@ def load_overview(preset="ALL", instance=None):
     view of what counts as real attacker traffic.
     """
     from threat_intel.aggregator import aggregate_overview
-    now = time.time()
-    key = (preset or "ALL", instance or "all")
-    ver = _db_version()
-    hit = _overview_cache.get(key)
-    if hit is not None and (now - hit[1]) < TTL and hit[2] == ver:
-        return hit[0]
-    out = aggregate_overview(preset=preset or "ALL", instance=instance,
-                             exclude_row=is_experiment_row)
-    _overview_cache[key] = (out, now, ver)
-    return out
+    return _swr(_overview_cache, (preset or "ALL", instance or "all"),
+                lambda: aggregate_overview(preset=preset or "ALL", instance=instance,
+                                           exclude_row=is_experiment_row))
 
 
 _detect_cache = {}     # (preset, instance) -> (result, fetched_at)
@@ -187,15 +176,14 @@ def load_detections(preset="ALL", instance=None):
     surfaced ones, but suppressed and unmatched stay available so the UI can
     always say what it is NOT showing and why.
     """
+
+    return _swr(_detect_cache, (preset or "ALL", instance or "all"),
+                lambda: _build_detections(preset, instance))
+
+
+def _build_detections(preset, instance):
     from threat_intel import correlation, detection, severity, alert_records
     from threat_intel.ioc_extractor import build_iocs
-
-    now = time.time()
-    key = (preset or "ALL", instance or "all")
-    ver = _db_version()
-    hit = _detect_cache.get(key)
-    if hit is not None and (now - hit[1]) < TTL and hit[2] == ver:
-        return hit[0]
 
     win = load_overview(preset=preset or "ALL", instance=instance)["window"]
     rows = [r for r in storage.query_range(win["start"], win["end"],
@@ -230,8 +218,6 @@ def load_detections(preset="ALL", instance=None):
         alert_records.raise_alerts(out, instance=instance or "default")
     except Exception as e:
         print(f"[alerts] could not record alerts: {e}")
-
-    _detect_cache[key] = (out, now, ver)
     return out
 
 
@@ -276,9 +262,10 @@ def clear_caches():
     _cache["auth_ts"] = 0
     _cache["raw_rows_ts"] = 0
     _feed_cache.clear()
-    _page_cache.clear()
     _overview_cache.clear()
     _detect_cache.clear()
+    for c in _swr_caches:
+        c.clear()
     _session_cmd_cache.clear()
     try:
         from api.services.common import _ioc_cache
@@ -367,11 +354,9 @@ def load_raw_session_rows() -> list:
 # The definition of "real attacker traffic" now lives in storage.py, so every
 # layer that reads rows gets the same answer. It started here, which is why
 # /export and /threats/iocs never had it -- they do not import the dashboard.
-# Re-exported under the old names; hydrasentinel/pages/summary.py imports them from here.
 from core.storage import (EXPERIMENT_SRC_PREFIXES, EXPERIMENT_SRC_EXACT,   # noqa: E402
                      HARNESS_TOKEN_MAXLEN as _HARNESS_TOKEN_MAXLEN,
-                     is_experiment_ip as _is_experiment_ip,
-                     is_experiment_row, real_rows, _is_non_routable)
+                     is_experiment_row, _is_non_routable)
 
 
 def drop_experiment_rows(df: pd.DataFrame) -> pd.DataFrame:
@@ -395,14 +380,31 @@ def drop_experiment_rows(df: pd.DataFrame) -> pd.DataFrame:
 
 
 def load_all() -> pd.DataFrame:
-    now = time.time()
-    if _cache["all_df"] is not None and (now - _cache["all_ts"]) < TTL:
+    # Past the TTL the old frame is served while one thread re-reads: at a
+    # million rows the re-read takes seconds, and no request should wait for it.
+    age = time.time() - _cache["all_ts"]
+    if _cache["all_df"] is not None and age < TTL:
         return _cache["all_df"]
+    if _cache["all_df"] is not None and age < STALE_MAX_S:
+        _in_background("all_df", _read_all)
+        return _cache["all_df"]
+    return _read_all()
+
+
+def _read_all() -> pd.DataFrame:
+    now = time.time()
 
     # Deliberately NOT load_raw_session_rows(): this runs on every page render,
     # and it never reads `response`. Skipping that column alone is ~460ms ->
     # ~145ms. Anything here that does need it should use storage.query_session().
-    df = storage.query_all_df()
+    try:
+        df = storage.query_all_df(strict=True)
+    except Exception as e:
+        # A failed read is not "no attacks". Caching it emptied the whole
+        # dashboard, map included, for up to STALE_MAX_S. Keep the last good
+        # frame and leave the timestamp alone, so the next request retries.
+        print(f"[data] could not read commands ({type(e).__name__}: {e}); keeping the last good data")
+        return _cache["all_df"] if _cache["all_df"] is not None else pd.DataFrame()
     df = drop_experiment_rows(df)
     if df.empty:
         df = pd.DataFrame()
@@ -447,10 +449,17 @@ def load_all() -> pd.DataFrame:
     return df
 
 def load_auth_log() -> list:
-    now = time.time()
-    if _cache["auth"] is not None and (now - _cache["auth_ts"]) < TTL:
+    age = time.time() - _cache["auth_ts"]
+    if _cache["auth"] is not None and age < TTL:
         return _cache["auth"]
+    if _cache["auth"] is not None and age < STALE_MAX_S:
+        _in_background("auth", _read_auth)
+        return _cache["auth"]
+    return _read_auth()
 
+
+def _read_auth() -> list:
+    now = time.time()
     data = storage.query_auth()
     _cache["auth"] = data
     _cache["auth_ts"] = now

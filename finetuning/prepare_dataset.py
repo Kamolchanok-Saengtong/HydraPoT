@@ -38,7 +38,6 @@ the score.
 Outputs -> finetuning/data/{train,test}.jsonl   ({"messages":[...]} per line)
 """
 import os
-import sys
 import json
 import types
 import random
@@ -46,8 +45,6 @@ import argparse
 from collections import defaultdict
 
 _HERE = os.path.dirname(os.path.abspath(__file__))
-_ROOT = os.path.dirname(_HERE)
-sys.path.insert(0, _ROOT)
 
 from datasets import load_dataset
 

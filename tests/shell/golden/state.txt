@@ -1,0 +1,38 @@
+$ mkdir -p /tmp/work/sub
+
+$ cd /tmp/work
+
+$ touch a.txt
+
+$ echo hello > b.txt
+
+$ echo again >> b.txt
+
+$ cat b.txt
+hello
+again
+$ ls -l
+total 8
+-rw-r--r-- 1 root root    0 Jun  1 12:00 a.txt
+-rw-r--r-- 1 root root   12 Jun  1 12:00 b.txt
+drwxr-xr-x 2 root root 4096 Jun  1 12:00 sub
+$ chmod 755 a.txt
+
+$ ls -l a.txt
+-rwxr-xr-x 1 root root 0 Jun  1 12:00 a.txt
+$ mv a.txt c.txt
+
+$ cp b.txt d.txt
+
+$ ls
+b.txt  c.txt  d.txt  sub
+$ rm d.txt
+
+$ ls
+b.txt  c.txt  sub
+$ cd sub && pwd
+/tmp/work/sub
+$ export FOO=bar
+
+$ echo $FOO
+bar

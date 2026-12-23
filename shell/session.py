@@ -34,147 +34,42 @@ config and the two model agents arrive as ARGUMENTS. They were module globals in
 main.py, read across a 1,500-line closure; passing them makes the dependency
 visible and lets a test build a session without importing main.
 """
-import json
+import secrets
 import os
 import shlex
 import re
 import time
 from guardrail.sanitizer import restore
-from shell.syntax import syntax_error
+from shell.commands.syntax import syntax_error
 import random
 from datetime import datetime, timezone
 
 from agent_manager.cowrie_agent import CowrieAgent
 from agent_manager.static_handler import is_static, dispatch_static
-from prompt.fi_manager import FILogManager
-from prompt.prompt_manager import PromptManager, _decode_echo_payload, _looks_binary
 from threat_intel.mitre_mapper import tag as mitre_tag
-from core import snapshot as image_snapshot
 from core.router import classify
 
-from shell.fakefs import FakeFS
-from shell.software import (COMMAND_WORD, Software, apt_index, bash_words, stock_command_paths,
-                            stock_commands, stock_packages)
-from shell import state as state_mod
-from shell.state import StateTracker
-from shell.responders import Responders, unit_facts
-from shell.cowrie_link import CowrieLink
-from shell import git_clone
-from shell import netsim
-from shell.rulecore import _human
-from shell.telemetry import Telemetry
-from shell.routing import Routing
-from shell.execution import Executor
-from shell.register import Register, SystemState
-from shell.gate import CONTRACT, Gate
-from shell.procfs import Generator
-from shell.rulecore import RuleCore
-from shell import compound
-from shell.profile import Materializer, Profile
+from shell.state.fakefs import FakeFS
+from shell.machine.software import COMMAND_WORD, bash_words
+from shell.state import tracker as state_mod
+from shell.state.tracker import StateTracker
+from shell.commands.responders import Responders, unit_facts
+from shell.agents.cowrie_link import CowrieLink
+from shell.commands import git_clone
+from shell.machine import netsim
+from shell.commands.rules.common import _human
+from shell.agents.telemetry import Telemetry
+from shell.agents.needs_model import Routing
+from shell.commands.execution import Executor
+from shell.agents.gate import CONTRACT, Gate
+from shell.commands import compound
+from shell.state.restore import restore_previous_visits
+from shell.session_setup import (_state_snapshot, build_fi_manager,
+                                 build_prompt_manager, build_rulecore, build_software,
+                                 build_state, parse_command)
 
 # Candidates sampled per LLM turn before the gate falls back (Alg. 1, k)
 GATE_CANDIDATES = 2
-_PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-
-
-def _load_profile(config) -> Profile:
-    """The filesystem design Cowrie serves (config.yaml filesystem.out)."""
-    out = (getattr(config, "filesystem", None) or {}).get("out")
-    if not out:
-        return Profile()
-    pickle_path = os.path.join(_PROJECT_ROOT, "plugins", out)
-    return Profile(pickle_path, os.path.join(os.path.dirname(pickle_path), "honeyfs"))
-
-
-def _load_processes(config) -> list:
-    """The base process table named by config.yaml system_state.process_list.
-
-    A daemon is listed only when the package that provides it is installed on this
-    host (the stock image's packages plus system_state.extra_packages), so the
-    process list cannot describe software `dpkg` says is absent. Kernel threads
-    carry no package and are always there.
-    """
-    path = (config.system_state or {}).get("process_list")
-    if not path:
-        return []
-    if not os.path.isabs(path):
-        path = os.path.join(_PROJECT_ROOT, path)
-    try:
-        with open(path, encoding="utf-8") as fh:
-            rows = json.load(fh)["processes"]
-    except (OSError, ValueError, KeyError):
-        return []
-    st = config.system_state or {}
-    have = {n.split(":")[0] for n in stock_packages(st.get("stock_packages"))}
-    have |= set(st.get("extra_packages") or [])
-    return [r for r in rows if not r.get("PACKAGE") or r["PACKAGE"] in have]
-
-
-def _state_snapshot(state: dict, content_chars: int = 2000) -> dict:
-    """JSON-serialisable SYSTEM_STATE for the Part C judge's state context.
-
-    Binary content is marked (can't go in a JSON prompt); text is clipped.
-    """
-    files = {}
-    for path, rec in state.get("files", {}).items():
-        meta = {"perms": rec.get("perms"), "size": rec.get("size")}
-        raw = rec.get("content")
-        if raw:
-            if rec.get("backend") == "cowrie":
-                meta["content"] = "[real bytes held by Cowrie]"
-            elif _looks_binary(raw):
-                meta["content"] = "[binary data]"
-            else:
-                text = _decode_echo_payload(raw).decode("utf-8", "replace")
-                meta["content"] = (text if len(text) <= content_chars
-                                   else text[:content_chars] + "…[clipped]")
-        files[path] = meta
-    return {
-        "cwd":       state.get("cwd"),
-        "files":     files,
-        "installed": sorted(state.get("installed", {})),
-        "versions":  dict(state.get("versions", {})),
-        "vars":      dict(state.get("vars", {})),
-    }
-
-
-def parse_command(cmd: str):
-    """Raw input -> (actual_cmd, actual_base, lookup_base, from_busybox). PURE.
-
-    Two rewrites, both so everything downstream judges the SAME string:
-
-      sudo     stripped. The attacker is already root, so `sudo X` IS `X`
-               (base_prompt.txt rule 2b). Routing once read the raw form while
-               every other check read the stripped one, and the prefix alone
-               decided the answerer.
-
-      busybox  `busybox X args` and `/bin/busybox X args` ARE `X args`. Doing
-               it here rather than asking a model to reason "busybox wraps X
-               transparently" was necessary: busybox was 77% of FI4 losses in a
-               109-session comparison, and `busybox rm -rf x` drew a DIFFERENT
-               wrong answer run-to-run on identical input. Only rewrites when an
-               applet name follows -- bare `busybox` prints its own banner.
-
-    from_busybox survives the rewrite because the ERROR MESSAGE does not: an
-    unknown applet is "X: applet not found", never bash's "command not found"
-    (rule 3). Without the flag the rewrite erased the only evidence of how the
-    command was invoked.
-    """
-    text = compound.strip_comment(cmd.strip()).strip()
-    # `sudo -l` / `sudo -u x cmd` keep their prefix: stripping it left "-l" as the command
-    actual_cmd = (text[5:].strip() if text.startswith("sudo ")
-                  and not text[5:].lstrip().startswith("-") else text)
-    actual_base = actual_cmd.split()[0] if actual_cmd else ""
-    lookup_base = os.path.basename(actual_base)     # full path -> bare name
-
-    from_busybox = False
-    if lookup_base == "busybox":
-        parts = actual_cmd.split()
-        if len(parts) > 1:
-            actual_cmd, actual_base = " ".join(parts[1:]), parts[1]
-            lookup_base = os.path.basename(actual_base)
-            from_busybox = True
-    return actual_cmd, actual_base, lookup_base, from_busybox
 
 
 def make_command_handler(cowrie: CowrieAgent, config, ondevice=None, cloud=None,
@@ -187,98 +82,22 @@ def make_command_handler(cowrie: CowrieAgent, config, ondevice=None, cloud=None,
     SLOW        = ("masscan",)
     INTERACTIVE = ("adduser", "useradd", "userdel")
 
-    SESSION_ID = datetime.now().strftime("%Y%m%d_%H%M%S")
+    # The time keeps IDs sorted; the suffix keeps two logins in the same second
+    # apart. Without it they shared an ID and their commands merged into one session.
+    SESSION_ID = f"{datetime.now():%Y%m%d_%H%M%S}_{secrets.token_hex(2)}"
     INSTANCE = getattr(getattr(config, "honeypot", None),
                        "instance_name", "default")
     print(f"[HydraPot] New session {SESSION_ID} from {src_ip}")
 
-    # No impactful_dir/session_dir setup any more: both logs go to SQLite, so
-    # creating those directories only recreated empty folders after every
-    # cleanup. A JSON backend is still available via store="json" below.
-    # `store` selects the logging backend for BOTH tables this handler writes:
-    # session records below, and impactful events here. They are deliberately
-    # driven by one parameter — when they were separate, setting only the
-    # FILogManager backend left every session row still going to SQLite, and
-    # the two silently disagreed about where a run's data lived.
-    fi_manager = FILogManager(
-        max_events=sri_max_events,
-        min_fi=config.logging.fi_threshold,
-        store=store,
-        # store_dir must reach BOTH logs. FILogManager's own default points at
-        # data/logs/impactful/, so a caller that set store="json" with a
-        # store_dir still had its impactful events written into the production
-        # log folder — session rows redirected, impactful rows not. That split
-        # is exactly how the two drifted apart the first time.
-        **({"impactful_path": os.path.join(store_dir, "impactful.json")}
-           if store == "json" and store_dir else {}),
-        instance=INSTANCE,
-    )
+    fi_manager = build_fi_manager(config, sri_max_events, store, store_dir, INSTANCE)
     if plugins:
         plugins.apply_fi_rules(fi_manager.scorer)
 
-    # Per-session state. Files and cwd live in the register (shell/register.py),
-    # which checks every change and logs it; dict(...) copies avoid leaking
-    # into the shared config.
-    register = Register(seed=os.urandom(16))
-    SYSTEM_STATE = SystemState(
-        register,
-        versions={},
-        installed={},
-        services={},
-        users={u: dict(v) for u, v in config.system_state.get("users", {}).items()},
-        shadow=dict(config.system_state.get("shadow", {})),
-        shadow_changed=config.system_state.get("shadow_changed"),
-        groups={g: dict(v) for g, v in config.system_state.get("groups", {}).items()},
-        # Shell variables the attacker set. Written by StateTracker._assign,
-        # read by the agent prompt -- see that method for why.
-        vars={},
-    )
-    register.load_profile(config.system_state.get("starting_files", {}),
-                          config.system_state.get("known_dirs", []))
-    processes = _load_processes(config)
-    register.start_session(src_ip, username,
-                           pid_floor=max([p["PID"] for p in processes] or [1000]),
-                           conn=conn)
-    SYSTEM_STATE["cwd"] = "/root"
+    register, SYSTEM_STATE, processes = build_state(config, username, src_ip, conn)
 
-    # Unknown login → conventional /home/<user> so `cd ~` and `pwd` look real.
-    if username not in SYSTEM_STATE["users"]:
-        SYSTEM_STATE["users"][username] = {
-            "uid": 1001, "gid": 1001,
-            "home": "/root" if username == "root" else f"/home/{username}",
-            "shell": "/bin/bash",
-        }
-    SYSTEM_STATE["cwd"] = SYSTEM_STATE["users"][username]["home"]
-    register.oldpwd = None             # a login shell starts with OLDPWD unset
+    sw = build_software(config, SYSTEM_STATE)
 
-    # One per session -- see shell/software.py. Registers what the box ships
-    # with, so `wget --version` works before the attacker installs anything.
-    sw = Software(SYSTEM_STATE,
-                  stock=stock_commands(config.system_state.get("stock_commands")),
-                  stock_paths=stock_command_paths(config.system_state.get("stock_commands")),
-                  stock_pkgs=stock_packages(config.system_state.get("stock_packages")),
-                  extra_tools=config.system_state.get("extra_tools", []),
-                  missing_tools=config.system_state.get("missing_tools", []),
-                  base_tools=config.system_state.get("base_tools", []),
-                  tool_packages=config.system_state.get("tool_packages", {}),
-                  default_versions=config.system_state.get("versions", {}),
-                  pre_installed=config.system_state.get("extra_packages", []))
-    sw.seed_pre_installed()
-
-    prompt_manager = PromptManager(
-        fi_manager,
-        SYSTEM_STATE,
-        hostname=config.honeypot.hostname,
-        os_name=config.honeypot.os,
-        kernel=config.honeypot.kernel,
-        arch=config.honeypot.arch,
-        builtins   = sw.builtins,
-        sync_state = sync_state,
-        # Sanitising and isolating happen where attacker text ENTERS a prompt,
-        # which is here -- both the command and the file content spliced into
-        # the SRi block. See PromptManager._guard.
-        guardrail  = getattr(config, "guardrail", None),
-    )
+    prompt_manager = build_prompt_manager(config, fi_manager, SYSTEM_STATE, sw, sync_state)
     session = []
 
     # ── helpers ───────────────────────────────────────────────────────────
@@ -340,35 +159,8 @@ def make_command_handler(cowrie: CowrieAgent, config, ondevice=None, cloud=None,
     routing = Routing(SYSTEM_STATE, fs, sw)
     executor = Executor(SYSTEM_STATE, fs, config.honeypot.arch)
     gate = Gate(resolve=fs.resolve)
-    generator = Generator(register.seed, hostname=config.honeypot.hostname,
-                          epoch=datetime.now(timezone.utc))
-    profile = _load_profile(config)
-    materializer = Materializer(register, profile, generator,
-                                virtual=lambda p: fs.virtual_file(p) if fs.is_virtual(p) else None,
-                                users={**profile.users(),
-                                       **{int(v.get("uid", 0)): u for u, v in
-                                          SYSTEM_STATE["users"].items()}})
-    _image = image_snapshot.load()
-    # The release the image is, from its own lsb-release; its package index is what
-    # the fake apt answers from (shell/software.py apt_index).
-    _suite = ((_image.text("/etc/lsb-release") or "").partition("DISTRIB_CODENAME=")[2]
-              .split("\n")[0].strip() or "focal")
-    sw.archive = apt_index(_suite)
-    _stock = _image.image if _image else config.system_state.get("stock_image", "")
-    _ids = (image_snapshot.machine_id(_stock, config.honeypot.hostname),
-            image_snapshot.boot_id(_stock, config.honeypot.hostname))
-    rulecore = RuleCore(register, fs, hostname=config.honeypot.hostname,
-                        users=lambda: SYSTEM_STATE["users"],
-                        groups=lambda: SYSTEM_STATE["groups"],
-                        variables=SYSTEM_STATE["vars"], username=username,
-                        processes=processes, kernel=config.honeypot.kernel,
-                        hardware_spec=config.system_state.get("hardware"),
-                        network_spec=config.system_state.get("network"),
-                        os_name=config.honeypot.os, image=_image,
-                        machine_id=_ids[0], boot_id=_ids[1],
-                        extra_packages=config.system_state.get("extra_packages"),
-                        materializer=materializer, tools=sw)
-    materializer.live = rulecore.live_lines
+    generator, profile, materializer, rulecore, _suite = build_rulecore(
+        config, register, SYSTEM_STATE, fs, sw, processes, username)
 
     def _gated_llm(agent_obj, system_prompt, user_prompt, cmd, source):
         """Ask for (output, effects, claims); commit the first consistent one."""
@@ -386,58 +178,7 @@ def make_command_handler(cowrie: CowrieAgent, config, ondevice=None, cloud=None,
     _READERS = ("cat", "head", "tail", "grep", "stat", "wc", "du", "ls", "less", "more")
 
     def _netsim_answer(cmd_text: str, base: str, write):
-        """ping / traceroute / nmap as Linux prints them for this machine, or None to fall
-        back. Without a terminal there is no Ctrl-C, so a bare `ping` sends four."""
-        import time as _t
-        local_ip = register.session("local_ip")
-        if not local_ip:
-            return None
-        try:
-            argv = shlex.split(cmd_text)
-        except ValueError:
-            return None
-        host = config.honeypot.hostname
-        net = config.system_state.get("network") or {}
-        shown = []
-
-        def say(line, pause=0.0):
-            shown.append(line)
-            write(line + "\r\n")
-            if pause:
-                _t.sleep(pause)
-        if base == "ping":
-            cfg, err = netsim.parse_ping(argv, host)
-            if cfg is None:
-                if err is None:
-                    return None
-                say(err)
-                return "\n".join(shown)
-            ping, count = cfg["ping"], cfg["count"] or 4
-            say(ping.header())
-            for i in range(1, count + 1):
-                line = ping.reply(i)
-                if line:
-                    say(line, cfg["interval"] if i < count else 0)
-            say(ping.summary(int((count - 1) * cfg["interval"] * 1000 + 3)))
-        elif base == "traceroute":
-            lines, err = netsim.traceroute_lines(argv, host, local_ip, int(net.get("prefix", 24)))
-            for line in (lines if not err else [err]):
-                say(line, 0.35 if line[:1] == " " or line[:1].isdigit() else 0)
-        else:
-            ports = sorted({int(l["port"]) for l in net.get("listeners", [])
-                            if l.get("proto", "").startswith("tcp") and l.get("addr") in ("0.0.0.0", "::")})
-            lines, secs, err = netsim.nmap_lines(
-                argv, {"hostname": host, "local_ip": local_ip, "listeners": ports,
-                       "ssh_version": getattr(config.honeypot, "ssh_version", "") or "",
-                       "now": datetime.now(timezone.utc)})
-            if err:
-                say(err)
-            else:
-                say(lines[0])
-                _t.sleep(min(secs, 6.0))
-                for line in lines[1:]:
-                    say(line)
-        return "\n".join(shown)
+        return netsim.answer(cmd_text, base, write, register.session("local_ip"), config)
 
     def _materialize(cmd_text: str) -> None:
         """Alg. 1 line 10: complete never-seen paths a read touches."""
@@ -533,58 +274,8 @@ def make_command_handler(cowrie: CowrieAgent, config, ondevice=None, cloud=None,
     link.tracker = tracker          # lets link.catch_up() read state + deltas
 
     # ── a returning attacker finds what they left ──────────────────────────
-    def _restore_previous_visits():
-        """Same source address, earlier visits: their files, packages, history and logins.
-
-        Keyed by the address alone, so nothing an attacker made is ever shown to another one.
-        Whatever goes wrong here, the login still works, on a clean machine."""
-        if not (getattr(config.honeypot, "remember_attackers", False) and store == "sqlite"
-                and src_ip not in ("?", "")):
-            return
-        try:
-            from core import storage
-            # A rebuilt machine (plugins/cowrie_fs.py) is a different machine: visits made
-            # before it describe files and hardware that no longer exist.
-            built = os.path.getmtime(os.path.join(_PROJECT_ROOT, "plugins", "cowrie", "fs.pickle"))
-            visits = storage.prior_sessions(src_ip, INSTANCE, exclude=SESSION_ID,
-                                            days=getattr(config.honeypot, "remember_days", 30),
-                                            after=datetime.fromtimestamp(built).strftime("%Y-%m-%d %H:%M:%S"))
-            if not visits:
-                return
-            ids = [v["session_id"] for v in visits]
-            touched = register.restore(storage.state_rows_of(ids, INSTANCE))
-
-            def utc(ts):
-                return datetime.strptime(ts, "%Y-%m-%d %H:%M:%S").astimezone(timezone.utc)
-            cmds = [c for c in storage.commands_of(ids, INSTANCE) if c]
-            rulecore.typed = cmds[-1000:]                       # `history` carries on counting
-            home = SYSTEM_STATE["users"][username]["home"]
-            if cmds:                                            # bash saved it when they logged out
-                register.set_file_bytes(f"{home}/.bash_history", ("\n".join(cmds[-2000:]) + "\n").encode(),
-                                        int(utc(visits[-1]["last"]).timestamp() * 1e9))
-            rulecore.prior_logins = [
-                (username, src_ip, utc(v["first"]),
-                 max(1, round((utc(v["last"]) - utc(v["first"])).total_seconds() / 60)))
-                for v in visits if v["commands"]][-6:][::-1]
-            # Cowrie starts empty every time: put back the few files its own commands may meet
-            keep = [p for p in sorted(register.created) if p.startswith("/") and not p.startswith(("/proc", "/sys", "/dev", "/run"))
-                    and p != f"{home}/.bash_history"]
-            dirs = sorted((p for p in keep if register.inst.get("kind", p) == "dir"), key=lambda p: p.count("/"))
-            files = [p for p in keep if register.inst.get("kind", p) == "file"
-                     and isinstance(register.inst.get("content", p), bytes)]
-            rulecore.sync_cmds = []
-            for d in dirs[:15]:
-                rulecore._replay(f"mkdir {shlex.quote(d)}")
-            for f in files[:15]:
-                rulecore._sync_bytes(f, register.inst.get("content", f))
-            for c in rulecore.sync_cmds:
-                link.sync(c)
-            rulecore.sync_cmds = []
-            print(f"[HydraPot] {src_ip}: restored {len(touched)} paths and {len(cmds)} commands "
-                  f"from {len(visits)} earlier visit(s)")
-        except Exception as exc:
-            print(f"[HydraPot] could not restore earlier visits for {src_ip}: {type(exc).__name__}: {exc}")
-    _restore_previous_visits()
+    restore_previous_visits(config, store, src_ip, INSTANCE, SESSION_ID, register, rulecore,
+                            link, SYSTEM_STATE, username)
 
     # ── shortcut: log + return ────────────────────────────────────────────
     def _reaches_a_model(needs_llm, base, lookup_base, cmd) -> bool:
@@ -775,7 +466,7 @@ def make_command_handler(cowrie: CowrieAgent, config, ondevice=None, cloud=None,
         -> the finished response, or None to keep going.
 
         Every one is here because a MODEL got it wrong in a way it could
-        not take back -- shell/responders.py lists the four observed
+        not take back -- shell/commands/responders.py lists the four observed
         cases. Each is logged as the agent it DISPLACED, so the routing
         statistics stay honest about what these took away from cowrie.
 
@@ -1046,7 +737,7 @@ def make_command_handler(cowrie: CowrieAgent, config, ondevice=None, cloud=None,
 
         # ── git clone — real tree, fetched by Cowrie ──────────────────────
         # Cowrie has no git, so this used to reach the cloud model, which
-        # invented a repo. See shell/git_clone.py; anything it cannot serve
+        # invented a repo. See shell/commands/git_clone.py; anything it cannot serve
         # returns None and falls through to the old path.
         gc = getattr(config, "git_clone", None)
         if actual_base == "git" and gc is not None and gc.enabled:

@@ -86,7 +86,7 @@ def run_real(cmds):
 
 def disable_gate():
     """Ablation: the gate stops rejecting. The rule core and register stay on."""
-    from shell.gate import Gate, parse_triple
+    from shell.agents.gate import Gate, parse_triple
 
     def turn(self, inst, cmd, candidates, source="llm"):
         for raw in candidates:

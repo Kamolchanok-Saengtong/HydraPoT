@@ -181,7 +181,7 @@ CREATE TABLE IF NOT EXISTS runtime_counters (
     PRIMARY KEY (instance, name, hour)
 );
 
--- The System State Register's change log (shell/register.py): one row per
+-- The System State Register's change log (shell/state/register.py): one row per
 -- fact added (+) or removed (-), plus refused changes (!) and the seed. seq
 -- matches sessions.seq; -1 is the profile before the first command.
 -- Replaying the rows in id order rebuilds the state at any command.
@@ -203,6 +203,24 @@ CREATE INDEX IF NOT EXISTS idx_state_log_session
 _initialised = set()
 
 
+class _ClosingConnection(sqlite3.Connection):
+    """`with connect() as conn:` commits or rolls back, then CLOSES.
+
+    sqlite3's own context manager only commits. The connection was left for
+    the garbage collector, and on Python 3.14 that is the cyclic collector,
+    not the moment the block ends: a million-row load test piled up 5,114 open
+    connections (two file handles each) until the dashboard could not accept
+    a socket. Every `with connect(...)` in this module now releases its handles
+    when the block ends. (hydrasentinel/auth.py's _store() does the same.)
+    """
+
+    def __exit__(self, exc_type, exc, tb):
+        try:
+            return super().__exit__(exc_type, exc, tb)
+        finally:
+            self.close()
+
+
 def connect(path: str = DB_PATH) -> sqlite3.Connection:
     """A WAL-mode connection. Fresh per call: sqlite3 connections are not
     shareable across threads, and the dashboard serves requests threaded.
@@ -210,7 +228,7 @@ def connect(path: str = DB_PATH) -> sqlite3.Connection:
     The schema is applied once per process per path — running executescript()
     on every read cost more than the queries themselves."""
     os.makedirs(os.path.dirname(path), exist_ok=True)
-    conn = sqlite3.connect(path, timeout=10)
+    conn = sqlite3.connect(path, timeout=10, factory=_ClosingConnection)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA journal_mode=WAL")
     conn.execute("PRAGMA synchronous=NORMAL")   # WAL-safe, much faster commits
@@ -336,18 +354,22 @@ SUMMARY_COLUMNS = (
 )
 
 
-def query_all_df(path: str = DB_PATH, include_response: bool = False):
+def query_all_df(path: str = DB_PATH, include_response: bool = False, strict: bool = False):
     """Every command as a DataFrame. Reads straight from the cursor instead of
     materialising 132k dicts first.
 
-    include_response=False by default: see SUMMARY_COLUMNS for why."""
+    include_response=False by default: see SUMMARY_COLUMNS for why.
+    strict=True raises on a failed read instead of returning an empty frame, so
+    a cache can tell "no data" from "could not read" (a locked database)."""
     import pandas as pd
     cols = COLUMNS if include_response else SUMMARY_COLUMNS
     try:
         # Built from plain tuples rather than pd.read_sql_query: same result,
         # ~65ms cheaper at 132k rows because it skips read_sql's per-row
-        # adaptation. row_factory is left off for the same reason.
-        conn = sqlite3.connect(path, timeout=10)
+        # adaptation. row_factory is off for the same reason. Read-only, and
+        # through connect_readonly so a redirected DB_PATH (tests) is honoured.
+        conn = connect_readonly(path)
+        conn.row_factory = None
         try:
             rows = conn.execute(
                 f"SELECT {','.join(cols)} FROM sessions ORDER BY timestamp").fetchall()
@@ -355,6 +377,8 @@ def query_all_df(path: str = DB_PATH, include_response: bool = False):
             conn.close()
         return pd.DataFrame(rows, columns=list(cols))
     except Exception:
+        if strict:
+            raise
         return pd.DataFrame()
 
 
@@ -468,6 +492,26 @@ def query_recent(limit: int = 30, instance: str = None, path: str = DB_PATH) -> 
             return [dict(r) for r in cur]
     except sqlite3.Error:
         return []
+
+
+def query_after(after_id: int, limit: int = 1000, path: str = DB_PATH) -> list:
+    """Commands with id > after_id, oldest first: what the live push has not
+    sent yet. By id rather than timestamp, so nothing is skipped when many
+    commands share one second."""
+    try:
+        with connect(path) as conn:
+            return [dict(r) for r in conn.execute(
+                "SELECT * FROM sessions WHERE id > ? ORDER BY id LIMIT ?", (after_id, limit))]
+    except sqlite3.Error:
+        return []
+
+
+def max_command_id(path: str = DB_PATH) -> int:
+    try:
+        with connect(path) as conn:
+            return conn.execute("SELECT COALESCE(MAX(id), 0) FROM sessions").fetchone()[0]
+    except sqlite3.Error:
+        return 0
 
 
 AUTH_COLUMNS = ("instance", "timestamp", "src_ip", "src_port",
@@ -796,7 +840,7 @@ def connect_readonly(path: str = DB_PATH) -> sqlite3.Connection:
     """A connection that cannot write and cannot reach other files. Raises if
     the DB doesn't exist yet (mode=ro will not create one, which is what we
     want)."""
-    conn = sqlite3.connect(f"file:{path}?mode=ro", uri=True, timeout=10)
+    conn = sqlite3.connect(f"file:{path}?mode=ro", uri=True, timeout=10, factory=_ClosingConnection)
     conn.row_factory = sqlite3.Row
     conn.set_authorizer(_deny_attach)
     return conn

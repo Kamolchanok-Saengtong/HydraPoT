@@ -1,0 +1,34 @@
+$ whoami
+root
+$ id
+uid=0(root) gid=0(root) groups=0(root)
+$ groups
+root
+$ hostname
+dgx-h100-02
+$ uname -a
+Linux dgx-h100-02 5.4.0-136-generic #153-Ubuntu SMP Thu Nov 24 15:56:58 UTC 2022 x86_64 x86_64 x86_64 GNU/Linux
+$ uname -r
+5.4.0-136-generic
+$ lsb_release -a
+bash: lsb_release: command not found
+$ hostnamectl
+   Static hostname: dgx-h100-02
+         Icon name: computer-vm
+           Chassis: vm
+        Machine ID: e2dd9543b54965050b53224fa2ececcf
+           Boot ID: 63937cb5a694bdaada0d07fdf094828d
+    Virtualization: kvm
+  Operating System: Ubuntu 20.04.5 LTS
+            Kernel: Linux 5.4.0-136-generic
+      Architecture: x86-64
+$ history
+    1  whoami
+    2  id
+    3  groups
+    4  hostname
+    5  uname -a
+    6  uname -r
+    7  lsb_release -a
+    8  hostnamectl
+    9  history

@@ -11,9 +11,7 @@ put back on a chip without going hunting for the number.
 import argparse
 import glob
 import os
-import sys
 
-sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 INK, GREY, PAPER = "#1c1c1c", "#8a8a8a", "#ffffff"
 CAPTURE = "#b7791f"     # the honeypot process

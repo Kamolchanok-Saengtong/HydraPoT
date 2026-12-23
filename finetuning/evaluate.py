@@ -12,13 +12,10 @@ scores in the thesis rather than a new scale nobody can interpret.
 Outputs -> finetuning/out/eval_results.json
 """
 import os
-import sys
 import json
 import argparse
 
 _HERE = os.path.dirname(os.path.abspath(__file__))
-_ROOT = os.path.dirname(_HERE)
-sys.path.insert(0, _ROOT)
 
 DATA = os.path.join(_HERE, "data")
 OUT = os.path.join(_HERE, "out")

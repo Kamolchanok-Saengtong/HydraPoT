@@ -1,0 +1,22 @@
+$ ifconfig
+<<model>>
+$ ip a
+<<model>>
+$ ip route
+<<model>>
+$ hostname -I
+<<model>>
+$ netstat -tulpn
+<<model>>
+$ ss -tlnp
+<<model>>
+$ cat /etc/hosts
+<<model>>
+$ ping -c 2 8.8.8.8
+PING 8.8.8.8 (8.8.8.8) 56(84) bytes of data.
+Request timeout for icmp_seq 1
+64 bytes from 8.8.8.8: icmp_seq=2 ttl=117 time=8.2 ms
+
+--- 8.8.8.8 ping statistics ---
+2 packets transmitted, 1 received, 50.0% packet loss, time 2000ms
+rtt min/avg/max/mdev = 8.2/8.2/8.2/3.688 ms

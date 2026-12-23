@@ -17,6 +17,7 @@ hp --init                            # wizard -> config.yaml
 docker compose up -d cowrie          # or docker-compose; start Cowrie only
 hp --router                          # train + approve the Honey Router (smart_router mode)
 hp --run                             # honeypot on honeypot.port (2223)
+cd hydrasentinel/web && npm ci && npm run build && cd -   # the dashboard's static files
 hp --dashboard-passwd && hp --dashboard   # https://localhost:8443
 ```
 
@@ -31,11 +32,13 @@ cloud key, Ollama down).
 | `cli/hp.py` | the `hp` command; `cli/setup_wizard.py` is `hp --init` |
 | `main.py` | `hp --run`: loads config, agents, starts Cowrie and the SSH server |
 | `core/ssh_server.py` | asyncssh server; one command handler per connection |
-| `shell/session.py` | **the command pipeline** — builds one session and dispatches each command |
-| `shell/rulecore.py` | commands answered from the session's world-state (ls, cat, ps, stat, cd ...) |
-| `shell/responders.py` | other answers made without a model (systemctl, passwd, wget transcript) |
-| `shell/register.py`, `shell/world.py` | per-session state: files, cwd, users, services |
-| `shell/routing.py` | does a command need a model at all |
+| `shell/session.py` | **the command pipeline** — wires one session together and dispatches each command |
+| `shell/session_setup.py` | builds the per-session objects (register, software, prompt manager, rule core) |
+| `shell/commands/rulecore.py` | commands answered from the session's world-state (ls, cat, ps, stat, cd ...) |
+| `shell/commands/rules/` | `RuleCore`'s commands, one mixin per topic: paths, file_info, file_edit, system, installed, identity, network, processes, environment |
+| `shell/commands/responders.py` | other answers made without a model (systemctl, passwd, wget transcript) |
+| `shell/state/register.py`, `shell/state/world.py` | per-session state: files, cwd, users, services |
+| `shell/agents/needs_model.py` | does a command need a model at all |
 | `core/router.py` | `classify()` — the FI score 0–4 for a command |
 | `honeyrouter/` | the trained Honey Router (`routing.mode: smart_router`) |
 | `agent_manager/` | the three agents: `cowrie_agent.py`, `ondevice_agent.py`, `cloud_agent.py` |
@@ -45,7 +48,8 @@ cloud key, Ollama down).
 | `core/snapshot.py`, `plugins/image_snapshot.py` | the OS identity read from the real Docker image |
 | `core/storage.py` | SQLite: sessions, commands, health heartbeats |
 | `api/` | FastAPI REST API (`/api/v1`) and the AI analyst |
-| `hydrasentinel/` | the Dash dashboard; `auth.py` is operator login |
+| `hydrasentinel/` | the dashboard's Python side: operator login (`auth.py`, `login_page.py`), cached data (`data.py`) |
+| `hydrasentinel/web/` | the dashboard itself: Next.js, a static export served at `/` (see its `README.md`); `PRODUCT.md` is who it is for |
 | `threat_intel/` | MITRE ATT&CK mapping, IOC extraction, detections, alert sweeper |
 | `config.yaml` | the single source of truth for the fake machine and the agents |
 
@@ -80,6 +84,8 @@ cloud key, Ollama down).
 ## Checking a change
 
 - `python -m compileall -q .` and `deptry .` (CI runs both; every import must be declared in `pyproject.toml`)
+- `python -m pytest tests -q`: the fake shell's golden answers and the dashboard API
+- `hydrasentinel/web/`: `npm run typecheck && npm run build`
 - `.github/workflows/ci.yml` `first-run` job: Cowrie-only honeypot plus an SSH attack
   (`.github/workflows/e2e_attack.py PORT` works against any running honeypot)
 - For shell behaviour, log in for real: `ssh -p 2223 root@127.0.0.1` (password `admin`)

@@ -55,9 +55,13 @@ hp --init                # 1. answer a few questions; writes config.yaml
 docker-compose up -d cowrie   # 2. start Cowrie only (Compose v2: docker compose up -d cowrie)
 hp --router              # 3. train the router once, then approve a cost setting (skip with Cowrie only, or routing.mode: user_control)
 hp --run                 # 4. start the honeypot
-hp --dashboard-passwd    # 5. make your dashboard login
-hp --dashboard           # 6. open https://localhost:8443
+(cd hydrasentinel/web && npm ci && npm run build)   # 5. build the dashboard (Node.js 20 or later)
+hp --dashboard-passwd    # 6. make your dashboard login
+hp --dashboard           # 7. open https://localhost:8443
 ```
+
+The dashboard is a Next.js app built to static files, so nothing but `hp --dashboard`
+runs in production. See `hydrasentinel/web/README.md`.
 
 Then attack it yourself: `ssh root@127.0.0.1 -p 2223`. The dashboard hides loopback and
 private addresses as test traffic; set `dashboard.show_private_sources: true` to see your own sessions.
@@ -67,7 +71,7 @@ private addresses as test traffic; set `dashboard.show_private_sources: true` to
 > Put your API keys in `.env` first: `cp .env.example .env` ([details](#configuration)).
 
 **Requirements:** Python 3.10 to 3.13, Docker for Cowrie, and
-[Caddy](https://caddyserver.com/docs/install) for the dashboard. The local model and the
+[Caddy](https://caddyserver.com/docs/install) and Node.js 20+ (to build it once) for the dashboard. The local model and the
 cloud model are each optional.
 
 ## Honey Router

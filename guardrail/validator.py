@@ -62,12 +62,10 @@ from __future__ import annotations
 import argparse
 import os
 import re
-import sys
 import time
 from dataclasses import dataclass, field
 
 _HERE = os.path.dirname(os.path.abspath(__file__))
-sys.path.insert(0, os.path.dirname(_HERE))
 
 # Own folder under results/, named after this script as detector.py's is. The
 # agent goes in the filename because persona breakage is a property of the

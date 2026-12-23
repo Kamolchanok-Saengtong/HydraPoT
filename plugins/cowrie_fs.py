@@ -63,12 +63,10 @@ import time
 
 import yaml
 
-sys.path.insert(0, os.path.abspath(
-    os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")))
 from core.config_loader import load_config
-from shell import hardware
-from shell.fakefs import shadow_days
-from shell.software import stock_packages
+from shell.machine import hardware
+from shell.state.fakefs import shadow_days
+from shell.machine.software import stock_packages
 from core import snapshot as snapshot_mod
 
 _HERE = os.path.dirname(os.path.abspath(__file__))          # plugins/

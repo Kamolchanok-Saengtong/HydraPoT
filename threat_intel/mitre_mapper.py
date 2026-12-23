@@ -371,7 +371,15 @@ def _context(cmd: str) -> dict:
     return {"command": s, "segments": expanded, "raw": cmd or ""}
 
 
-@functools.lru_cache(maxsize=8192)
+# Distinct commands to remember. Must exceed the distinct commands in the data:
+# the dashboard re-reads every row each refresh, and an LRU smaller than the
+# working set evicts everything before it is reused, so a capture past the cap
+# (8,192 used to be it) re-tagged all of it on every refresh, minutes at 1M
+# rows. Entries are small tuples; 262,144 of them is tens of MB.
+_TAG_CACHE = 262_144
+
+
+@functools.lru_cache(maxsize=_TAG_CACHE)
 def _match_rules_cached(cmd: str) -> tuple:
     """Memoised local-rule sweep. Tuple because lru_cache needs a hashable
     return; the Rule objects themselves are the stable instances load_rules()
@@ -443,7 +451,7 @@ def _describe(rule: Rule) -> dict:
 _UPSTREAM_ENABLED = True
 
 
-@functools.lru_cache(maxsize=8192)
+@functools.lru_cache(maxsize=_TAG_CACHE)
 def _upstream_cached(cmd: str) -> tuple:
     try:
         from threat_intel import sigma_import
@@ -637,8 +645,6 @@ def discover(limit: int = 40, min_count: int = 2, rows=None) -> list:
     Returns a list of dicts; the CLI prints them. Reads SQLite by default.
     """
     if rows is None:
-        import sys
-        sys.path.insert(0, os.path.dirname(_HERE))
         from core import storage
         rows = storage.query_all_df().to_dict("records")
 

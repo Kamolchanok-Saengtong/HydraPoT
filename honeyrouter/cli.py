@@ -22,7 +22,6 @@ import time
 
 _HERE = os.path.dirname(os.path.abspath(__file__))
 _ROOT = os.path.abspath(os.path.join(_HERE, ".."))
-sys.path.insert(0, _ROOT)
 
 # PRODUCTION lives in out/ and that is what an operator's `--train` writes.
 # HONEYROUTER_OUT redirects it, so a hyperparameter sweep can train and then

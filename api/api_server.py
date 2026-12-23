@@ -1,12 +1,6 @@
 """
 api/api_server.py — FastAPI front door for HydraPoT's dashboard.
 
-Replaces Flask's dev server as the thing that actually listens on the
-network. Dash itself is completely untouched -- dash_app.server is still
-the exact same Flask app Dash always built; it's mounted here via a2wsgi
-rather than served directly. Every existing dashboard.py callback keeps
-working exactly as before, no callback changes, no async rewrite.
-
 What this file serves:
   /api/v1/*   the versioned REST contract -- see api/v1/, which owns it.
               Nothing under /api is unversioned any more; /api/<anything else>
@@ -14,14 +8,16 @@ What this file serves:
   /ws/events  WebSocket, poll-and-push (see the note above ws_events for why
               polling, not a live main.py hook)
   /docs       Swagger, re-themed to the dashboard's palette
-  /           the existing Dash app, unchanged, mounted last so it doesn't
-              swallow /api or /ws first
+  /assets/*   logo and favicon, open so the login page can show them
+  /           the dashboard: hydrasentinel/web's static export, mounted last
+              so it doesn't swallow /api or /ws first
 
 Run via `hp --dashboard` (hp.py's _serve_dashboard calls uvicorn on this file)
 or directly for testing:
     uvicorn api.api_server:api --host 127.0.0.1 --port 8050
 """
 import asyncio
+import os
 import re
 from urllib.parse import quote
 
@@ -29,12 +25,9 @@ from fastapi import FastAPI, Form, Request, WebSocket, WebSocketDisconnect
 from fastapi.openapi.docs import get_swagger_ui_html
 from fastapi.responses import (HTMLResponse, JSONResponse, RedirectResponse,
                                Response)
-from a2wsgi import WSGIMiddleware
-
-from hydrasentinel import app as dash_app
 from hydrasentinel import auth as dash_auth
 from hydrasentinel import login_page
-from hydrasentinel.theme import INK, PAPER, Y_400, Y_500
+from hydrasentinel.brand import INK, PAPER, Y_400, Y_500
 from core import storage
 
 # docs_url=None disables FastAPI's default (blue) /docs route so the
@@ -51,7 +44,7 @@ def _warm():
     warm_caches(background=True)
 
 # Swagger UI ships blue by default; this overrides just the color-bearing
-# rules with HydraPoT's real palette (hydrasentinel/theme.py), not a copy of it.
+# rules with HydraPoT's palette (hydrasentinel/brand.py), not a copy of it.
 _SWAGGER_THEME_CSS = f"""
 <style>
   body {{ background: {PAPER}; }}
@@ -78,7 +71,7 @@ async def hydrapot_docs():
 # ── REST ─────────────────────────────────────────────────────────────────
 # Five unversioned routes used to sit here -- /api/stats, /api/sessions,
 # /api/sessions/{id}, /api/windows, /api/feed. Removed: nothing referenced
-# them (the Dash dashboard calls hydrasentinel/data.py directly, not over HTTP) and
+# them and
 # /api/v1 answers all five, with a version contract they never had:
 #
 #   /api/stats            -> /api/v1/health
@@ -109,8 +102,16 @@ async def hydrapot_docs():
 # blocking sqlite3 call here would stall every other connection this
 # process is serving, not just this one client.
 POLL_INTERVAL_S = 1.0
-POLL_BATCH = 50   # generous vs. how many commands land in one poll interval
+POLL_BATCH = 50          # alerts read per check
+# Commands sent per tick, as ONE {"type": "events"} message. Every new command
+# is sent, in order, up to this; past it (a flood bigger than a browser could
+# show anyway) the oldest are skipped and a {"type": "skipped", "n": ...}
+# message says how many, so a gap is never silent. The old poll sent only the
+# newest 50 a second and dropped the rest without a word: 82% of a 200/s
+# load test never reached the dashboard.
+EVENTS_PER_TICK = 2000
 STATUS_EVERY = 5  # polls between component-health checks
+ALERT_EVERY = 2   # polls between checks for new or changed alerts
 
 # ONE poller for every connected browser. A poll per socket meant N tabs ran N
 # identical queries a second. The same socket also carries {"type": "status"}
@@ -128,30 +129,67 @@ async def _broadcast(msg):
             _clients.discard(ws)
 
 
-def _health_sig():
+def _health():
+    """[{name, ok, detail}] -- the same probes as the sidebar status panel."""
     from hydrasentinel.data import agent_health
-    return tuple((name, ok) for name, ok, _ in agent_health())
+    return [{"name": name, "ok": ok, "detail": detail} for name, ok, detail in agent_health()]
+
+
+def _status_msg(components):
+    return {"type": "status", "components": components}
+
+
+def _alert_changes(seen: dict) -> list:
+    """Alerts created or updated since the last call. `seen` maps key -> updated_at."""
+    out = []
+    for a in reversed(storage.query_alerts(limit=POLL_BATCH)):     # oldest first
+        key = (a.get("instance"), a.get("alert_key"))
+        stamp = a.get("updated_at") or a.get("created_at")
+        if seen.get(key) != stamp:
+            if key in seen or seen.get("_primed"):
+                out.append(a)
+            seen[key] = stamp
+    seen["_primed"] = True
+    return out
 
 
 async def _hub():
     global _hub_task
     last_id, last_sig, n = None, None, 0
+    alerts_seen: dict = {}
     try:
+        loop = asyncio.get_running_loop()
         while _clients:
-            rows = await asyncio.to_thread(storage.query_recent, POLL_BATCH)
-            rows = list(reversed(rows))   # query_recent is newest-first; send oldest-first
-            if last_id is not None:
-                for r in [r for r in rows if r.get("id", 0) > last_id]:
-                    await _broadcast({"type": "event", **r})
-            if rows:
-                last_id = rows[-1].get("id", last_id)
+            tick = loop.time()
+            newest = await asyncio.to_thread(storage.max_command_id)
+            if last_id is None:
+                last_id = newest              # history comes from the API; push only what is new
+            elif newest > last_id:
+                if newest - last_id > EVENTS_PER_TICK:
+                    await _broadcast({"type": "skipped", "n": newest - last_id - EVENTS_PER_TICK})
+                    last_id = newest - EVENTS_PER_TICK
+                rows = await asyncio.to_thread(storage.query_after, last_id, EVENTS_PER_TICK)
+                if rows:
+                    last_id = rows[-1]["id"]
+                    await _broadcast({"type": "events", "rows": rows})
             if n % STATUS_EVERY == 0:
-                sig = await asyncio.to_thread(_health_sig)
+                components = await asyncio.to_thread(_health)
+                sig = tuple((c["name"], c["ok"]) for c in components)
                 if sig != last_sig:
                     last_sig = sig
-                    await _broadcast({"type": "status"})
+                    await _broadcast(_status_msg(components))
+            if n % ALERT_EVERY == 0:
+                try:
+                    changed = await asyncio.to_thread(_alert_changes, alerts_seen)
+                except Exception:
+                    changed = []          # alerts table missing on an old DB: no alerts to push
+                for a in changed:
+                    await _broadcast({"type": "alert", **a})
             n += 1
-            await asyncio.sleep(POLL_INTERVAL_S)
+            # One tick per interval, not interval + the tick's own work: under
+            # a flood the work is most of a second, and sleeping a full second
+            # after it halved what the stream carried.
+            await asyncio.sleep(max(0.05, POLL_INTERVAL_S - (loop.time() - tick)))
     finally:
         _hub_task = None
 
@@ -168,6 +206,11 @@ async def ws_events(websocket: WebSocket):
         await websocket.close(code=1008)      # 1008 = policy violation
         return
     await websocket.accept()
+    # The current status right away, so a new page does not wait for the next change.
+    try:
+        await websocket.send_json(_status_msg(await asyncio.to_thread(_health)))
+    except Exception:
+        pass
     _clients.add(websocket)
     if _hub_task is None:
         _hub_task = asyncio.create_task(_hub())
@@ -246,8 +289,8 @@ def _replacement_for(path: str):
 def api_fallback(rest: str):
     """Anything under /api/ that no route above claimed.
 
-    Without this, Dash's mount catches it and returns the dashboard's HTML with
-    200 -- so a typo'd path or a retired endpoint looks like success to a client
+    Without this, the dashboard's mount at / answers it with HTML --
+    so a typo'd path or a retired endpoint looks like success to a client
     that then tries to parse HTML as JSON. Registered after every real route and
     before the mount, so it only ever sees genuine misses.
     """
@@ -265,7 +308,7 @@ def api_fallback(rest: str):
 
 
 # ── Operator login ───────────────────────────────────────────────────────
-# ONE gate for the whole operator surface: the Dash UI, /docs, and the
+# ONE gate for the whole operator surface: the dashboard, /docs, and the
 # Database page's SQL console. Attached as middleware rather than as a
 # dependency per route, for the same reason api/v1 attaches its key check to
 # the router rather than to each endpoint -- a page added later is protected
@@ -327,11 +370,11 @@ def _set_session_cookie(response: Response, value: str, request: Request):
 
 
 def _wants_html(request: Request) -> bool:
-    """A browser navigation, as opposed to Dash's own fetch() calls.
+    """A browser navigation, as opposed to the dashboard's own fetch() calls.
 
     The distinction decides 302-to-login versus 401: a redirect is what the
-    operator wants in the address bar, and JSON is the only thing Dash's
-    callback endpoint can do anything sensible with.
+    operator wants in the address bar, and JSON is the only thing a fetch()
+    can do anything sensible with.
     """
     return "text/html" in request.headers.get("accept", "")
 
@@ -534,5 +577,55 @@ async def logout_submit(request: Request, csrf_token: str = Form("")):
     return response
 
 
-# ── Mount Dash last -- catches everything /api and /ws don't ─────────────
-api.mount("/", WSGIMiddleware(dash_app.server))
+@api.get("/_hp/session", include_in_schema=False)
+async def operator_session(request: Request):
+    """Who is signed in, for the dashboard.
+
+    Behind the operator middleware like every page, so reaching it at all means
+    the session is valid. Returns the CSRF token the app must send as
+    X-HP-CSRF on any state-changing /api/v1 call (api/auth.py)."""
+    cookie = request.cookies.get(dash_auth.COOKIE, "")
+    session = dash_auth.read_session(cookie)
+    username = session.get("username", "")
+    return {"username": username, "role": dash_auth.role_of(username) if username else "",
+            "csrf": dash_auth.csrf_token(cookie)}
+
+
+# ── The dashboard ───────────────────────────────────────────────────────
+# `npm run build` in hydrasentinel/web writes a static export to its out/. Every
+# page loads its data from /api/v1 and /ws/events in the browser, so there is
+# no Node process in production: these mounts are the whole deployment, and
+# the operator middleware above gates them like everything else.
+from fastapi.staticfiles import StaticFiles  # noqa: E402
+
+_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+WEB_DIR = os.path.join(_ROOT, "hydrasentinel", "web", "out")
+api.mount("/assets", StaticFiles(directory=os.path.join(_ROOT, "assets")), name="assets")
+
+
+@api.get("/favicon.ico", include_in_schema=False)
+async def favicon():
+    from fastapi.responses import FileResponse
+    return FileResponse(os.path.join(_ROOT, "assets", "favicon.ico"))
+
+
+@api.get("/favicon.ico", include_in_schema=False)
+async def favicon():
+    from fastapi.responses import FileResponse
+    return FileResponse(os.path.join(_ROOT, "assets", "favicon.ico"))
+
+
+@api.get("/app{rest:path}", include_in_schema=False)
+async def old_app_path(rest: str = ""):
+    """v1 served the new dashboard under /app; keep those bookmarks working."""
+    return RedirectResponse("/" + rest.lstrip("/"), status_code=308)
+
+
+if os.path.isdir(WEB_DIR):
+    api.mount("/", StaticFiles(directory=WEB_DIR, html=True), name="web")
+else:
+    @api.get("/{rest:path}", include_in_schema=False)
+    async def web_not_built(rest: str = ""):
+        return HTMLResponse("<p>The dashboard is not built yet. Run "
+                            "<code>npm ci &amp;&amp; npm run build</code> in <code>hydrasentinel/web/</code>, "
+                            "then restart the dashboard.</p>", status_code=503)

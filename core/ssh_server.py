@@ -6,6 +6,7 @@ The handler we receive from main.py has signature:
 """
 
 import asyncio
+import concurrent.futures
 import signal
 import threading
 import os
@@ -625,6 +626,14 @@ def start_server(handler_factory, host="127.0.0.1", port=2223,
         print(f"[ssh_server] session cap: {MAX_SESSIONS} concurrent")
     loop = asyncio.new_event_loop()
     asyncio.set_event_loop(loop)
+    # Every session's setup and commands run in to_thread, and nearly all of
+    # that time is spent sleeping on Cowrie's reply. The default pool is
+    # min(32, CPUs + 4) threads: on 8 CPUs, 12 threads capped the whole
+    # honeypot near 36 commands a second, and logins queued behind commands
+    # until 100 concurrent attackers timed out. One thread per session it can
+    # hold, since a waiting thread costs almost nothing.
+    loop.set_default_executor(concurrent.futures.ThreadPoolExecutor(
+        max_workers=(MAX_SESSIONS + 8) if MAX_SESSIONS else 512, thread_name_prefix="hp-session"))
 
     # SIGTERM is what systemd and Docker send to stop a service; Ctrl-C sends
     # SIGINT. Only SIGINT became KeyboardInterrupt, so under a service manager

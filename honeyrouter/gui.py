@@ -33,7 +33,6 @@ from flask import Flask, jsonify, request, Response
 
 _HERE = os.path.dirname(os.path.abspath(__file__))
 _ROOT = os.path.dirname(_HERE)
-sys.path.insert(0, _ROOT)
 
 from honeyrouter.action import AGENTS                       # noqa: E402
 

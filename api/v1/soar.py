@@ -29,3 +29,11 @@ def soar_report(record: dict = Body(..., examples=[{"type": "firewall", "alert_k
     with open(LOG, "a", encoding="utf-8") as fh:
         fh.write(line + "\n")
     return {"ok": True}
+
+
+@router.get("/soar/status", summary="What HydraPoT is connected to and what it sent", tags=["soar"])
+def soar_status():
+    """The SOAR page's numbers: which channels are enabled, alerts sent, Teams cards,
+    firewall rules, published indicators, canary trips. No secret: webhook URLs stay out."""
+    from api.services.soar import soar_status as status
+    return status()

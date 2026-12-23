@@ -1,0 +1,101 @@
+"""
+shell/commands/rules/environment.py -- Shell variables: export, env, printenv.
+
+A mixin of RuleCore (shell/commands/rulecore.py): `self` is the RuleCore, so
+every helper and the session state it holds are available here.
+"""
+import re
+
+from shell.state.world import Fact
+from shell.commands.rules.common import _SSH_PORT
+
+
+class EnvironmentRules:
+
+    # ── variables ──────────────────────────────────────────────────────────
+
+    def _cmd_export(self, argv):
+        pairs = [a for a in argv[1:] if not a.startswith("-")]
+        if not pairs or not all(re.fullmatch(r"\w+=.*", a, re.S) for a in pairs):
+            return False, None
+        for pair in pairs:
+            name, value = pair.split("=", 1)
+            cur = self.inst.get("env", name)
+            remove = {Fact("env", name, cur)} if cur is not None else set()
+            self.reg.commit({Fact("env", name, value)}, remove, why=f"export {name}")
+            self.variables[name] = value
+        self.changed = True
+        return True, ""
+
+    def _login_env(self, tool: str = "env"):
+        """The environment sshd and pam_systemd hand a login shell on Ubuntu 20.04, or
+        None when the SSH layer did not tell us the connection (then Cowrie answers)."""
+        reg = self.reg
+        ip, port, local = reg.session("ip"), reg.session("port"), reg.session("local_ip")
+        if ip is None or local is None:
+            return None
+        user = self.users().get(self.username) or {}
+        uid, term = user.get("uid", 0), reg.session("term")
+        runtime = f"/run/user/{uid}"
+        env = [("SHELL", user.get("shell", "/bin/bash")), ("PWD", reg.cwd()),
+               ("LOGNAME", self.username)]
+        if term:
+            env += [("XDG_SESSION_TYPE", "tty"), ("MOTD_SHOWN", "pam")]
+        env += [("HOME", user.get("home", "/root")), ("LANG", "en_US.UTF-8"),
+                ("SSH_CONNECTION", f"{ip} {port} {local} {_SSH_PORT}"),
+                ("XDG_SESSION_CLASS", "user")]
+        if term:
+            env.append(("TERM", term))
+        env += [("USER", self.username), ("SHLVL", "1"),
+                ("XDG_SESSION_ID", str(reg.session("logind_session"))),
+                ("XDG_RUNTIME_DIR", runtime), ("SSH_CLIENT", f"{ip} {port} {_SSH_PORT}"),
+                ("PATH", "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/snap/bin"),
+                ("DBUS_SESSION_BUS_ADDRESS", f"unix:path={runtime}/bus")]
+        if term:
+            env.append(("SSH_TTY", f"/dev/{reg.session('tty', 'pts/0')}"))
+        exported = {k: self.inst.get("env", k) for k in self.inst.keys("env")}
+        env = [(k, exported.pop(k, v)) for k, v in env] + sorted(exported.items())
+        return env + [("_", f"/usr/bin/{tool}")]
+
+    def _cmd_env(self, argv):
+        return self._print_environ(argv, "env")
+
+    def _print_environ(self, argv, tool):
+        if len(argv) != 1:
+            return False, None
+        env = self._login_env(tool)
+        if env is None:
+            return False, None
+        return True, "\n".join(f"{k}={v}" for k, v in env)
+
+    def _value(self, name):
+        if self.inst.get("env", name) is not None:
+            return self.inst.get("env", name)
+        if name in self.variables:
+            return self.variables[name]
+        login = self._login_env()
+        if login is not None and name != "_":
+            found = dict(login).get(name)
+            if found is not None:
+                return found
+        home = (self.users().get(self.username) or {}).get("home", "/root")
+        return {"HOME": home, "USER": self.username, "LOGNAME": self.username,
+                "PWD": self.reg.cwd(), "SHELL": "/bin/bash",
+                "HOSTNAME": self.hostname}.get(name)
+
+    def _cmd_printenv(self, argv):
+        if len(argv) == 1:
+            return self._print_environ(argv, "printenv")
+        if len(argv) != 2:
+            return False, None
+        value = self._value(argv[1])
+        if value is None:
+            # An unset variable prints nothing; only claim it when we set others
+            return (True, "") if self.inst.keys("env") else (False, None)
+        return True, value
+
+    def _echo_var(self, name):
+        value = self._value(name)
+        if value is None:
+            return (True, "") if self.inst.keys("env") else (False, None)
+        return True, value

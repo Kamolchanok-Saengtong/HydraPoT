@@ -8,7 +8,7 @@ a STIX bundle, component health, the AI analyst, and the investigation
 workbench.
 
 Every function here reuses the SAME data layer the Dash dashboard uses --
-hydrasentinel.data, hydrasentinel.geo, hydrasentinel.investigation, hydrasentinel.ioc and core.storage
+hydrasentinel.data, core.geoip, hydrasentinel.investigation, hydrasentinel.ioc and core.storage
 -- so the v2 UI shows exactly what the Dash app showed. No new aggregation is
 invented here; this module is where the shaping/validation/masking logic lives
 so the routes in bridge.py stay thin (parse -> one call -> return).
@@ -67,18 +67,19 @@ def feed(instance=None, limit=50, since=None):
                                         "timestamp")):
             ts = str(a.get("timestamp") or "")[11:19]
             if a.get("auth_type") == "tcp_connect":
-                out.append({"ts": ts, "ip": a.get("src_ip", "?"),
+                out.append({"ts": ts, "at": str(a.get("timestamp") or ""), "ip": a.get("src_ip", "?"),
                             "cmd": "TCP connection (port probe)", "fi": 3,
                             "agent": "unknown", "kind": "login"})
             else:
-                out.append({"ts": ts, "ip": a.get("src_ip", "?"),
+                out.append({"ts": ts, "at": str(a.get("timestamp") or ""), "ip": a.get("src_ip", "?"),
                             "cmd": f"{a.get('username','?')}:{a.get('password','?')}",
                             "fi": 1, "agent": "unknown", "kind": "login"})
     except Exception:
         pass
     for r in rows:
         ts = str(r.get("timestamp") or "")[11:19]
-        out.append({"ts": ts, "ip": r.get("src_ip", "?"),
+        # "at" is the full timestamp: "ts" alone cannot order rows across days.
+        out.append({"ts": ts, "at": str(r.get("timestamp") or ""), "ip": r.get("src_ip", "?"),
                     "cmd": str(r.get("cmd") or "")[:200],
                     "fi": _fi(r.get("fi_score")),
                     "agent": r.get("agent") or "unknown", "kind": "cmd"})
@@ -88,9 +89,9 @@ def feed(instance=None, limit=50, since=None):
 # ─── overview-derived views ──────────────────────────────────────────────────
 
 def geo_rollup(instance=None, limit=500, since=None):
-    """Distinct recent source IPs rolled up by country (hydrasentinel.geo). `since`
+    """Distinct recent source IPs rolled up by country (core.geoip). `since`
     bounds the window the same way /feed does (window_filter)."""
-    from hydrasentinel.geo import geolocate
+    from core.geoip import geolocate
     from api.services.common import window_filter
     rows = window_filter(storage.query_recent(limit, instance=_instance(instance)),
                          since, "timestamp")
