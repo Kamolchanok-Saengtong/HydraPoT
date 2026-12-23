@@ -108,6 +108,9 @@ _ECHO_WRITE_RE = re.compile(
 )
 
 
+_TRANSFER_FAILED = re.compile(r"(?m)^wget: |^curl: \(\d+\)|\bfailed: |\bERROR \d{3}\b")
+
+
 def echo_write_parts(cmd: str):
     """(flag, quote, body, op, path) for an echo-redirect, else None."""
     m = _ECHO_WRITE_RE.match(cmd.strip())
@@ -349,6 +352,10 @@ class StateTracker:
         placeholder for the prompt; `backend: cowrie` is what tells every reader
         to go ask Cowrie instead of trusting it.
         """
+        # A transfer that failed saved nothing: wget and curl report it in their own
+        # error forms, which a successful run never prints.
+        if _TRANSFER_FAILED.search(response or ""):
+            return
         m = re.match(r"^curl\s+.*?-o\s+(\S+)", cmd)
         if m:
             url_m = re.search(r"https?://\S+", cmd)

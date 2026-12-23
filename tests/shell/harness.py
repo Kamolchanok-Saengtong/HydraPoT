@@ -22,6 +22,7 @@ class StubAgent:
         self.generation = 0        # CowrieAgent bumps this on reconnect
         self.shell = types.SimpleNamespace(send=lambda *a, **k: None)
         self.calls = []
+        self.replies = {}          # cmd -> what Cowrie prints, for a test that needs a real answer
 
     def _connect(self):
         return None
@@ -35,12 +36,12 @@ class StubAgent:
     def send(self, *args):
         self.calls.append(args)
         if len(args) == 1:                      # cowrie: send(cmd) -> (out, err)
-            return f"<<cowrie:{args[0]}>>\n", ""
+            return self.replies.get(args[0], f"<<cowrie:{args[0]}>>\n"), ""
         return "<<model>>"                      # model: send(system, user) -> str
 
     def send_streaming(self, cmd, write_fn, delay=None):
         self.calls.append((cmd,))
-        out = f"<<cowrie:{cmd}>>\n"
+        out = self.replies.get(cmd, f"<<cowrie:{cmd}>>\n")
         write_fn(out)
         return out, ""
 
