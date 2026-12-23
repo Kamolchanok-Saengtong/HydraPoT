@@ -1,0 +1,26 @@
+$ X=42
+
+$ echo $X
+42
+$ printenv X
+
+$ printenv X && echo set || echo unset
+unset
+$ Q='two words'
+
+$ echo $Q
+two words
+$ export X=7
+
+$ echo $X
+7
+$ printenv X
+7
+$ V=$(uname -r)
+
+$ echo $V
+<<model>>
+$ P=$(echo bHMgLWxh | base64 -d)
+
+$ echo $P
+<<model>>

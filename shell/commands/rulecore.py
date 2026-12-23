@@ -411,7 +411,8 @@ class RuleCore(PathRules, FileInfoRules, FileEditRules, SystemRules, InstalledRu
         segment = re.split(r"[;&|]\s*", head)[-1]
         at_command = len(segment.split()) <= (0 if segment.endswith(" ") else 1) and "/" not in word
         if at_command:
-            path = self._value("PATH") or ""
+            path = self._value("PATH")
+            path = path if isinstance(path, str) else ""     # unset, or set to $(cmd)
             names = {n for d in path.split(":") if d for n in self._children(d)}
             out = sorted(n for n in names if n.startswith(word))
             return start, [self._quote(n) for n in out]
