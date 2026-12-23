@@ -51,8 +51,9 @@ class Responders:
     no container.
     """
 
-    def __init__(self, state: dict, fs, tracker, host=None, probe=None, units=None):
+    def __init__(self, state: dict, fs, tracker, host=None, probe=None, units=None, boot=None):
         self.state = state
+        self.boot = boot                 # -> boot time (epoch s): when an untouched unit started
         self.units = units               # -> {"known", "enabled", "running"} unit names
         self.fs = fs
         self.tracker = tracker
@@ -228,8 +229,12 @@ class Responders:
             return None
         return verb, unit.removesuffix(".service"), via
 
-    def service_answer(self, cmd: str, now: datetime):
-        """The answer to a systemctl/service line, or None to route it as usual."""
+    def service_answer(self, cmd: str, now: datetime, unchanged: bool = False):
+        """The answer to a systemctl/service line, or None to route it as usual.
+
+        unchanged=True also answers `status` of a unit the attacker never touched,
+        from the image's units and the process table: for a command that would
+        reach Cowrie, which has no systemctl at all."""
         args = self._service_args(cmd)
         if not args or not self.units:
             return None
@@ -263,7 +268,14 @@ class Responders:
         if verb == "is-enabled":
             on = svc["enabled"] if svc else unit in facts["enabled"]
             return "enabled" if on else "disabled"
-        return self._status(unit, svc, now) if svc else None
+        if svc:
+            return self._status(unit, svc, now)
+        if not unchanged or verb != "status":
+            return None
+        running = unit in facts["running"]
+        return self._status(unit, {"active": running, "enabled": unit in facts["enabled"],
+                                   "since": self.boot() if running and self.boot else None,
+                                   "pid": facts.get("pid", {}).get(unit)}, now)
 
     def service_seen(self, cmd: str, output: str) -> None:
         """Keep the header lines of a routed `status`, so ours later match them."""
@@ -289,8 +301,7 @@ class Responders:
                     f"{enabled}; vendor preset: enabled)\n")
         since = svc.get("since")
         if since is not None and now is not None:
-            ago = max(1, int(now.timestamp() - since))
-            ago = f"{ago}s" if ago < 60 else f"{ago // 60}min {ago % 60}s"
+            ago = _systemd_ago(max(1, int(now.timestamp() - since)))
             stamp = datetime.fromtimestamp(since, tz=timezone.utc)
             when = f" since {stamp.strftime('%a %Y-%m-%d %H:%M:%S UTC')}; {ago} ago"
         else:
@@ -300,9 +311,10 @@ class Responders:
         seed = zlib.crc32(f"{service}{since}".encode())
         binary = ((self.units() if self.units else {}).get("binary", {})
                   .get(service, service))
+        pid = svc.get("pid") or 1000 + seed % 9000      # the daemon ps lists, when it runs
         return head + (
             f"     Active: active (running){when}\n"
-            f"   Main PID: {1000 + seed % 9000} ({binary})\n"
+            f"   Main PID: {pid} ({binary})\n"
             f"      Tasks: {2 + seed % 8}\n"
             f"     Memory: {4 + seed % 60}.{seed % 10}M\n"
             f"        CPU: {seed % 500}ms\n"
@@ -356,6 +368,32 @@ class Responders:
             f"0:00:01  0:00:01 --:--:-- {speed_kb}k")
 
 
+def _systemd_ago(s: int) -> str:
+    """How systemd words a time span: format_timestamp_relative() in its source."""
+    def n(v, one, many):
+        return f"{v} {one if v == 1 else many}"
+    year, month, week, day, hour, minute = 31557600, 2629800, 604800, 86400, 3600, 60
+    if s >= year:
+        return f"{n(s // year, 'year', 'years')} {n(s % year // month, 'month', 'months')}"
+    if s >= month:
+        return f"{n(s // month, 'month', 'months')} {n(s % month // day, 'day', 'days')}"
+    if s >= week:
+        return f"{n(s // week, 'week', 'weeks')} {n(s % week // day, 'day', 'days')}"
+    if s >= 2 * day:
+        return n(s // day, "day", "days")
+    if s >= 25 * hour:
+        return f"1 day {(s - day) // hour}h"
+    if s >= 6 * hour:
+        return f"{s // hour}h"
+    if s >= hour:
+        return f"{s // hour}h {s % hour // minute}min"
+    if s >= 5 * minute:
+        return f"{s // minute}min"
+    if s >= minute:
+        return f"{s // minute}min {s % minute}s"
+    return f"{s}s"
+
+
 def unit_facts(children, processes) -> dict:
     """Which systemd units the image has, which are enabled, which are running.
 
@@ -370,7 +408,7 @@ def unit_facts(children, processes) -> dict:
         for sub in children(d) or []:
             if sub.endswith(".wants"):
                 enabled |= names(f"{d}/{sub}")
-    binaries, binary_of = set(), {}
+    binaries, binary_of, pid_of = set(), {}, {}
     for p in processes:
         if p["COMMAND"].startswith("["):
             continue                      # kernel threads
@@ -381,7 +419,9 @@ def unit_facts(children, processes) -> dict:
         binaries |= names
         for n in names:
             binary_of.setdefault(n, b)
+            pid_of.setdefault(n, p["PID"])
     running = {u for u in files if u in binaries or u + "d" in binaries}
     running |= binaries - {"init", "agetty", "python3", "bash", "sh"}
     return {"known": files | running, "enabled": enabled | (running - files),
-            "running": running, "binary": binary_of}
+            "running": running, "binary": binary_of,
+            "pid": {u: pid_of.get(u, pid_of.get(u + "d")) for u in running}}

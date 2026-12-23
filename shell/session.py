@@ -245,7 +245,7 @@ def make_command_handler(cowrie: CowrieAgent, config, ondevice=None, cloud=None,
 
     responders = Responders(SYSTEM_STATE, fs, tracker,
                             host=config.honeypot, probe=_cowrie_dir_exists,
-                            units=_unit_facts)
+                            units=_unit_facts, boot=lambda: rulecore._boot_ns() / 1e9)
 
     def _answer_without_cowrie(cmd_text: str):
         """What to say when the container is gone. Passed to CowrieLink rather
@@ -434,6 +434,21 @@ def make_command_handler(cowrie: CowrieAgent, config, ondevice=None, cloud=None,
         t.actual, t.base, t.lookup = actual_cmd, actual_base, lookup_base
         return None
 
+    def _service(t, unchanged):
+        """systemctl/service from the session's services, or None to route it."""
+        # `systemctl status ssh | head -3` is the same answer, filtered: piped, it
+        # went to a model that never saw the stop. Only when every filter is one
+        # we run exactly, and checked first so a failed pipe changes no service.
+        stages = pipeline.split_pipes(t.actual) or [t.actual]
+        if not all(pipeline.run_filter(f, "") is not None for f in stages[1:]):
+            return None
+        svc_out = responders.service_answer(stages[0], _now(), unchanged=unchanged)
+        if svc_out is None:
+            return None
+        for f in stages[1:]:
+            svc_out = pipeline.run_filter(f, svc_out)[0]
+        return _finish(t.cmd, "on_device", svc_out, t.fi, t.t_start)
+
     def _from_state(t):
         """Services the attacker changed, and uname from config."""
         cmd, actual_cmd, actual_base = t.cmd, t.actual, t.base
@@ -441,16 +456,9 @@ def make_command_handler(cowrie: CowrieAgent, config, ondevice=None, cloud=None,
         # A service the attacker stopped or started must not be answered by a
         # model that never saw the change. Unchanged services route as usual.
         if force_agent is None and actual_base in ("systemctl", "service"):
-            # `systemctl status ssh | head -3` is the same answer, filtered: piped, it
-            # went to a model that never saw the stop. Only when every filter is one
-            # we run exactly, and checked first so a failed pipe changes no service.
-            stages = pipeline.split_pipes(actual_cmd) or [actual_cmd]
-            if all(pipeline.run_filter(f, "") is not None for f in stages[1:]):
-                svc_out = responders.service_answer(stages[0], _now())
-                if svc_out is not None:
-                    for f in stages[1:]:
-                        svc_out = pipeline.run_filter(f, svc_out)[0]
-                    return _finish(cmd, "on_device", svc_out, fi_score, t_start)
+            done = _service(t, unchanged=False)
+            if done is not None:
+                return done
 
         # uname is the machine's identity, which config.yaml declares. A model
         # answered it before and invented the kernel build date, so `uname -a`
@@ -720,6 +728,13 @@ def make_command_handler(cowrie: CowrieAgent, config, ondevice=None, cloud=None,
     def _computed(t, agent, needs_llm):
         """Answers computed from state: running a file we hold, the rule core."""
         cmd, actual_cmd, fi_score, t_start = t.cmd, t.actual, t.fi, t.t_start
+        # Cowrie has no systemctl: a unit's status comes from the image's units instead,
+        # also when the chosen model is switched off and Cowrie would stand in for it
+        to_cowrie = agent == "cowrie" or not getattr(getattr(config.agents, agent, None), "enabled", True)
+        if to_cowrie and t.force is None and t.base in ("systemctl", "service"):
+            done = _service(t, unchanged=True)
+            if done is not None:
+                return done
         # Running a file we hold: the kernel's answer is exact, a model guesses it
         handled, exec_out = executor.check(cmd)
         if handled:
