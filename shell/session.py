@@ -655,7 +655,7 @@ def make_command_handler(cowrie: CowrieAgent, config, ondevice=None, cloud=None,
         if is_static(actual_cmd) and (sw.available(lookup_base) or actual_base in EDITORS):
             # top is drawn from this host's own processes and memory, not a canned
             # frame with another machine's numbers; the canned one stays as fallback
-            if actual_base == "top":
+            if actual_base in ("top", "htop"):
                 handled, top_out = rulecore.answer(actual_cmd)
                 if handled:
                     link.sync_history(cmd)
@@ -981,8 +981,9 @@ def make_command_handler(cowrie: CowrieAgent, config, ondevice=None, cloud=None,
             return None
         if argv[:1] == ["sudo"]:
             argv = argv[1:]
-        if argv[:1] == ["htop"] and sw.available("htop") and not argv[1:]:
-            return {"kind": "htop", "delay": 1.5, "count": None, "sort": "cpu",
+        opts = rulecore.htop_options(argv) if argv[:1] == ["htop"] and sw.available("htop") else None
+        if isinstance(opts, dict):
+            return {"kind": "htop", "delay": opts["delay"], "count": None, "sort": opts["sort"],
                     "begin": rulecore.begin_screen, "end": rulecore.end_screen,
                     "frame": rulecore.htop_frame}
         if argv[:1] != ["top"] or not sw.available("top"):

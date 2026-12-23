@@ -114,6 +114,60 @@ class ProcessRules:
         days = f"{delta.days} day{'s' if delta.days != 1 else ''}, " if delta.days else ""
         return f"{days}{h:02d}:{m:02d}:{sec:02d}"
 
+    def htop_options(self, argv):
+        """htop's command line: {"delay", "sort"} for one it would run, else the
+        error text it prints. -u, -p, -t, -C and -U change only what is drawn."""
+        opts, args, i = {"delay": 1.5, "sort": "cpu"}, argv[1:], 0
+        long = {"--delay": "d", "--sort-key": "s", "--user": "u", "--pid": "p",
+                "--no-color": "C", "--no-colour": "C", "--tree": "t", "--no-unicode": "U"}
+        while i < len(args):
+            a = args[i]
+            name, eq, val = a.partition("=")
+            if a.startswith("--"):
+                ch = long.get(name)
+                if ch is None:
+                    return f"htop: unrecognized option '{name}'"
+                letters = ch + (val if eq else "")
+            elif a.startswith("-") and len(a) > 1:
+                letters = a[1:]
+            else:
+                return f"htop: invalid option -- '{a[:1]}'" if a else None
+            j = 0
+            while j < len(letters):
+                ch = letters[j]
+                if ch in "CtU":
+                    j += 1
+                    continue
+                if ch not in "dspu":
+                    return f"htop: invalid option -- '{ch}'"
+                value = letters[j + 1:]
+                if not value:
+                    i += 1
+                    if i >= len(args):
+                        return f"htop: option requires an argument -- '{ch}'"
+                    value = args[i]
+                if ch == "d":
+                    if not value.isdigit():
+                        return None
+                    opts["delay"] = max(int(value), 1) / 10      # tenths of a second
+                elif ch == "s":
+                    opts["sort"] = {"PERCENT_CPU": "cpu", "PERCENT_MEM": "mem", "PID": "pid",
+                                    "TIME": "time"}.get(value, "cpu")
+                break
+            i += 1
+        return opts
+
+    def _cmd_htop(self, argv):
+        if not self._has("htop"):
+            return False, None
+        opts = self.htop_options(argv)
+        if opts is None:
+            return False, None
+        self.status = 1
+        # Here there is no terminal (the SSH layer draws htop live when there is one),
+        # and htop refuses without one, as `ssh host htop` shows on a real machine.
+        return True, opts if isinstance(opts, str) else "Error opening terminal: unknown."
+
     def htop_frame(self, tick, height, width=80, selected=0, sort="cpu"):
         if not self.hw:
             return None
