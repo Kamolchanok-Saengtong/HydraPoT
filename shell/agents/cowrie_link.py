@@ -102,6 +102,7 @@ class CowrieLink:
         # free of storage for the same reason it stays free of agents.
         self.on_degrade = on_degrade
         self.cowrie_ckpt = 0    # last delta version Cowrie is synced to
+        self._history = []      # typed lines not yet in Cowrie's .bash_history
         self._synced_gen = 0    # cowrie.generation we synced against
         self.tracker = None     # set by session.py; source of state + deltas
 
@@ -172,7 +173,10 @@ class CowrieLink:
         CURRENT value from the shared state and makes Cowrie match. Skipped
         while Cowrie is down, so the checkpoint stays behind and retries later.
         """
-        if self.tracker is None or not self.available or not self.sync_state:
+        if not self.available or not self.sync_state:
+            return
+        self._flush_history()
+        if self.tracker is None:
             return
         # A reconnect (or a new session on this shared connection) gives a fresh
         # shell at /root with no files, so rebuild from scratch when the shell
@@ -241,17 +245,39 @@ class CowrieLink:
             pass
 
     def sync_history(self, cmd: str) -> None:
-        """Append the command to Cowrie's .bash_history.
+        """Queue the command for Cowrie's .bash_history.
+
+        Written by catch_up(), in one round trip, before the next command Cowrie
+        runs: only Cowrie's own commands can read that file. Writing it after
+        every command cost a full round trip (~110 ms) on the attacker's reply,
+        and most commands never reach Cowrie at all.
+        """
+        if self.sync_state:
+            self._history.append(cmd)
+            # bash's own HISTFILESIZE: a long session that never reaches Cowrie
+            # must not owe it thousands of lines on its first Cowrie command.
+            del self._history[:-1000]
+
+    # Lines per write: long enough to clear a backlog in a few round trips,
+    # short enough that one shell line stays small.
+    HISTORY_BATCH = 40
+
+    def _flush_history(self) -> None:
+        """Write the queued history into Cowrie.
 
         Skipped entirely while Cowrie is known down: every command otherwise
         attempted its own reconnect and printed its own failure -- one line per
         keystroke, which buries real events and fills the disk on a busy
-        sensor. send() clears the flag when it comes back.
+        sensor. The lines stay queued until it comes back.
         """
-        if not self.available or not self.sync_state:
-            return
-        safe = cmd.replace("'", "'\\''")
-        housekeeping = f"HISTFILE=~/.bash_history; history -s '{safe}'; history -w"
+        while self._history and self.available:
+            batch = self._history[:self.HISTORY_BATCH]
+            parts = "; ".join("history -s '" + c.replace("'", "'\\''") + "'" for c in batch)
+            if not self._push_history(f"HISTFILE=~/.bash_history; {parts}; history -w"):
+                return
+            del self._history[:len(batch)]
+
+    def _push_history(self, housekeeping: str) -> bool:
         try:
             self._write_history(housekeeping)
         except Exception:
@@ -268,6 +294,8 @@ class CowrieLink:
                     if self.log:
                         self.log(f"[cowrie] unreachable ({type(e).__name__}) "
                                  f"— history sync paused until it returns")
+                return False
+        return True
 
     def _write_history(self, housekeeping: str) -> None:
         self.cowrie.shell.send(housekeeping + "\n")
