@@ -33,6 +33,7 @@
   --rail-fg: #f3ebdc;
   --rail-mut: #a59c8d;         /* 6.9:1 on the rail */
   --sidebar-w: 232px;
+  --rail-mini: 68px;
 
   --font-ui: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, monospace;
@@ -79,14 +80,27 @@ code, .mono { font-family: var(--font-mono); font-size: 0.92em; }
 
 /* ── App shell ─────────────────────────────────────────────────────────── */
 .shell { display: flex; min-height: 100vh; }
+/* The slot holds the rail's place in the layout; the rail itself is fixed, so
+   when the slim rail pops open it lies over the page instead of pushing it. */
+.rail-slot { flex: 0 0 var(--sidebar-w); transition: flex-basis var(--med) var(--ease); }
 .rail {
-  position: sticky; top: 0; height: 100vh; width: var(--sidebar-w); flex: 0 0 var(--sidebar-w);
+  position: fixed; top: 0; left: 0; height: 100vh; width: var(--sidebar-w);
+  transition: width var(--med) var(--ease), box-shadow var(--med) var(--ease);
   background: var(--rail); color: var(--rail-fg);
   display: flex; flex-direction: column; gap: 3px; padding: 18px 12px 14px;
   overflow-y: auto; scrollbar-width: none; z-index: var(--z-rail);
 }
 .rail::-webkit-scrollbar { display: none; }
-.rail-brand { display: flex; align-items: center; gap: 10px; padding: 2px 8px 18px; text-decoration: none; }
+.rail-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 6px; padding-bottom: 18px; }
+.rail-brand { display: flex; align-items: center; gap: 10px; padding: 2px 8px; text-decoration: none; min-width: 0; color: inherit; }
+.rail-collapse {
+  flex: none; width: 32px; height: 32px; display: grid; place-items: center; border-radius: 8px;
+  border: 0; background: transparent; color: var(--rail-mut); cursor: pointer;
+  transition: background var(--fast) var(--ease), color var(--fast) var(--ease);
+}
+.rail-collapse:hover { background: rgba(255, 255, 255, 0.08); color: var(--y-300); }
+.rail .lbl { white-space: nowrap; }
+.rail-link { display: inline-flex; align-items: center; gap: 10px; }
 .rail-brand img { width: 32px; height: 32px; display: block; }
 .rail-brand b { display: block; font-weight: 800; font-size: 1.1rem; letter-spacing: -0.02em; line-height: 1.1; }
 .rail-brand small { display: block; font-size: var(--t-xs); color: var(--rail-mut); }
@@ -121,8 +135,29 @@ code, .mono { font-family: var(--font-mono); font-size: 0.92em; }
 .rail-link { color: var(--rail-mut); font-size: var(--t-sm); text-decoration: none; padding: 4px 8px; border-radius: 6px; border: 0; background: none; text-align: left; cursor: pointer; }
 .rail-link:hover { color: var(--rail-fg); }
 .menu-toggle { display: none; }
+
+@media (min-width: 961px) {
+  .rail-slot[data-collapsed="true"] { flex-basis: var(--rail-mini); }
+  .rail[data-collapsed="true"] { width: var(--rail-mini); padding-left: 10px; padding-right: 10px; }
+  .rail[data-collapsed="true"][data-peek="true"] { width: var(--sidebar-w); padding-left: 12px; padding-right: 12px; box-shadow: 18px 0 44px rgba(0, 0, 0, 0.32); }
+  /* Slim: dots and icons only, each with a tooltip; the alert badge becomes a dot. */
+  .rail[data-mini="true"] .lbl { display: none; }
+  .rail[data-mini="true"] .rail-top { flex-direction: column; align-items: center; gap: 10px; }
+  .rail[data-mini="true"] .rail-brand { padding: 2px 0; }
+  .rail[data-mini="true"] .nav-item { justify-content: center; padding: 11px 0; position: relative; }
+  .rail[data-mini="true"] .nav-item::before { width: 11px; height: 11px; flex-basis: 11px; }
+  .rail[data-mini="true"] .nav-badge { position: absolute; top: 4px; right: 8px; min-width: 0; height: 16px; padding: 0 4px; font-size: 0.6rem; }
+  .rail[data-mini="true"] .rail-h { justify-content: center; padding: 0 0 6px; }
+  .rail[data-mini="true"] .rail-status-row { justify-content: center; padding: 4px 0; }
+  .rail[data-mini="true"] .rail-toggle { justify-content: center; padding: 6px 0; }
+  .rail[data-mini="true"] .rail-link { justify-content: center; padding: 6px 0; }
+  .rail[data-mini="true"] .rail-sep { margin: 12px 4px; }
+}
+@media (min-width: 961px) and (prefers-reduced-motion: reduce) { .rail, .rail-slot { transition: none; } }
 .main { flex: 1; min-width: 0; padding: 26px 32px 96px; max-width: 1560px; }
 @media (max-width: 960px) {
+  .rail-slot { display: none; }
+  .rail-collapse { display: none; }
   .rail { position: fixed; inset: 0 auto 0 0; transform: translateX(-100%); transition: transform var(--med) var(--ease); }
   .rail[data-open="true"] { transform: none; box-shadow: 12px 0 40px rgba(0, 0, 0, 0.3); }
   .menu-toggle {
