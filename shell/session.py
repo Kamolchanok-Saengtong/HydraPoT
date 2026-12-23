@@ -65,6 +65,7 @@ from shell.commands.execution import Executor
 from shell.agents.gate import Gate
 from shell.agents.model_call import ModelCalls
 from shell.commands import compound
+from shell.commands import pipeline
 from shell.state.restore import restore_previous_visits
 from dataclasses import dataclass
 from typing import Callable
@@ -438,9 +439,16 @@ def make_command_handler(cowrie: CowrieAgent, config, ondevice=None, cloud=None,
         # A service the attacker stopped or started must not be answered by a
         # model that never saw the change. Unchanged services route as usual.
         if force_agent is None and actual_base in ("systemctl", "service"):
-            svc_out = responders.service_answer(actual_cmd, _now())
-            if svc_out is not None:
-                return _finish(cmd, "on_device", svc_out, fi_score, t_start)
+            # `systemctl status ssh | head -3` is the same answer, filtered: piped, it
+            # went to a model that never saw the stop. Only when every filter is one
+            # we run exactly, and checked first so a failed pipe changes no service.
+            stages = pipeline.split_pipes(actual_cmd) or [actual_cmd]
+            if all(pipeline.run_filter(f, "") is not None for f in stages[1:]):
+                svc_out = responders.service_answer(stages[0], _now())
+                if svc_out is not None:
+                    for f in stages[1:]:
+                        svc_out = pipeline.run_filter(f, svc_out)[0]
+                    return _finish(cmd, "on_device", svc_out, fi_score, t_start)
 
         # uname is the machine's identity, which config.yaml declares. A model
         # answered it before and invented the kernel build date, so `uname -a`
