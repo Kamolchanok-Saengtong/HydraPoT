@@ -438,6 +438,7 @@ def main():
         _exit_port_in_use(config.honeypot.host, config.honeypot.port)
     finally:
         plugins.flush_exporters()
+        storage.flush_commands()   # queued rows: os._exit below skips atexit
         print("[HydraPot] Done.")
         # Buffers are flushed and the ports are closed. Skip the interpreter's own
         # teardown (unloading the local model and CUDA), which took seconds for nothing.

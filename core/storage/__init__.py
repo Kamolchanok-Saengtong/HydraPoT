@@ -46,7 +46,8 @@ so patching storage.connect, as tests/conftest.py does, covers every query.
 # connection first: every other module reads DB_PATH from it at import time.
 from .schema import SCHEMA
 from .connection import DB_PATH, connect, init_db, connect_readonly
-from .commands import (COLUMNS, SUMMARY_COLUMNS, insert_command, prior_sessions,
+from .commands import (COLUMNS, SUMMARY_COLUMNS, insert_command, queue_command,
+                       flush_commands, prior_sessions,
                        commands_of, query_all, query_all_df, query_range, time_bounds,
                        query_session, query_recent, query_after, max_command_id, stats)
 from .state_log import insert_state_rows, state_rows, state_rows_of
@@ -64,7 +65,8 @@ from .migrate import migrate_from_json, migrate_auth_from_json, migrate_impactfu
 
 __all__ = [
     "SCHEMA", "DB_PATH", "connect", "init_db", "connect_readonly",
-    "COLUMNS", "SUMMARY_COLUMNS", "insert_command", "prior_sessions", "commands_of",
+    "COLUMNS", "SUMMARY_COLUMNS", "insert_command", "queue_command", "flush_commands",
+    "prior_sessions", "commands_of",
     "query_all", "query_all_df", "query_range", "time_bounds", "query_session",
     "query_recent", "query_after", "max_command_id", "stats",
     "insert_state_rows", "state_rows", "state_rows_of",

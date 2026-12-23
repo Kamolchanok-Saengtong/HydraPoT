@@ -1,6 +1,10 @@
 """The sessions table: one row per command an attacker typed."""
 
+import atexit
+import queue
 import sqlite3
+import threading
+import time
 
 from .connection import DB_PATH
 
@@ -34,6 +38,105 @@ def insert_command(entry: dict, path: str = DB_PATH):
             f"VALUES ({','.join('?' * len(COLUMNS))})",
             tuple(row.get(c) for c in COLUMNS),
         )
+
+
+class _CommandQueue:
+    """One writer thread per process: rows typed in many sessions at once go to
+    SQLite in one transaction, instead of one connection and commit per command.
+
+    A busy bot sent commands faster than per-row commits could store them. The
+    dashboard still sees a command within FLUSH_S, and atexit writes what is left.
+    """
+    FLUSH_S = 0.05            # longest a row waits before it is written
+    MAX_BATCH = 1000
+
+    def __init__(self):
+        self._q = queue.Queue()
+        self._thread = None
+        self._lock = threading.Lock()
+        self._seq = {}         # (path, instance, session) -> next seq, read once per session
+
+    def put(self, row: dict, path: str):
+        if self._thread is None:
+            with self._lock:
+                if self._thread is None:
+                    self._thread = threading.Thread(target=self._run, name="command-writer",
+                                                    daemon=True)
+                    self._thread.start()
+        self._q.put((path, row))
+
+    def flush(self, timeout: float = 10.0) -> bool:
+        """Wait until every queued row is written. False if it took longer."""
+        end = time.monotonic() + timeout
+        while self._q.unfinished_tasks and time.monotonic() < end:
+            time.sleep(0.01)
+        return not self._q.unfinished_tasks
+
+    def _run(self):
+        while True:
+            batch = [self._q.get()]
+            end = time.monotonic() + self.FLUSH_S
+            while len(batch) < self.MAX_BATCH:
+                try:
+                    batch.append(self._q.get(timeout=max(0.0, end - time.monotonic())))
+                except queue.Empty:
+                    break
+            try:
+                by_path = {}
+                for path, row in batch:
+                    by_path.setdefault(path, []).append(row)
+                for path, rows in by_path.items():
+                    self._write(path, rows)
+            finally:
+                for _ in batch:
+                    self._q.task_done()
+
+    def _write(self, path, rows):
+        for attempt in (1, 2):
+            try:
+                with _db.connect(path) as conn:
+                    values = [tuple(self._numbered(conn, path, r).get(c) for c in COLUMNS)
+                              for r in rows]
+                    conn.executemany(
+                        f"INSERT OR IGNORE INTO sessions ({','.join(COLUMNS)}) "
+                        f"VALUES ({','.join('?' * len(COLUMNS))})", values)
+                return
+            except Exception as e:
+                # almost always a writer lock held by another sensor on the same file
+                for r in rows:
+                    self._seq.pop((path, r.get("instance") or "default", str(r.get("session_id"))), None)
+                if attempt == 2:
+                    print(f"[storage] LOST {len(rows)} command(s): {type(e).__name__}: {e}")
+                else:
+                    time.sleep(0.2)
+
+    def _numbered(self, conn, path, entry):
+        inst = entry.get("instance") or "default"
+        sid = str(entry.get("session_id"))
+        key = (path, inst, sid)
+        if key not in self._seq:
+            if len(self._seq) > 50_000:
+                self._seq.clear()               # ended sessions; a live one re-reads its MAX
+            self._seq[key] = conn.execute(
+                "SELECT COALESCE(MAX(seq), -1) + 1 FROM sessions WHERE instance=? AND session_id=?",
+                (inst, sid)).fetchone()[0]
+        seq = self._seq[key]
+        self._seq[key] = seq + 1
+        return {**entry, "instance": inst, "session_id": sid, "seq": seq}
+
+
+_queue = _CommandQueue()
+atexit.register(_queue.flush)
+
+
+def queue_command(entry: dict, path: str = DB_PATH):
+    """insert_command() without waiting: written within _CommandQueue.FLUSH_S."""
+    _queue.put(entry, path)
+
+
+def flush_commands(timeout: float = 10.0) -> bool:
+    """Write every queued command now (shutdown, tests). False on timeout."""
+    return _queue.flush(timeout)
 
 
 def prior_sessions(src_ip: str, instance: str = "default", exclude: str = "", days: int = 30,

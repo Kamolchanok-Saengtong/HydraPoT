@@ -56,7 +56,7 @@ class Telemetry:
         self.session_dir = session_dir
         self.tag = tag
         self.export = export
-        # storage.insert_command by default; injectable so a test never writes
+        # storage.queue_command by default; injectable so a test never writes
         # to the real hydrapot.db.
         self._writer = writer
         self._state_writer = state_writer
@@ -66,7 +66,8 @@ class Telemetry:
         if self._writer is not None:
             return self._writer(row)
         from core import storage
-        return storage.insert_command(row)
+        # queued: one writer thread batches every session's rows into one commit
+        return storage.queue_command(row)
 
     # ── the one entry point ─────────────────────────────────────────────────
 
@@ -124,8 +125,8 @@ class Telemetry:
         if self.store == "json":
             self._write_jsonl(row)
             return
-        # The only write on the hot path: one indexed INSERT, O(1) in session
-        # length, and the dashboard sees the command as soon as it returns.
+        # The only write on the hot path: a queue put; the batched INSERT is
+        # O(1) in session length and lands within storage's FLUSH_S.
         try:
             self._insert(row)
         except Exception:
