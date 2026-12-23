@@ -2,8 +2,9 @@
 Fixtures for the fake-shell tests.
 
 Every session here is reproducible: the clock is frozen, the register's seed
-and Python's `random` are fixed, the config is the pinned copy in fixtures/, and
-routing ignores any Honey Router trained on this machine.
+and Python's `random` are fixed, the config is the pinned copy in fixtures/, the
+filesystem is Cowrie's committed stock tree, and routing ignores any Honey Router
+trained on this machine.
 """
 import os
 
@@ -15,6 +16,7 @@ from tests.shell.harness import Session
 HERE = os.path.dirname(os.path.abspath(__file__))
 FIXTURE_CONFIG = os.path.join(HERE, "fixtures", "config.yaml")
 FROZEN_AT = "2026-06-01 12:00:00"
+STOCK_TREE = os.path.join(os.path.dirname(os.path.dirname(HERE)), "plugins", "cowrie", "base", "fs.pickle")
 
 
 @pytest.fixture(scope="session")
@@ -45,6 +47,11 @@ def _pinned_router(config, monkeypatch):
 def new_session(config, tmp_path, monkeypatch):
     """Factory: new_session(username="root", model=None) -> Session, with time frozen for the test."""
     from shell import session_setup
+    from shell.state.profile import Profile
+    # Cowrie's stock tree, committed and fixed. plugins/cowrie/fs.pickle is rebuilt by
+    # every `hp --run` from this machine's config, so reading it made the transcripts
+    # change after a run.
+    monkeypatch.setattr(session_setup, "_load_profile", lambda config: Profile(STOCK_TREE, None))
     real_register = session_setup.Register
     monkeypatch.setattr(session_setup, "Register",
                         lambda seed=None, **kw: real_register(seed=b"\x01" * 16, **kw))

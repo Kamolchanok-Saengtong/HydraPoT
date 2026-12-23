@@ -1,12 +1,16 @@
 $ pwd
 /root
 $ ls
-<<model>>
+
 $ ls -la
-<<model>>
--rw------- 1 root root 0 May 13 09:36 .bash_history
+total 16
+drwx------  2 root root 4096 Jun 12  2024 .
+drwxr-xr-x 22 root root 4096 Jun 12  2024 ..
+-rw-------  1 root root    0 May 13 09:36 .bash_history
+-rw-r--r--  1 root root  571 Apr 10  2021 .bashrc
+-rw-r--r--  1 root root  161 Jul  9  2019 .profile
 $ ls -l /tmp
-<<model>>
+total 0
 $ cd /tmp
 
 $ pwd
@@ -16,16 +20,51 @@ $ cd -
 $ cd ~
 
 $ stat /etc/passwd
-<<model>>
+  File: /etc/passwd
+  Size: 1439      	Blocks: 8          IO Block: 4096   regular file
+Device: 801h/2049d	Inode: 7684161     Links: 1
+Access: (0644/-rw-r--r--)  Uid: (    0/    root)   Gid: (    0/    root)
+Access: 2026-05-04 14:46:05.000000000 +0000
+Modify: 2026-05-04 14:46:05.000000000 +0000
+Change: 2026-05-04 14:46:05.000000000 +0000
+ Birth: -
 $ cat /etc/passwd
-<<model>>
+root:x:0:0:root:/root:/bin/bash
+daemon:x:1:1:daemon:/usr/sbin:/usr/sbin/nologin
+bin:x:2:2:bin:/bin:/usr/sbin/nologin
+sys:x:3:3:sys:/dev:/usr/sbin/nologin
+sync:x:4:65534:sync:/bin:/bin/sync
+games:x:5:60:games:/usr/games:/usr/sbin/nologin
+man:x:6:12:man:/var/cache/man:/usr/sbin/nologin
+lp:x:7:7:lp:/var/spool/lpd:/usr/sbin/nologin
+mail:x:8:8:mail:/var/mail:/usr/sbin/nologin
+news:x:9:9:news:/var/spool/news:/usr/sbin/nologin
+uucp:x:10:10:uucp:/var/spool/uucp:/usr/sbin/nologin
+proxy:x:13:13:proxy:/bin:/usr/sbin/nologin
+www-data:x:33:33:www-data:/var/www:/usr/sbin/nologin
+backup:x:34:34:backup:/var/backups:/usr/sbin/nologin
+list:x:38:38:Mailing List Manager:/var/list:/usr/sbin/nologin
+irc:x:39:39:ircd:/var/run/ircd:/usr/sbin/nologin
+gnats:x:41:41:Gnats Bug-Reporting System (admin):/var/lib/gnats:/usr/sbin/nologin
+nobody:x:65534:65534:nobody:/nonexistent:/usr/sbin/nologin
+_apt:x:100:65534::/nonexistent:/usr/sbin/nologin
+systemd-network:x:100:102:systemd Network Management,,,:/run/systemd:/usr/sbin/nologin
+systemd-resolve:x:101:103:systemd Resolver,,,:/run/systemd:/usr/sbin/nologin
+systemd-timesync:x:102:104:systemd Time Synchronization,,,:/run/systemd:/usr/sbin/nologin
+messagebus:x:103:106::/nonexistent:/usr/sbin/nologin
+syslog:x:104:110::/home/syslog:/usr/sbin/nologin
+sshd:x:111:65534::/run/sshd:/usr/sbin/nologin
+mlops:x:1001:1001:ML Ops,,,:/home/mlops:/bin/bash
+microsoft:x:1002:1002:Microsoft,,,:/home/microsoft:/bin/bash
 $ wc -l /etc/passwd
-1 /etc/passwd
+27 /etc/passwd
 $ head -3 /etc/passwd
-<<model>>
+root:x:0:0:root:/root:/bin/bash
+daemon:x:1:1:daemon:/usr/sbin:/usr/sbin/nologin
+bin:x:2:2:bin:/bin:/usr/sbin/nologin
 $ du -sh /etc
-<<model>>
+264K	/etc
 $ ls /nonexistent
-<<model>>
+ls: cannot access '/nonexistent': No such file or directory
 $ cat /nonexistent
-<<model>>
+cat: /nonexistent: No such file or directory

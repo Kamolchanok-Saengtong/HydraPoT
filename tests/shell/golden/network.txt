@@ -11,7 +11,13 @@ $ netstat -tulpn
 $ ss -tlnp
 <<model>>
 $ cat /etc/hosts
-<<model>>
+127.0.0.1	localhost
+127.0.1.1	nas3
+
+# The following lines are desirable for IPv6 capable hosts
+::1     localhost ip6-localhost ip6-loopback
+ff02::1 ip6-allnodes
+ff02::2 ip6-allrouters
 $ ping -c 2 8.8.8.8
 PING 8.8.8.8 (8.8.8.8) 56(84) bytes of data.
 Request timeout for icmp_seq 1

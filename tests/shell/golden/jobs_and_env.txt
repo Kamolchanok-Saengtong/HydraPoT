@@ -44,11 +44,38 @@ root     pts/0        2026-06-01 12:00 (203.0.113.7)
 $ last -n 3
 <<model>>
 $ grep -c root /etc/passwd
-<<model>>
+1
 $ tail -n 2 /etc/passwd
-<<model>>
+mlops:x:1001:1001:ML Ops,,,:/home/mlops:/bin/bash
+microsoft:x:1002:1002:Microsoft,,,:/home/microsoft:/bin/bash
 $ cat /etc/shadow
-<<model>>
+root:$6$4aOmWdpJ$/kyPOik9rR0kSLyABIYNXgg/UqlWX3c1eIaovOLWphShTGXmuUAMq6iu9DrcQqlVUw3Pirizns4u27w3Ugvb6.:19886:0:99999:7:::
+daemon:*:19886:0:99999:7:::
+bin:*:19886:0:99999:7:::
+sys:*:19886:0:99999:7:::
+sync:*:19886:0:99999:7:::
+games:*:19886:0:99999:7:::
+man:*:19886:0:99999:7:::
+lp:*:19886:0:99999:7:::
+mail:*:19886:0:99999:7:::
+news:*:19886:0:99999:7:::
+uucp:*:19886:0:99999:7:::
+proxy:*:19886:0:99999:7:::
+www-data:*:19886:0:99999:7:::
+backup:*:19886:0:99999:7:::
+list:*:19886:0:99999:7:::
+irc:*:19886:0:99999:7:::
+gnats:*:19886:0:99999:7:::
+nobody:*:19886:0:99999:7:::
+_apt:*:19886:0:99999:7:::
+systemd-network:*:19886:0:99999:7:::
+systemd-resolve:*:19886:0:99999:7:::
+systemd-timesync:*:19886:0:99999:7:::
+messagebus:*:19886:0:99999:7:::
+syslog:*:19886:0:99999:7:::
+sshd:*:19886:0:99999:7:::
+mlops:*:19886:0:99999:7:::
+microsoft:*:19886:0:99999:7:::
 $ su nosuch
 <<model>>
 $ sudo -l

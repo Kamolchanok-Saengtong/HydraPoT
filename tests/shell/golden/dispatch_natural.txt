@@ -31,10 +31,45 @@ $ passwd   [cowrie]
 $ sed -i s/a/b/ /etc/hosts   [on_device]
 
 $ find / -name '*.conf'   [on_device]
-
+/etc/adduser.conf
+/etc/debconf.conf
+/etc/deluser.conf
+/etc/e2scrub.conf
+/etc/gai.conf
+/etc/host.conf
+/etc/ld.so.conf
+/etc/ld.so.conf.d/libc.conf
+/etc/ld.so.conf.d/x86_64-linux-gnu.conf
+/etc/libaudit.conf
+/etc/mke2fs.conf
+/etc/nsswitch.conf
+/etc/pam.conf
+/etc/resolv.conf
+/etc/security/access.conf
+/etc/security/faillock.conf
+/etc/security/group.conf
+/etc/security/limits.conf
+/etc/security/namespace.conf
+/etc/security/pam_env.conf
+/etc/security/sepermit.conf
+/etc/security/time.conf
+/etc/selinux/semanage.conf
+/etc/sysctl.conf
+/etc/ucf.conf
+/etc/xattr.conf
+/usr/lib/binfmt.d/python3.11.conf
+/usr/lib/sysctl.d/99-protect-links.conf
+/usr/lib/tmpfiles.d/passwd.conf
+/usr/lib/x86_64-linux-gnu/gconv/gconv-modules.d/gconv-modules-extra.conf
+/usr/share/debconf/debconf.conf
+/usr/share/doc/adduser/examples/adduser.conf
+/usr/share/doc/adduser/examples/adduser.local.conf
+/usr/share/doc/adduser/examples/deluser.conf
+/usr/share/doc/apt/examples/apt.conf
+/usr/share/doc/procps/examples/sysctl.conf
+/usr/share/libc-bin/nsswitch.conf
 $ LC_ALL=C ls /tmp   [on_device]
-<<model>>
-  -> model 066df66259
+
 $ X=1   [cowrie]
 
 $ >/tmp/empty   [cowrie]
@@ -67,9 +102,8 @@ $ bash /tmp/s.sh   [on_device]
 hi from script
 $ /tmp/s.sh   [on_device]
 hi from script
-$ ./nothere.sh   [cowrie]
-<<cowrie:./nothere.sh>>
-  -> cowrie './nothere.sh'
+$ ./nothere.sh   [on_device]
+bash: ./nothere.sh: No such file or directory
 $ apt install -y nosuchpkg   [cowrie]
 Reading package lists... Done
 Building dependency tree
@@ -105,14 +139,16 @@ $ service ssh start   [on_device]
 $ uname -a   [cowrie]
 Linux dgx-h100-02 5.4.0-136-generic #153-Ubuntu SMP Thu Nov 24 15:56:58 UTC 2022 x86_64 x86_64 x86_64 GNU/Linux
 $ cd /nonexistent   [on_device]
-<<model>>
-  -> model 7891e72a2c
+bash: cd: /nonexistent: No such file or directory
 $ unset FOO   [on_device]
 <<model>>
   -> model 0afe6c9a56
 $ git clone https://example.com/x.git   [cowrie]
 bash: git: command not found
 $ ls -la /root   [on_device]
-<<model>>
--rw------- 1 root root 0 May 13 09:36 .bash_history
-  -> model 052d768983
+total 16
+drwx------  2 root root 4096 Jun 12  2024 .
+drwxr-xr-x 22 root root 4096 Jun 12  2024 ..
+-rw-------  1 root root    0 May 13 09:36 .bash_history
+-rw-r--r--  1 root root  571 Apr 10  2021 .bashrc
+-rw-r--r--  1 root root  161 Jul  9  2019 .profile

@@ -1,9 +1,11 @@
 $ echo a b c | wc -w
 3
 $ cat /etc/passwd | grep root
-<<model>>
+root:x:0:0:root:/root:/bin/bash
 $ ls / | sort | head -3
-<<model>>
+bin
+boot
+dev
 $ true && echo yes
 yes
 $ false || echo fallback
