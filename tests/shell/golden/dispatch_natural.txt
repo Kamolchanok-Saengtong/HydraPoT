@@ -8,7 +8,7 @@ $ python3 --version   [on_device]
 Python 3.8.10
 $ python3 -c 'print(1)'   [on_device]
 <<model>>
-  -> model a1ed03c626
+  -> model 627f9430e1
 $ vim --version   [cowrie]
 bash: vim: command not found
 $ vim notes.txt   [cowrie]
@@ -34,7 +34,7 @@ $ find / -name '*.conf'   [on_device]
 
 $ LC_ALL=C ls /tmp   [on_device]
 <<model>>
-  -> model 5c350efc3a
+  -> model 066df66259
 $ X=1   [cowrie]
 
 $ >/tmp/empty   [cowrie]
@@ -106,13 +106,13 @@ $ uname -a   [cowrie]
 Linux dgx-h100-02 5.4.0-136-generic #153-Ubuntu SMP Thu Nov 24 15:56:58 UTC 2022 x86_64 x86_64 x86_64 GNU/Linux
 $ cd /nonexistent   [on_device]
 <<model>>
-  -> model 156b0e18c2
+  -> model 7891e72a2c
 $ unset FOO   [on_device]
 <<model>>
-  -> model 324c283977
+  -> model 0afe6c9a56
 $ git clone https://example.com/x.git   [cowrie]
 bash: git: command not found
 $ ls -la /root   [on_device]
 <<model>>
 -rw------- 1 root root 0 May 13 09:36 .bash_history
-  -> model 40969349ac
+  -> model 052d768983

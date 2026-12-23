@@ -14,6 +14,7 @@ config.yaml instead.
 Writes plugins/snapshot/:
     manifest.json    image, date, per-file mode/uid/gid/mtime
     files/<path>     file contents (etc/os-release, etc/passwd, root/.bashrc ...)
+    files/packages.tsv, bash_builtins.txt, bash_keywords.txt   dpkg's table, compgen -b/-k
 
 Not captured: /etc/hostname, /etc/hosts, /etc/resolv.conf and /etc/machine-id (docker
 writes them per container), and anything under /proc.
@@ -78,6 +79,12 @@ def snapshot(image: str, out_dir: str = OUT) -> dict:
                         "${Architecture}\\t${binary:Summary}\\n'", text=False)
     with open(os.path.join(files_dir, "packages.tsv"), "wb") as fh:
         fh.write(table)
+
+    # the image's bash builtins and keywords, so "is this a command" follows the fake
+    # machine's bash and not the bash of whoever runs the honeypot
+    for flag, name in (("-b", "bash_builtins.txt"), ("-k", "bash_keywords.txt")):
+        with open(os.path.join(files_dir, name), "w", encoding="utf-8") as fh:
+            fh.write(_run(image, f"compgen {flag}"))
 
     manifest = {"image": image, "taken": str(datetime.date.today()), "files": meta}
     with open(os.path.join(out_dir, "manifest.json"), "w", encoding="utf-8") as fh:

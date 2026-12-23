@@ -44,6 +44,14 @@ SHELL_BUILTINS = frozenset({
 
 @functools.lru_cache(maxsize=None)
 def _bash_list(flag: str) -> frozenset:
+    # The image's bash first (plugins/image_snapshot.py saves compgen's output). The
+    # host's bash is only a fallback: macOS ships bash 3.2, which lacks compopt and
+    # coproc, so the fake Ubuntu's builtins changed with the machine running it.
+    from core import snapshot
+    snap = snapshot.load()
+    saved = snap.text({"-b": "/bash_builtins.txt", "-k": "/bash_keywords.txt"}[flag]) if snap else None
+    if saved is not None:
+        return frozenset(saved.split())
     try:
         out = subprocess.run(["bash", "-c", f"compgen {flag}"], capture_output=True,
                              text=True, timeout=5).stdout
@@ -61,10 +69,10 @@ def bash_keywords() -> frozenset:
 
 
 def bash_words() -> frozenset:
-    """Builtins and reserved words of the real bash on this host.
+    """Builtins and reserved words of the fake machine's bash.
 
-    Asked of bash itself (compgen) rather than listed here, so `unset`, `help`,
-    `for` and the rest are real by the same rule the shell uses.
+    Asked of bash itself (compgen, in the image) rather than listed here, so `unset`,
+    `help`, `for` and the rest are real by the same rule the shell uses.
     """
     return bash_builtins() | bash_keywords() | SHELL_BUILTINS
 
