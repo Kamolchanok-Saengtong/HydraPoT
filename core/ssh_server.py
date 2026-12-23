@@ -355,7 +355,7 @@ async def _shell_session(process, handler_factory, hostname, os_banner):
             response, _ = await asyncio.to_thread(command_handler, cmd, write_fn, read_fn)
         except Exception as e:
             print(f"[ssh_server] Handler error on '{cmd}' from {peer_str}: {e!r}")
-            response = f"bash: error: {e}"
+            response = ""      # never show the attacker a Python error
         if isinstance(response, str) and response and not response.startswith("__SWALLOW_"):
             process.stdout.write(response.replace("\r\n", "\n") + "\n")
         print(f"[ssh_server] {peer_str} exec session ending")
@@ -505,11 +505,14 @@ async def _shell_session(process, handler_factory, hostname, os_banner):
                         response, new_prompt = await asyncio.to_thread(
                             command_handler, cmd, write_fn, read_fn
                         )
-                    except Exception as e:
+                    except Exception:
                         import traceback
                         print(f"[ssh_server] Handler error on '{cmd}' from {peer_str}:")
                         traceback.print_exc()
-                        response, new_prompt = (f"bash: error: {e}", "")
+                        # Silence, as for a command that prints nothing. The exception
+                        # text ("expected string ... got 'dict'") told the attacker
+                        # this was not bash; the traceback above is for the operator.
+                        response, new_prompt = ("", "")
 
                     # only accept new_prompt from agent if it contains path info
                     # otherwise we keep our locally tracked prompt. For `cd` the
