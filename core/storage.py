@@ -354,11 +354,13 @@ SUMMARY_COLUMNS = (
 )
 
 
-def query_all_df(path: str = DB_PATH, include_response: bool = False):
+def query_all_df(path: str = DB_PATH, include_response: bool = False, strict: bool = False):
     """Every command as a DataFrame. Reads straight from the cursor instead of
     materialising 132k dicts first.
 
-    include_response=False by default: see SUMMARY_COLUMNS for why."""
+    include_response=False by default: see SUMMARY_COLUMNS for why.
+    strict=True raises on a failed read instead of returning an empty frame, so
+    a cache can tell "no data" from "could not read" (a locked database)."""
     import pandas as pd
     cols = COLUMNS if include_response else SUMMARY_COLUMNS
     try:
@@ -375,6 +377,8 @@ def query_all_df(path: str = DB_PATH, include_response: bool = False):
             conn.close()
         return pd.DataFrame(rows, columns=list(cols))
     except Exception:
+        if strict:
+            raise
         return pd.DataFrame()
 
 

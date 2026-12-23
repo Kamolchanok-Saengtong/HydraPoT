@@ -397,7 +397,14 @@ def _read_all() -> pd.DataFrame:
     # Deliberately NOT load_raw_session_rows(): this runs on every page render,
     # and it never reads `response`. Skipping that column alone is ~460ms ->
     # ~145ms. Anything here that does need it should use storage.query_session().
-    df = storage.query_all_df()
+    try:
+        df = storage.query_all_df(strict=True)
+    except Exception as e:
+        # A failed read is not "no attacks". Caching it emptied the whole
+        # dashboard, map included, for up to STALE_MAX_S. Keep the last good
+        # frame and leave the timestamp alone, so the next request retries.
+        print(f"[data] could not read commands ({type(e).__name__}: {e}); keeping the last good data")
+        return _cache["all_df"] if _cache["all_df"] is not None else pd.DataFrame()
     df = drop_experiment_rows(df)
     if df.empty:
         df = pd.DataFrame()
