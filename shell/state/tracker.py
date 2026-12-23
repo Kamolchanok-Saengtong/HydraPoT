@@ -42,10 +42,11 @@ from shell.state.fakefs import mode_to_perms
 # from PURE_ASSIGN that a command is silent, and _assign below is what records
 # what that silent command did. When they disagree, an assignment is answered
 # but never stored, which is the whole bug this pattern was pulled out for.
-ASSIGN = r"[A-Za-z_][A-Za-z0-9_]*=(?:'[^']*'|\"[^\"]*\"|\$\([^)]*\)|[^\s]*)"
+# An unquoted value may hold backslash escapes: Q=two\ words is one word.
+ASSIGN = r"[A-Za-z_][A-Za-z0-9_]*=(?:'[^']*'|\"[^\"]*\"|\$\([^)]*\)|(?:\\.|[^\s\\])*)"
 PURE_ASSIGN = re.compile(r"^\s*(?:" + ASSIGN + r"\s*)+$")
 _ASSIGN_ONE = re.compile(r"(?P<name>[A-Za-z_][A-Za-z0-9_]*)=(?P<value>"
-                         r"'[^']*'|\"[^\"]*\"|\$\([^)]*\)|[^\s;]*)")
+                         r"'[^']*'|\"[^\"]*\"|\$\([^)]*\)|(?:\\.|[^\s;\\])*)")
 _SUBST = re.compile(r"^\$\((?P<inner>.*)\)$", re.S)
 
 _VAR_REF = re.compile(r"\$(?:\{(?P<braced>[A-Za-z_][A-Za-z0-9_]*)\}|(?P<bare>[A-Za-z_][A-Za-z0-9_]*))")
@@ -252,6 +253,8 @@ class StateTracker:
             value = m.group("value")
             if len(value) >= 2 and value[0] == value[-1] and value[0] in "'\"":
                 value = value[1:-1]
+            elif "\\" in value:
+                value = re.sub(r"\\(.)", r"\1", value)     # bash drops the escaping backslash
             subst = _SUBST.match(value)
             rec = ({"from_command": subst.group("inner").strip()} if subst
                    else {"value": value})
