@@ -74,6 +74,7 @@ $ X=1   [cowrie]
 
 $ >/tmp/empty   [cowrie]
 
+  -> cowrie "echo -n '' > /tmp/empty"
 $ # a comment   [cowrie]
 
 $ echo 'unterminated   [on_device]
@@ -142,7 +143,7 @@ $ cd /nonexistent   [on_device]
 bash: cd: /nonexistent: No such file or directory
 $ unset FOO   [on_device]
 <<model>>
-  -> model 0afe6c9a56
+  -> model afa8a39ccc
 $ git clone https://example.com/x.git   [cowrie]
 bash: git: command not found
 $ ls -la /root   [on_device]

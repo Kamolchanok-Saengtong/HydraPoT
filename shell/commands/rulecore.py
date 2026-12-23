@@ -545,10 +545,17 @@ class RuleCore(PathRules, FileInfoRules, FileEditRules, SystemRules, InstalledRu
         if (">" not in bare or any(c in bare for c in "|;&<(") or "$" in text
                 or "`" in text or "\n" in text):
             return None
-        try:
-            tokens = shlex.split(text)
-        except ValueError:
-            return None
+        # A redirect with no command: `>f` creates or empties f, `>>f` only creates it.
+        only = re.fullmatch(r"(>>?)\s*([^\s'\"]+)", text.strip())
+        if only:
+            if only.group(1) == ">>" and self._kind(self._resolve(only.group(2))) is not None:
+                return True, ""              # opened for append, nothing written
+            tokens = ["echo", "-n", only.group(1), only.group(2)]
+        else:
+            try:
+                tokens = shlex.split(text)
+            except ValueError:
+                return None
         if len(tokens) < 3 or tokens[0] not in ("echo", "cat") or tokens[-2] not in (">", ">>"):
             return None
         op, arg, words = tokens[-2], tokens[-1], tokens[1:-2]

@@ -415,7 +415,15 @@ def make_command_handler(cowrie: CowrieAgent, config, ondevice=None, cloud=None,
                 actual_base = actual_cmd.split()[0]
                 lookup_base = os.path.basename(actual_base)
             elif force_agent is None and actual_cmd.lstrip().startswith((">", "<")):
-                # redirect with no command (>file, >>file, >.dropper) -> silent
+                # redirect with no command (>file, >>file, >.dropper) -> silent, but
+                # the file exists afterwards: the rule core creates it and tells Cowrie
+                handled, out = rulecore.answer(actual_cmd)
+                if handled:
+                    if rulecore.changed:
+                        for sync_cmd in rulecore.sync_cmds:
+                            link.sync(sync_cmd)
+                    link.sync_history(cmd)
+                    return _finish(cmd, "cowrie", out, fi_score, t_start, trusted=True)
                 tracker.record(actual_cmd, "")
                 return _finish(cmd, "cowrie", "", fi_score, t_start)
         t.actual, t.base, t.lookup = actual_cmd, actual_base, lookup_base
