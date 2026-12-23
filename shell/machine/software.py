@@ -290,6 +290,11 @@ class Software:
 
     # ── versions ────────────────────────────────────────────────────────────
 
+    def knows_version(self, cmd_base: str) -> bool:
+        """True when version() would report a real version, not its made-up fallback."""
+        return (cmd_base in self.state["versions"] or cmd_base in self.default_versions
+                or cmd_base in self.state["installed"] or cmd_base in self.stock_pkgs)
+
     def version(self, cmd_base: str) -> str:
         """`--version` output, decided once and remembered.
 

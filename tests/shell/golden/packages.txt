@@ -40,18 +40,6 @@ Unpacking nmap (7.80+dfsg1-2ubuntu0.1) ...
 Setting up nmap (7.80+dfsg1-2ubuntu0.1) ...
 Processing triggers for man-db (2.9.1-1) ...
 $ nmap --version
-Starting Nmap 7.80 ( https://nmap.org )
-Nmap scan report for 192.168.1.1
-Host is up (0.7s latency).
-Not shown: 996 closed ports
-PORT    STATE SERVICE
-22/tcp   open  ssh      OpenSSH 7.4 (protocol 2.0)
-80/tcp   open  http     Apache httpd 2.4.6
-443/tcp  open  https    OpenSSL/1.0.2k
-21/tcp   open  ftp      vsftpd 3.0.3
-3306/tcp open  mysql    MySQL 5.7.34
-MAC Address: DE:AD:BE:EF:07:F9 (Unknown)
-
-Nmap done: 1 IP address (1 host up) scanned in 2.69 seconds
+Nmap version 7.80 ( https://nmap.org )
 $ systemctl status ssh
 <<model>>

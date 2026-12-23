@@ -614,6 +614,19 @@ def make_command_handler(cowrie: CowrieAgent, config, ondevice=None, cloud=None,
         # classify() says. A canned answer pretends the tool exists, so the tool must
         # be in the notebook (stock, extra_tools, or apt-installed); editors answer
         # with their own "not found".
+        #
+        # A lone version flag asks for the version, not a run: `htop --version` drew
+        # a canned top screen with its own uptime, which then contradicted `uptime`.
+        # A version we do not know goes on to routing rather than to the canned run.
+        argv = actual_cmd.split()
+        asks_version = (len(argv) == 2 and argv[1] in ("--version", "-V", "-v")
+                        and (actual_base in ("ping", "traceroute", "nmap") or is_static(actual_cmd)))
+        if asks_version and sw.available(lookup_base) and sw.knows_version(lookup_base):
+            output = sw.version(lookup_base)
+            tracker.record(actual_cmd, output)
+            return _finish(cmd, "on_device", output, fi_score, t_start)
+        if asks_version:
+            return None
         if actual_base in ("ping", "traceroute", "nmap") and sw.available(lookup_base):
             sim = _netsim_answer(actual_cmd, actual_base, write_fn)
             if sim is not None:

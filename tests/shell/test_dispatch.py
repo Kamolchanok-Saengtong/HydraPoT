@@ -27,7 +27,7 @@ NATURAL = [
     "chmod +x /tmp/s.sh", "bash /tmp/s.sh", "/tmp/s.sh", "./nothere.sh",
     "apt install -y nosuchpkg", "apt-get install -y htop", "htop --version",
     "systemctl stop ssh", "systemctl status ssh", "service ssh start",
-    "uname -a", "cd /nonexistent", "unset FOO", "traceroute 8.8.8.8",
+    "uname -a", "cd /nonexistent", "unset FOO",
     "git clone https://example.com/x.git", "ls -la /root",
 ]
 

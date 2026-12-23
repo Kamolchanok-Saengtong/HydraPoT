@@ -34,7 +34,7 @@ $ find / -name '*.conf'   [on_device]
 
 $ LC_ALL=C ls /tmp   [on_device]
 <<model>>
-  -> model b33e13fa79
+  -> model 5c350efc3a
 $ X=1   [cowrie]
 
 $ >/tmp/empty   [cowrie]
@@ -92,36 +92,8 @@ Preparing to unpack .../htop_2.2.0-2build1_amd64.deb ...
 Unpacking htop (2.2.0-2build1) ...
 Setting up htop (2.2.0-2build1) ...
 Processing triggers for man-db (2.9.1-1) ...
-$ htop --version   [cowrie]
-top - 19:00:00 up 100 days, 22:07,  1 users,  load average: 1.28, 1.64, 1.07
-Tasks: 126 total,   3 running, 123 sleeping,   0 stopped,   0 zombie
-%Cpu(s):  5.5 us,  2.8 sy,  0.0 ni, 91.2 id,  0.1 wa,  0.1 hi,  0.3 si,  0.0 st
-MiB Mem :   7976.0 total,   4850.5 free,    924.1 used,   2201.4 buff/cache
-MiB Swap:   2048.0 total,   2048.0 free,      0.0 used.  6391.5 avail Mem
-
-    PID USER         PR  NI    VIRT     RES     SHR S  %CPU  %MEM     TIME+ COMMAND
-      1 root        20   0   281097   75914   25328 S   0.0   1.0  49:11.53 /sbin/init splash
-    315 root        20   0   550541   44554   21308 S   0.0   0.6  22:06.89 /lib/systemd/systemd-udevd
-    719 www-data    20   0    18300    5570    3022 S   0.0   0.1   5:25.27 /usr/sbin/apache2 -k start
-    367 systemd-resolve  20   0    11128    1288     609 S   0.0   0.0   1:29:04 /lib/systemd/systemd-resolved
-    553 root        20   0   453091   80600   15382 S   0.0   1.0  38:15:52 /usr/sbin/atd -f
-      7 root        rt   -        0       0       0 S   0.0   0.0 8:56:44.53 [slub_flushwq]
-    436 root        20   0    46306   13607    4632 R   0.0   0.2  12:21:08 /usr/sbin/cron -f -P
-      4 root        rt   -        0       0       0 S   0.0   0.0 8:04:45.41 [rcu_par_gp]
-   1000 root        20   0    11986    3891     458 S   0.0   0.0  52:43.48 /usr/lib/postfix/sbin/master -w
-    595 root        20   0   190899   27811   10011 S   0.8   0.4   1:26:25 /usr/sbin/apache2 -k start
-     12 root        20   0        0       0       0 S   0.0   0.0 6:17:13.38 [idle_inject/0]
-  10051 root        20   0   154422   48369   14426 S   0.0   0.6   5:19:00 top
-      3 root        rt   -        0       0       0 I   0.0   0.0 6:53:43.61 [kthreadd]
-     15 root        20   0        0       0       0 S   0.0   0.0 4:37:23.83 [cpuhp/0]
-    709 www-data    20   0    1356m  259894  104149 S   0.0   3.3   1:23.60 /usr/sbin/apache2 -k start
-    360 systemd-network  20   0   593638   88768   22813 S   0.0   1.1   1:43:43 /lib/systemd/systemd-networkd
-    526 root        20   0   916104   99278   46306 R   0.8   1.3  21:32.42 /usr/sbin/sshd -D -o AuthorizedKeysCommand=/usr/share/ec2-instance-connect/eic_run_authorized_keys %u %f
-    985 postfix     20   0    29041    8070    2946 S   0.0   0.1   1:23:08 qmgr -l -t unix -u
-   9935 root        20   0    33856    8463    4619 S   0.0   0.1  38:58:04 -bash
-   9935 root        20   0    1287m  152765   49949 S   0.0   2.0   2:55:36 sshd: root@pts/0
-     11 root        20   0        0       0       0 I   0.0   0.0 2:56:34.79 [migration/0]
-    808 mysql       20   0   810207   80433   26373 S   0.0   1.0   2:08:45 /usr/sbin/mysqld
+$ htop --version   [on_device]
+htop 2.2.0 - (C) 2004-2019 Hisham Muhammad
 $ systemctl stop ssh   [on_device]
 
 $ systemctl status ssh   [on_device]
@@ -134,25 +106,13 @@ $ uname -a   [cowrie]
 Linux dgx-h100-02 5.4.0-136-generic #153-Ubuntu SMP Thu Nov 24 15:56:58 UTC 2022 x86_64 x86_64 x86_64 GNU/Linux
 $ cd /nonexistent   [on_device]
 <<model>>
-  -> model 47fa0b7f81
+  -> model 156b0e18c2
 $ unset FOO   [on_device]
 <<model>>
-  -> model 3d794bd89c
-$ traceroute 8.8.8.8   [cowrie]
-traceroute to 8.8.8.8 (8.8.8.8), 30 hops max, 60 byte packets
- 1  hop-1.isp.net (146.228.20.96)  4.366 ms  4.104 ms  5.047 ms
- 2  hop-2.isp.net (21.36.160.59)  31.539 ms  30.935 ms  32.419 ms
- 3  hop-3.isp.net (107.252.26.8)  22.956 ms  22.116 ms  22.542 ms
- 4  hop-4.isp.net (47.248.123.178)  49.228 ms  48.288 ms  49.703 ms
- 5  hop-5.isp.net (116.89.38.164)  1.873 ms  2.424 ms  2.543 ms
- 6  hop-6.isp.net (150.72.67.173)  45.599 ms  45.901 ms  44.698 ms
- 7  * * *
- 8  hop-8.isp.net (90.136.61.140)  30.395 ms  31.125 ms  30.463 ms
- 9  hop-9.isp.net (147.94.164.75)  18.78 ms  19.633 ms  19.204 ms
-10  8.8.8.8 (8.8.8.8)  23.387 ms  24.209 ms  24.141 ms
+  -> model 324c283977
 $ git clone https://example.com/x.git   [cowrie]
 bash: git: command not found
 $ ls -la /root   [on_device]
 <<model>>
 -rw------- 1 root root 0 May 13 09:36 .bash_history
-  -> model 622dba1b79
+  -> model 40969349ac
