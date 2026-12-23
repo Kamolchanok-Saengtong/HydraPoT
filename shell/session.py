@@ -75,7 +75,6 @@ def make_command_handler(cowrie: CowrieAgent, config, ondevice=None, cloud=None,
                          store: str = "sqlite", store_dir: str = "", conn: dict = None):
 
     EDITORS     = {"vim", "vi", "nano", "emacs"}
-    SLOW        = ("masscan",)
     INTERACTIVE = ("adduser", "useradd", "userdel")
 
     # The time keeps IDs sorted; the suffix keeps two logins in the same second
@@ -147,11 +146,6 @@ def make_command_handler(cowrie: CowrieAgent, config, ondevice=None, cloud=None,
             sys_p, usr_p = prompt_manager.build_prompt(actual_cmd)
         return sys_p, usr_p + _cat_file_content_extra(actual_cmd, actual_base)
 
-    def _handle_passwd(cmd: str, write_fn, read_fn) -> str:
-        time.sleep(random.uniform(1.5, 3.0))
-        time.sleep(random.uniform(1.5, 3.0))
-        return responders.passwd()
-
     routing = Routing(SYSTEM_STATE, fs, sw)
     executor = Executor(SYSTEM_STATE, fs, config.honeypot.arch)
     gate = Gate(resolve=fs.resolve)
@@ -176,9 +170,6 @@ def make_command_handler(cowrie: CowrieAgent, config, ondevice=None, cloud=None,
             args = args[1:]                  # the first operand is the pattern
         for arg in args:
             materializer.ensure(fs.resolve(arg))
-
-    def _needs_llm(cmd: str, cmd_base: str, state: dict) -> bool:
-        return routing.needs_llm(cmd, cmd_base)
 
     def _execute_tracked_script(cmd: str, write_fn):
         parts = cmd.strip().split()
@@ -321,75 +312,6 @@ def make_command_handler(cowrie: CowrieAgent, config, ondevice=None, cloud=None,
 
     # ── main dispatch ─────────────────────────────────────────────────────
 
-    def _deterministic_answer(actual_cmd, actual_base, cloud_routed,
-                              force_agent, cmd, fi_score, t_start):
-        """Commands answered from our own state, never by a model.
-
-        -> the finished response, or None to keep going.
-
-        Every one is here because a MODEL got it wrong in a way it could
-        not take back -- shell/commands/responders.py lists the four observed
-        cases. Each is logged as the agent it DISPLACED, so the routing
-        statistics stay honest about what these took away from cowrie.
-
-        None of this applies to ANY forced arm. Each one exists to measure
-        one agent's own behaviour, so answering on its behalf here scores
-        this code instead of the agent -- it silently took 506 of the
-        on_device arm's 2179 commands (chmod 199, cd 190, unset 17, ...)
-        and 303 of cloud's, inflating both baselines. Production is
-        unaffected: force_agent is None there.
-        """
-        if force_agent is not None:
-            return None
-
-        if actual_base == "cd":
-            handled, cd_error = responders.cd(actual_cmd)
-            if handled:
-                # FIXME: Cowrie cwd not synced here — pending lazy state-sync layer.
-                return _finish(cmd, "cowrie", cd_error or "", fi_score, t_start)
-
-        if actual_base == "chmod" and not cloud_routed:
-            handled, chmod_error = responders.chmod(actual_cmd)
-            if handled:
-                # FIXME: Cowrie not synced here — pending lazy state-sync layer.
-                return _finish(cmd, "cowrie", chmod_error or "", fi_score, t_start)
-
-        # unset always succeeds silently in real bash, regardless of
-        # whether the variable existed. No existence-check ambiguity at
-        # all (unlike cd/chmod), so this is the simplest of the three:
-        # "unset" was simply missing from BUILTIN_TOOLS, so the model
-        # had no signal it's always available and guessed "command not
-        # found" (or worse, treated the variable name as the command).
-        if actual_base == "unset":
-            return _finish(cmd, "cowrie", "", fi_score, t_start)
-
-        # uname — identity comes from config.yaml, not from whichever
-        # backend happens to answer. Logged as "cowrie" like cd/chmod/
-        # unset above: this is the agent the command WOULD have reached,
-        # so the routing statistics stay honest about what was displaced.
-        if actual_base == "uname":
-            handled, uname_out = responders.uname(actual_cmd)
-            if handled:
-                return _finish(cmd, "cowrie", uname_out, fi_score, t_start)
-
-        # systemctl/service — resolved deterministically, UNCONDITIONALLY
-        # (unlike chmod, not gated by `not cloud_routed`). This isn't about
-        # single-response quality (where cloud is measurably better) — it's
-        # about STATE CONSISTENCY across many turns: neither on_device nor
-        # cloud gets a "services" section injected into their prompt today,
-        # so an LLM answering `systemctl status X` has no way to know a
-        # prior `stop X` ever happened. Routing this to any agent, cloud
-        # included, would keep answering "active (running)" forever
-        # regardless of history — an inconsistency an attacker can trivially
-        # probe (stop a service, immediately check status). Only a single
-        # shared, deterministic source of truth (SYSTEM_STATE["services"])
-        # closes that gap.
-        if actual_base in ("systemctl", "service"):
-            output = responders.systemctl(actual_cmd)
-            tracker.record(actual_cmd, output)
-            return _finish(cmd, "on_device", output, fi_score, t_start)
-        return None
-
     def _handle_one(cmd: str, write_fn, read_fn, force_agent: str | None = None):
         if cmd.strip() == "fi status":
             fi_manager.status()
@@ -526,14 +448,11 @@ def make_command_handler(cowrie: CowrieAgent, config, ondevice=None, cloud=None,
             if handled:
                 return _finish(cmd, "cowrie", uname_out, fi_score, t_start, trusted=True)
 
-        # _deterministic_answer() is UNWIRED — kept as dead code, not called.
-        # It answered 249 of FI2's 258 commands (96.5%) before routing ever
-        # ran, logged them as "cowrie" though neither the container nor any
-        # model saw them, and scored WORSE than real Cowrie on the same
-        # commands (judge 3.28 vs 4.41): it resolved paths the real tool
-        # echoes verbatim ("/root/xmrig" for `chmod +x xmrig`), never expanded
-        # globs, and reported success for `cd` into a directory that does not
-        # exist. Routing by FI band now decides these, like every other command.
+        # cd, chmod and unset are NOT answered here. An earlier local answerer took
+        # 249 of FI2's 258 commands and scored worse than real Cowrie (judge 3.28
+        # vs 4.41): it resolved paths the real tool echoes verbatim, never
+        # expanded globs, and let `cd` into a missing directory succeed. Removed;
+        # routing by FI band decides them, like every other command.
 
         # ── evaluation-only forced routing ───────────────────────────────────
         # force_agent is only set by the eval framework (run_partB.py).
@@ -711,9 +630,9 @@ def make_command_handler(cowrie: CowrieAgent, config, ondevice=None, cloud=None,
 
         # ── Route using classify() from router.py ─────────────────────────
         # classify() returns 'cowrie', 'on_device', or 'cloud'
-        # _needs_llm() is still used for context-aware dispatch within
+        # routing.needs_llm() is still used for context-aware dispatch within
         # the on_device branch (file content injection, script execution, etc.)
-        needs_llm = _needs_llm(cmd, lookup_base, SYSTEM_STATE)
+        needs_llm = routing.needs_llm(cmd, lookup_base)
         # actual_cmd, NOT cmd: every other check in handle() uses the form with
         # `sudo ` removed, and routing has to agree with them. It did not, and
         # the prefix alone decided the answerer:
@@ -827,11 +746,6 @@ def make_command_handler(cowrie: CowrieAgent, config, ondevice=None, cloud=None,
                 if len(parts) >= 3 and fs.resolve(parts[1]) in SYSTEM_STATE["files"]:
                     tracker.record(actual_cmd, "")
                     return _finish(cmd, "cowrie", "", fi_score, t_start)
-
-            # systemctl/service now handled deterministically, unconditionally,
-            # ahead of routing (see the block above `if actual_base == "unset"`)
-            # — this branch is unreachable but kept documented here for anyone
-            # reading the on_device dispatch top-to-bottom.
 
             elif actual_base == "sed":
                 agent  = "on_device"
