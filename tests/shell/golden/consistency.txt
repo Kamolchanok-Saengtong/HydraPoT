@@ -48,3 +48,24 @@ $ watch --version
 <<model>>
 $ htop --version
 htop 2.2.0 - (C) 2004-2019 Hisham Muhammad
+$ htop
+Error opening terminal: unknown.
+$ htop -d 10
+Error opening terminal: unknown.
+$ htop -z
+htop: invalid option -- 'z'
+$ touch -d '2020-01-01' old
+
+$ touch -a -t 201801010000 old
+
+$ stat old
+  File: old
+  Size: 0         	Blocks: 0          IO Block: 4096   regular empty file
+Device: 801h/2049d	Inode: 8763596     Links: 1
+Access: (0644/-rw-r--r--)  Uid: (    0/    root)   Gid: (    0/    root)
+Access: 2018-01-01 00:00:00.000000000 +0000
+Modify: 2020-01-01 00:00:00.000000000 +0000
+Change: 2026-06-01 12:00:00.000000000 +0000
+ Birth: -
+$ touch -r nope x
+touch: failed to get attributes of 'nope': No such file or directory
