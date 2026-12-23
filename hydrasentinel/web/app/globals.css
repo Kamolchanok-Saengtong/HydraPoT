@@ -538,3 +538,39 @@ button.term-line { cursor: pointer; }
 /* Investigation split view stacks on narrow screens. */
 @media (max-width: 1180px) { [data-split] { grid-template-columns: minmax(0, 1fr) !important; } [data-split] > div { position: static !important; } }
 kbd { font-family: var(--font-mono); font-size: 0.7rem; padding: 0 4px; border: 1px solid var(--line-strong); border-radius: 4px; }
+
+/* The map is always drawn; with nothing placed, a note sits over the empty world. */
+.map-wrap { position: relative; }
+.map-note {
+  position: absolute; left: 50%; bottom: 18px; transform: translateX(-50%);
+  width: min(92%, 520px); margin: 0; padding: 10px 14px; text-align: center;
+  background: var(--surface); border: 2px solid var(--ink); border-radius: 10px;
+  box-shadow: 3px 3px 0 var(--ink); font-size: var(--t-sm, 13px); line-height: 1.45; text-wrap: pretty;
+}
+
+/* Calm-state spotlight: the one session worth opening when nothing alerts. */
+.spot {
+  margin: 18px 0 4px; padding: 16px 18px; border-radius: 14px;
+  background: rgba(255, 255, 255, 0.04); border: 1px solid rgba(244, 238, 226, 0.14);
+  transition: border-color 160ms ease, background 160ms ease;
+}
+.spot:hover { border-color: rgba(245, 178, 27, 0.5); background: rgba(255, 255, 255, 0.06); }
+.spot-head { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: baseline; font-size: var(--t-xs); }
+.spot-k { color: #F5B21B; font-weight: 700; font-size: var(--t-sm); }
+.spot-chain { list-style: none; display: flex; flex-wrap: wrap; gap: 6px; margin: 12px 0; padding: 0; }
+.spot-chain li {
+  position: relative; padding: 5px 12px 5px 12px; border-radius: 999px; font-size: var(--t-xs); font-weight: 650;
+  color: #fff; background: var(--c); opacity: 0; transform: translateY(6px);
+  animation: spot-in 420ms cubic-bezier(.16,1,.3,1) forwards;
+}
+.spot-chain li + li::before { content: "→"; position: absolute; left: -15px; top: 4px; color: #a59c8d; font-weight: 500; }
+.spot-chain li + li { margin-left: 14px; }
+.spot-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 18px; color: #cfc7b8; font-size: var(--t-sm); margin-bottom: 12px; }
+.spot-meta b { color: #f4eee2; }
+.spot-ip {
+  background: none; border: 1px dashed rgba(244, 238, 226, 0.3); color: #F6CF5C; border-radius: 6px;
+  padding: 2px 8px; font-size: var(--t-xs); cursor: pointer;
+}
+.spot-ip:hover { border-color: #F5B21B; border-style: solid; }
+@keyframes spot-in { to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .spot-chain li { animation: none; opacity: 1; transform: none; } }

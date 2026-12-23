@@ -282,7 +282,7 @@ export interface SummaryView {
   empty_window?: boolean;
   range_note: string | null;
   overview: Overview;
-  no_data?: { total: number; ssh: number };
+  no_data?: { total: number; hidden: number; hidden_from: string[]; port: number | null };
   map: { countries: { country: string; commands: number; sources: number }[]; geolocated: number; message: string | null };
   alerts: { counts: Record<string, number>; open: Alert[]; more: number; by_severity?: Record<string, number> };
   high_impact: number;

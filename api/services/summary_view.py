@@ -145,7 +145,20 @@ def _origins(df):
     elif _load_geo_reader() is None:
         msg = "geoip.mmdb is missing: the download on dashboard start did not complete (offline?)."
     else:
-        msg = "No source in this window has a public, geolocatable address."
+        import ipaddress
+        def _local(ip):
+            try:
+                a = ipaddress.ip_address(str(ip))
+                return a.is_private or a.is_loopback or a.is_link_local
+            except ValueError:
+                return False
+        local = [ip for ip in counts.index if _local(ip)]
+        if local and len(local) == len(counts):
+            eg = ", ".join(map(str, local[:2]))
+            msg = (f"Every source here is a local or private address ({eg}), so none has a country. "
+                   "That is usually your own testing; attackers from the internet will shade the map.")
+        else:
+            msg = "No source in this window has a public, geolocatable address."
     return {"countries": countries, "geolocated": sources, "message": msg}
 
 
@@ -153,15 +166,18 @@ def _no_data():
     try:
         from core import storage
         from core.config_loader import load_config
-        conn = storage.connect_readonly()
-        try:
+        with storage.connect_readonly() as conn:
             total = conn.execute("SELECT COUNT(*) FROM sessions").fetchone()[0]
-        finally:
-            conn.close()
+            by_ip = conn.execute("SELECT src_ip, COUNT(*) FROM sessions GROUP BY src_ip").fetchall()
+        # Rows from loopback/private/test addresses are stored but kept out of
+        # every number. Say so, or an operator's own test looks like it was lost.
+        hidden = [(ip, n) for ip, n in by_ip if storage.is_experiment_ip(str(ip or ""))]
         cfg = load_config()
-        return {"total": total, "ssh": f"ssh {cfg.agents.cowrie.username}@{cfg.honeypot.host} -p {cfg.honeypot.port}"}
+        return {"total": total, "hidden": sum(n for _, n in hidden),
+                "hidden_from": [str(ip) for ip, _ in sorted(hidden, key=lambda x: -x[1])[:3]],
+                "port": cfg.honeypot.port}
     except Exception:
-        return {"total": 0, "ssh": None}
+        return {"total": 0, "hidden": 0, "hidden_from": [], "port": None}
 
 
 _summary_cache: dict = {}

@@ -56,11 +56,14 @@ export default function OverviewPage() {
           <div className="section">
             <div className="section-head"><div><h2>Where it comes from, and what it left</h2><p>Click a source, technique or indicator type for the evidence.</p></div></div>
             <div className="grid g-main">
-              {v.map.geolocated > 0
-                ? <Panel title="Origin" dot={COL.red} aside={`${num(v.map.geolocated)} geolocated source${v.map.geolocated === 1 ? "" : "s"}`}>
-                    <Plot figure={originMap(v)} geo height={340} />
-                  </Panel>
-                : <Panel title="Top techniques" dot={COL.amber} aside="click for sessions"><TechniqueBars v={v} /></Panel>}
+              {/* Always the map: an empty world with a reason says more than a
+                  panel that silently becomes something else. */}
+              <Panel title="Origin" dot={COL.red} aside={v.map.geolocated > 0 ? `${num(v.map.geolocated)} geolocated source${v.map.geolocated === 1 ? "" : "s"}` : "no source placed yet"}>
+                <div className="map-wrap">
+                  <Plot figure={originMap(v)} geo height={340} />
+                  {v.map.geolocated === 0 && v.map.message && <p className="map-note">{v.map.message}</p>}
+                </div>
+              </Panel>
               <div className="stack">
                 <Panel title="Top sources" dot={COL.amber} aside="by commands">
                   <Bars mono rows={v.overview.source_ips.slice().sort((a, b) => b.commands - a.commands)
@@ -70,11 +73,9 @@ export default function OverviewPage() {
                 <Panel title="Indicators" dot={COL.orange} aside={<Link href="/intel/">Threat Intel →</Link>}><IndicatorBars v={v} /></Panel>
               </div>
             </div>
-            {v.map.geolocated > 0 && (
-              <div style={{ marginTop: 16 }}>
-                <Panel title="Top techniques" dot={COL.amber} aside="click for sessions"><TechniqueBars v={v} /></Panel>
-              </div>
-            )}
+            <div style={{ marginTop: 16 }}>
+              <Panel title="Top techniques" dot={COL.amber} aside="click for sessions"><TechniqueBars v={v} /></Panel>
+            </div>
           </div>
 
           <div className="section">
@@ -206,6 +207,7 @@ function Situation({ v, onSource, onSession }: { v: SummaryView; onSource: (ip: 
               {num(a.command_count)} commands from {num(a.distinct_src_ips)} source{a.distinct_src_ips === 1 ? "" : "s"} {WINDOW_TEXT[since]}, and none of them opened an alert.
               New alerts land here, and pop up on every page, the moment a detection fires.
             </p>
+            <Spotlight sessions={v.overview.sessions} onSession={onSession} onSource={onSource} />
             <div className="sit-calm-stats">
               <div><b>{num(a.active_sessions)}</b><span>sessions active now</span></div>
               <div><b>{num(v.high_impact)}</b><span>high-impact commands</span></div>
@@ -216,6 +218,41 @@ function Situation({ v, onSource, onSession }: { v: SummaryView; onSource: (ip: 
       </div>
       <Ticker onSource={onSource} onSession={onSession} />
     </section>
+  );
+}
+
+/** With nothing alerting, the band still points somewhere: the session that
+ *  got furthest along the kill chain, its steps in ATT&CK order. */
+function Spotlight({ sessions, onSession, onSource }: {
+  sessions: OverviewSession[]; onSession: (id: string) => void; onSource: (ip: string) => void;
+}) {
+  const top = sessions.slice().sort((x, y) =>
+    (y.tactic_count - x.tactic_count) || (y.technique_count - x.technique_count) || (y.commands - x.commands))[0];
+  if (!top || top.tactic_count === 0) return null;
+  const steps = top.tactics.slice().sort((x, y) => tacticRank(x) - tacticRank(y));
+  const mins = Math.max(0, ((parseTs(top.last_seen)?.getTime() ?? 0) - (parseTs(top.first_seen)?.getTime() ?? 0)) / 60000);
+  return (
+    <article className="spot">
+      <div className="spot-head">
+        <span className="spot-k">Worth a look</span>
+        <span className="muted-dark">furthest along the kill chain · last seen {ago(top.last_seen)}</span>
+      </div>
+      <ol className="spot-chain" aria-label="Tactics in this session, in ATT&CK order">
+        {steps.map((t, i) => (
+          <li key={t} style={{ "--c": tacticColor(t), animationDelay: `${120 + i * 90}ms` } as React.CSSProperties}>{t}</li>
+        ))}
+      </ol>
+      <div className="spot-meta">
+        <span><b>{num(top.commands)}</b> commands</span>
+        <span><b>{top.technique_count}</b> technique{top.technique_count === 1 ? "" : "s"}</span>
+        <span><b>{mins < 1 ? "<1" : Math.round(mins)}</b> min</span>
+        <button className="spot-ip mono" onClick={() => onSource(top.src_ip)} title="Everything from this source">{top.src_ip}</button>
+      </div>
+      <div className="feature-acts">
+        <button className="btn" onClick={() => onSession(top.session_id)}>Open the session →</button>
+        <Link className="btn btn-ghost" href={`/mitre/`}>See it on the ATT&CK matrix</Link>
+      </div>
+    </article>
   );
 }
 
@@ -550,16 +587,32 @@ function Engine({ v }: { v: SummaryView }) {
 /* ── First run ─────────────────────────────────────────────────────────── */
 
 function FirstRun({ v }: { v: SummaryView }) {
+  const nd = v.no_data;
+  const port = nd?.port ?? 2223;
+  const emptyMap = { ...v, map: { countries: [], geolocated: 0, message: null } } as SummaryView;
   return (
-    <section className="panel panel-strong" style={{ padding: 28, maxWidth: 760 }}>
-      <h2 style={{ fontSize: "1.25rem" }}>No attacker activity in this window</h2>
-      <p className="muted" style={{ maxWidth: "62ch" }}>
-        The dashboard fills in as soon as someone connects to the honeypot. Expose its SSH port
-        (<code>honeypot.port</code> in <code>config.yaml</code>, 2223 by default), or try it yourself:
-      </p>
-      <pre className="term" style={{ padding: "12px 16px", margin: "12px 0", fontFamily: "var(--font-mono)", fontSize: "0.82rem" }}>ssh -p 2223 root@127.0.0.1</pre>
-      {v.no_data && <p className="muted small">{num(v.no_data.total)} events stored in total; {num(v.no_data.ssh)} SSH connections.</p>}
-      <div className="row" style={{ marginTop: 10 }}><WindowPicker /><span className="muted small">or widen the window</span></div>
-    </section>
+    <div className="grid g-main">
+      <section className="panel panel-strong" style={{ padding: 28 }}>
+        <h2 style={{ fontSize: "1.25rem" }}>{v.empty_window ? "Nothing in this window" : "No attacker activity yet"}</h2>
+        {nd && nd.hidden > 0 && (
+          <div className="note" style={{ margin: "10px 0 14px" }}>
+            <b>{num(nd.hidden)} test command{nd.hidden === 1 ? "" : "s"}</b> from {nd.hidden_from.join(", ")} {nd.hidden === 1 ? "is" : "are"} stored
+            but kept out of these numbers. These addresses are marked as test harness traffic, so a benchmark never looks like an attack.
+          </div>
+        )}
+        <p className="muted" style={{ maxWidth: "62ch" }}>
+          The dashboard fills in as soon as someone connects. Expose the honeypot's SSH port
+          (<code>honeypot.port</code> in <code>config.yaml</code>, {port} here), or try it yourself:
+        </p>
+        <pre className="term" style={{ padding: "12px 16px", margin: "12px 0", fontFamily: "var(--font-mono)", fontSize: "0.82rem" }}>{`ssh -p ${port} root@127.0.0.1`}</pre>
+        <div className="row" style={{ marginTop: 10 }}><WindowPicker /><span className="muted small">or widen the window</span></div>
+      </section>
+      <Panel title="Origin" dot={COL.red} aside="no source placed yet">
+        <div className="map-wrap">
+          <Plot figure={originMap(emptyMap)} geo height={300} />
+          <p className="map-note">Countries shade here as attackers connect, darker for more commands.</p>
+        </div>
+      </Panel>
+    </div>
   );
 }
