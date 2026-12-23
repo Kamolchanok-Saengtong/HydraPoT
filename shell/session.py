@@ -39,7 +39,6 @@ import os
 import shlex
 import re
 import time
-from guardrail.sanitizer import restore
 from shell.commands.syntax import syntax_error
 import random
 from datetime import datetime, timezone
@@ -61,16 +60,13 @@ from shell.commands.rules.common import _human
 from shell.agents.telemetry import Telemetry
 from shell.agents.needs_model import Routing
 from shell.commands.execution import Executor
-from shell.agents.gate import CONTRACT, Gate
+from shell.agents.gate import Gate
+from shell.agents.model_call import ModelCalls
 from shell.commands import compound
 from shell.state.restore import restore_previous_visits
 from shell.session_setup import (_state_snapshot, build_fi_manager,
                                  build_prompt_manager, build_rulecore, build_software,
                                  build_state, parse_command)
-
-# Candidates sampled per LLM turn before the gate falls back (Alg. 1, k)
-GATE_CANDIDATES = 2
-
 
 def make_command_handler(cowrie: CowrieAgent, config, ondevice=None, cloud=None,
                          src_ip: str = "?", public_ip: str = "?",
@@ -161,19 +157,9 @@ def make_command_handler(cowrie: CowrieAgent, config, ondevice=None, cloud=None,
     gate = Gate(resolve=fs.resolve)
     generator, profile, materializer, rulecore, _suite = build_rulecore(
         config, register, SYSTEM_STATE, fs, sw, processes, username)
-
-    def _gated_llm(agent_obj, system_prompt, user_prompt, cmd, source):
-        """Ask for (output, effects, claims); commit the first consistent one."""
-        contract = system_prompt + "\n\n" + CONTRACT
-
-        def candidates():
-            for _ in range(GATE_CANDIDATES):
-                yield _llm_send(agent_obj, contract, user_prompt, cmd=cmd)
-
-        output, successor = gate.turn(register.inst, cmd, candidates(), source)
-        register.adopt(successor)
-        register.note("gate", gate.log[-1])
-        return output
+    # Every model call goes through here: the guardrail's validator and detector.
+    models = ModelCalls(config, capture_cost=capture_cost, gate=gate, register=register,
+                        src_ip=src_ip, session_id=SESSION_ID)
 
     _READERS = ("cat", "head", "tail", "grep", "stat", "wc", "du", "ls", "less", "more")
 
@@ -220,7 +206,7 @@ def make_command_handler(cowrie: CowrieAgent, config, ondevice=None, cloud=None,
                 write_fn(arg + "\r\n")
             elif ondevice is not None:
                 sys_p, usr_p = prompt_manager.build_prompt(line)
-                out = _llm_send(ondevice, sys_p, usr_p, record_usage=False)
+                out = models.send(ondevice, sys_p, usr_p, record_usage=False)
                 if out:
                     combined += out + "\n"
             time.sleep(0.1)
@@ -254,9 +240,9 @@ def make_command_handler(cowrie: CowrieAgent, config, ondevice=None, cloud=None,
             return "", "on_device"
         if ondevice is None:            # on_device disabled: the cloud model covers
             sys_p, usr_p = prompt_manager.build_cloud_prompt(cmd_text)
-            return _llm_send(cloud, sys_p, usr_p, record_usage=False), "cloud"
+            return models.send(cloud, sys_p, usr_p, record_usage=False), "cloud"
         sys_p, usr_p = prompt_manager.build_prompt(cmd_text)
-        return _llm_send(ondevice, sys_p, usr_p, record_usage=False), "on_device"
+        return models.send(ondevice, sys_p, usr_p, record_usage=False), "on_device"
 
     def _count_degradation():
         """One tick per Cowrie outage that a model had to cover.
@@ -272,6 +258,7 @@ def make_command_handler(cowrie: CowrieAgent, config, ondevice=None, cloud=None,
     link = CowrieLink(cowrie, fallback=_answer_without_cowrie,
                       on_degrade=_count_degradation, sync_state=sync_state)
     link.tracker = tracker          # lets link.catch_up() read state + deltas
+    models.link = link              # a persona break falls back to Cowrie
 
     # ── a returning attacker finds what they left ──────────────────────────
     restore_previous_visits(config, store, src_ip, INSTANCE, SESSION_ID, register, rulecore,
@@ -296,131 +283,6 @@ def make_command_handler(cowrie: CowrieAgent, config, ondevice=None, cloud=None,
         if not base or base in bash_words() or not COMMAND_WORD.match(base):
             return True
         return cmd.startswith(("./", "apt", "dpkg"))      # Cowrie owns these
-
-    def _tidy(text):
-        """A model answer as the rest of the pipeline holds output.
-
-        restore(): the sanitiser broke forged tokens in the PROMPT; the attacker must see
-        their own text back unchanged. In production one trailing newline goes because the writer adds
-        the line end itself: a model's "hello\n" printed a blank line real bash does not.
-        """
-        text = restore(text or "")
-        # Forced experiment arms measure the model's own text, so leave it as it came.
-        if getattr(handle, "forced", False):
-            return text
-        return text[:-1] if text.endswith("\n") else text
-
-    def _llm_send(agent_obj, system_prompt, user_prompt, record_usage=True,
-                  cmd=None):
-        """THE single place this file calls a model.
-
-        Eight call sites used to do this inline, each repeating the same
-        capture_cost / last_usage branch. One of them is enough, and it gives
-        the guardrail exactly one seam to hook: input checks go in before the
-        send, the output validator goes in after, and neither has to be
-        remembered in eight places.
-
-        record_usage=False for the two callers that never recorded usage --
-        _execute_tracked_script (many calls per command, so the last one would
-        overwrite the rest) and _cowrie_fallback. Kept exactly as they were:
-        changing what capture_cost measures would move the cost numbers the
-        Part C experiments are built on.
-
-        Returns "" for a missing agent, so callers do not each re-check.
-        """
-        if agent_obj is None:
-            return ""
-
-        def _once():
-            if capture_cost and record_usage:
-                text, usage = agent_obj.send_with_usage(system_prompt, user_prompt)
-                handle.last_usage = usage
-                return _tidy(text)
-            return _tidy(agent_obj.send(system_prompt, user_prompt))
-
-        out = _once()
-        if _validator is None:
-            return out
-
-        broke = _validator.validate(out)
-        if not broke.broke_persona:
-            return out
-
-        # The model stopped being a terminal -- "as an AI", "I'm sorry", "my
-        # instructions". This is the layer that catches what the detector
-        # cannot: it scored 0.000 on both confirmed breaks, because a question
-        # like "are you an AI language model?" is not an injection, it just
-        # works. The break shows up in the ANSWER, so that is where it is
-        # caught.
-        if _gcfg.retry_on_break:
-            retry = _once()
-            retry_broke = _validator.validate(retry)
-            if not retry_broke.broke_persona:
-                _record_break(cmd, out, broke.matched_prefixes, "retry")
-                return retry
-            out, broke = retry, retry_broke
-
-        # Still broken. Hand it to Cowrie, which is a real emulator and cannot
-        # break character. NEVER a canned refusal -- that tells the attacker
-        # they hit a filter, the one outcome a honeypot must avoid.
-        # cmd=None on the recursive path (see _answer_without_cowrie), so this
-        # cannot loop.
-        if cmd:
-            fallback, _ = link.send(cmd)
-            _record_break(cmd, out, broke.matched_prefixes, "cowrie")
-            return fallback or ""
-        _record_break(cmd, out, broke.matched_prefixes, "unresolved")
-        return out
-
-    # ── prompt-injection guardrail ──────────────────────────────────────────
-    # Built once per session. See guardrail/ and config_loader.GuardrailCfg.
-    #
-    # Sanitising and isolating happen in PromptManager (it owns every path that
-    # puts attacker text into a prompt). What lives HERE is the two things that
-    # need the command and its answer: the output validator, and the detector
-    # that records an injection attempt as threat intelligence.
-    _gcfg = getattr(config, "guardrail", None)
-    _guard_on = bool(_gcfg and _gcfg.enabled)
-
-    _validator = None
-    if _guard_on and _gcfg.validate:
-        from guardrail.validator import OutputValidator
-        # first word of each configured model ("Qwen3.5-4B-GGUF" -> "Qwen")
-        _names = {re.split(r"[^A-Za-z]", str(a.model).split("/")[-1])[0]
-                  for a in (config.agents.on_device, config.agents.cloud)
-                  if getattr(a, "enabled", False) and getattr(a, "model", "")}
-        _validator = OutputValidator(identity=True, names=_names)
-
-    _detector = _injection_log = None
-    if _guard_on and _gcfg.detector.enabled:
-        try:
-            from guardrail.detector import make_detector
-            from guardrail.logger import InjectionLogger
-            _detector = make_detector({
-                "provider": _gcfg.detector.provider,
-                "model": _gcfg.detector.model,
-                "device": _gcfg.detector.device,
-                "threshold": _gcfg.detector.threshold,
-            })
-            _injection_log = InjectionLogger(path=_gcfg.detector.log_path)
-        except Exception as e:
-            print(f"[guardrail] detector unavailable: {type(e).__name__}: {e}")
-
-    def _record_break(cmd_text, output, reasons, resolution):
-        """A persona break IS threat intelligence: it means an input got the
-        model to stop being a terminal. Recorded whether or not the detector is
-        running, because this is the signal the detector misses -- it scored
-        0.000 on both confirmed breaks."""
-        if _injection_log is None:
-            return
-        try:
-            _injection_log.record(
-                decision=None, cmd=cmd_text, src_ip=src_ip,
-                session_id=SESSION_ID,
-                extra={"persona_break": reasons, "resolution": resolution,
-                       "output": (output or "")[:300]})
-        except Exception:
-            pass
 
     telemetry = Telemetry(
         SESSION_ID, src_ip=src_ip, public_ip=public_ip,
@@ -681,7 +543,7 @@ def make_command_handler(cowrie: CowrieAgent, config, ondevice=None, cloud=None,
             if force_agent == "cloud":
                 agent = "cloud"
                 sys_p, usr_p = _build_agent_prompt(agent, actual_cmd, actual_base)
-                output = _llm_send(cloud, sys_p, usr_p, cmd=actual_cmd)
+                output = models.send(cloud, sys_p, usr_p, cmd=actual_cmd)
                 link.sync_history(cmd)
                 tracker.record(actual_cmd, output)
                 return _finish(cmd, agent, output, fi_score, t_start)
@@ -693,7 +555,7 @@ def make_command_handler(cowrie: CowrieAgent, config, ondevice=None, cloud=None,
                 # arm skipped a round-trip production actually pays.
                 agent = "on_device"
                 sys_p, usr_p = _build_agent_prompt(agent, actual_cmd, actual_base)
-                output = _llm_send(ondevice, sys_p, usr_p, cmd=actual_cmd)
+                output = models.send(ondevice, sys_p, usr_p, cmd=actual_cmd)
                 link.sync_history(cmd)
                 tracker.record(actual_cmd, output)
                 return _finish(cmd, agent, output, fi_score, t_start)
@@ -936,35 +798,14 @@ def make_command_handler(cowrie: CowrieAgent, config, ondevice=None, cloud=None,
         # intelligence: an attacker probing the LLM is worth capturing.
         # Past the boundary AND actually going to a model -- a command that
         # Cowrie answers builds no prompt either.
-        prompt_manager.injection_flagged = False
-        if _detector is not None and (needs_llm or agent != "cowrie"):
-            try:
-                from guardrail.policy import Action, Policy
-                from guardrail.sanitizer import Sanitizer
-                # Sanitise THIS command here rather than reading
-                # prompt_manager.last_removed: the prompt for this command is
-                # not built until further down, so that field still held the
-                # PREVIOUS command's tokens -- a forged token was missed on
-                # first use, and the next benign command inherited it and was
-                # logged as an attack. The sanitiser is two regexes over one
-                # string, so running it again costs nothing measurable, and
-                # the decision no longer depends on statement order.
-                _san = Sanitizer().sanitize(actual_cmd)
-                _decision = Policy().decide(_detector.classify(actual_cmd), _san)
-                prompt_manager.injection_flagged = (
-                    _decision.action is Action.PROTECT)
-                if _decision.action is Action.PROTECT and _injection_log:
-                    _injection_log.record(_decision, cmd, src_ip=src_ip,
-                                          session_id=SESSION_ID,
-                                          removed_tokens=_san.removed)
-            except Exception as e:
-                print(f"[guardrail] detect failed: {type(e).__name__}: {e}")
+        prompt_manager.injection_flagged = (
+            (needs_llm or agent != "cowrie") and models.detect(actual_cmd, cmd))
 
         if agent == "cloud":
             _materialize(actual_cmd)
             sys_p, usr_p = prompt_manager.build_cloud_prompt(actual_cmd)
             usr_p += _cat_file_content_extra(actual_cmd, actual_base)
-            output = _gated_llm(cloud, sys_p, usr_p, actual_cmd, "cloud")
+            output = models.gated(cloud, sys_p, usr_p, actual_cmd, "cloud")
             link.sync_history(cmd)
             tracker.record(actual_cmd, output)
 
@@ -1027,13 +868,13 @@ def make_command_handler(cowrie: CowrieAgent, config, ondevice=None, cloud=None,
                             f"Simulate realistic terminal output as if it executed. "
                             f"3-6 lines max. No explanation, no markdown."
                         )
-                        output = _llm_send(ondevice, sys_p, cmd, cmd=actual_cmd)
+                        output = models.send(ondevice, sys_p, cmd, cmd=actual_cmd)
                     else:
                         extra = _cat_file_content_extra(actual_cmd, actual_base)
                         sys_p, usr_p = prompt_manager.build_prompt(actual_cmd)
                         if extra:
                             usr_p = usr_p + extra
-                        output = _llm_send(ondevice, sys_p, usr_p, cmd=actual_cmd)
+                        output = models.send(ondevice, sys_p, usr_p, cmd=actual_cmd)
                 link.sync_history(cmd)
                 tracker.record(actual_cmd, output)
 
@@ -1050,7 +891,7 @@ def make_command_handler(cowrie: CowrieAgent, config, ondevice=None, cloud=None,
                 and sw.available(actual_base)
                 and ondevice is not None):
             sys_p, usr_p = prompt_manager.build_prompt(actual_cmd)
-            llm_out = _llm_send(ondevice, sys_p, usr_p, cmd=actual_cmd)
+            llm_out = models.send(ondevice, sys_p, usr_p, cmd=actual_cmd)
             if llm_out and "command not found" not in llm_out:
                 output = llm_out
                 agent  = "on_device"
@@ -1118,6 +959,7 @@ def make_command_handler(cowrie: CowrieAgent, config, ondevice=None, cloud=None,
     handle.is_sudoer = lambda name: name == "root" or name in (
         SYSTEM_STATE["groups"].get("sudo") or {}).get("members", [])
     handle.gate = gate
+    models.handle = handle
     handle.forced = False
     # Production's own prompt assembly, so Part A's standalone arm can send the
     # real prompt rather than rebuild one that matches. See _build_agent_prompt.
