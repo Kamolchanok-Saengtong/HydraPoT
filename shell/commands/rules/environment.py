@@ -4,6 +4,7 @@ shell/commands/rules/environment.py -- Shell variables: export, env, printenv.
 A mixin of RuleCore (shell/commands/rulecore.py): `self` is the RuleCore, so
 every helper and the session state it holds are available here.
 """
+import random
 import re
 
 from shell.state.world import Fact
@@ -108,6 +109,30 @@ class EnvironmentRules:
             # An unset variable prints nothing; only claim it when we set others
             return (True, "") if self.inst.keys("env") else (False, None)
         return True, value
+
+    def expansion(self, name):
+        """What bash would put in place of $name, for a command Cowrie runs.
+
+        ("value", text), ("command", cmd) for NAME=$(cmd), which Cowrie runs itself,
+        or None to leave $name as typed (a bash variable we cannot give a value).
+        """
+        value = self._value(name)
+        if value is UNKNOWN:
+            return "command", self.variables[name]["from_command"]
+        if value is not None:
+            return "value", value
+        user = self.users().get(self.username) or {}
+        fixed = dict(line.split("=", 1) for line in
+                     ((self.image.text("/bash_values.txt") if self.image else None) or "").splitlines()
+                     if "=" in line)
+        fixed.update(UID=str(user.get("uid", 0)), EUID=str(user.get("uid", 0)),
+                     BASH=user.get("shell", "/bin/bash"), RANDOM=str(random.randint(0, 32767)))
+        if name in fixed:
+            return "value", fixed[name]
+        known = set(((self.image.text("/bash_variables.txt") if self.image else None) or "").split())
+        # One of bash's own we cannot value ($PPID, $SECONDS): as typed. Anything
+        # else is unset, and bash expands an unset name to nothing.
+        return None if name in known or not self.image else ("value", "")
 
     def _echo_var(self, name):
         value = self._value(name)

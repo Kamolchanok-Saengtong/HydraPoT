@@ -26,6 +26,16 @@ $ echo $V
 <<model>>
 $ echo '$H'
 <<model>>
+$ wget http://$NOPE/w.sh
+<<cowrie:wget http:///w.sh>>
+$ wget "http://h/$HOME/$HOSTTYPE"
+<<cowrie:wget "http://h//root/x86_64">>
+$ P="a;b"
+
+$ touch $P
+
+$ ls
+a;b  w.sh  x86_64  z.sh
 $ systemctl stop ssh
 
 $ systemctl status ssh | head -3

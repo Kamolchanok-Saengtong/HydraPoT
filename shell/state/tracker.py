@@ -27,6 +27,7 @@ then shown -- see _ECHO_WRITE_RE.
 import copy
 import posixpath
 import re
+import shlex
 
 from core.router import _deobfuscate
 from prompt.prompt_manager import _decode_echo_payload
@@ -48,19 +49,19 @@ _ASSIGN_ONE = re.compile(r"(?P<name>[A-Za-z_][A-Za-z0-9_]*)=(?P<value>"
 _SUBST = re.compile(r"^\$\((?P<inner>.*)\)$", re.S)
 
 _VAR_REF = re.compile(r"\$(?:\{(?P<braced>[A-Za-z_][A-Za-z0-9_]*)\}|(?P<bare>[A-Za-z_][A-Za-z0-9_]*))")
-# A value pasted into the command must stay one plain word list: anything that
-# bash would not re-read after expansion (; | & $ ` quotes, globs) is left alone.
+# Outside quotes a value goes in as it is only if bash would read it back the same
+# way (words and paths); anything else is quoted so ; | & or * stay plain text.
 _PLAIN_VALUE = re.compile(r"[\w ./:@%+=,~-]*")
 
 
-def expand_for_cowrie(cmd: str, variables: dict) -> str:
-    """`cmd` with the session's variables written in, for Cowrie's shell, which has none.
+def expand_for_cowrie(cmd: str, lookup) -> str:
+    """`cmd` with its variables written in, for Cowrie's shell, which expands none.
 
-    $X set by X=42 becomes 42; $V set by V=$(uname -r) becomes $(uname -r), which
-    Cowrie runs itself. Nothing is evaluated here. Single-quoted text, unknown
-    names and values that are not plain words are left exactly as typed.
+    lookup(name) is RuleCore.expansion: ("value", text), ("command", cmd) for
+    NAME=$(cmd), which Cowrie runs itself, or None to leave $name as typed.
+    Nothing is evaluated here, and single-quoted text is never touched.
     """
-    if "$" not in cmd or not variables:
+    if "$" not in cmd:
         return cmd
     out, i, quote = [], 0, None
     while i < len(cmd):
@@ -72,14 +73,16 @@ def expand_for_cowrie(cmd: str, variables: dict) -> str:
             quote = None if quote else c
         elif c == "$" and quote != "'":
             m = _VAR_REF.match(cmd, i)
-            rec = variables.get(m.group("braced") or m.group("bare")) if m else None
-            if isinstance(rec, str):
-                rec = {"value": rec}
-            if isinstance(rec, dict) and "from_command" in rec:
-                out.append(f"$({rec['from_command']})"); i = m.end()
-                continue
-            if isinstance(rec, dict) and _PLAIN_VALUE.fullmatch(rec.get("value", "")):
-                out.append(rec["value"]); i = m.end()
+            found = lookup(m.group("braced") or m.group("bare")) if m else None
+            if found is not None:
+                kind, text = found
+                if kind == "command":
+                    out.append(f"$({text})")
+                elif quote == '"':
+                    out.append(re.sub(r'([\\"$`])', r"\\\1", text))
+                else:
+                    out.append(text if _PLAIN_VALUE.fullmatch(text) else shlex.quote(text))
+                i = m.end()
                 continue
         out.append(c); i += 1
     return "".join(out)
@@ -145,8 +148,10 @@ class StateTracker:
     use, or state and answers drift apart.
     """
 
-    def __init__(self, state: dict, fs, software):
+    def __init__(self, state: dict, fs, software, expand=None):
         self.state = state
+        # $NAME written in (RuleCore.expansion), so `touch $P` records the file bash makes
+        self.expand = expand or (lambda cmd: cmd)
         self.fs = fs
         self.sw = software
         self.version = 0        # bumps on every state change
@@ -171,7 +176,9 @@ class StateTracker:
                 self.state["oldpwd"] = self.state["cwd"]
                 self.state["cwd"] = new_cwd
         else:
-            for effect in (self._assign, self._uninstall, self._remember_version,
+            self._assign(text, response)     # an assignment keeps its $(...) as typed
+            text = self.expand(text)
+            for effect in (self._uninstall, self._remember_version,
                            self._echo_write, self._touch, self._download,
                            self._chpasswd, self._chmod, self._remove,
                            self._mkdir, self._sed, self._move):

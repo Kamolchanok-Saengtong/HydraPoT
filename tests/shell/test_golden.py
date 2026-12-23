@@ -81,6 +81,7 @@ SCENARIOS = {
         ">/tmp/e", "ls -l /tmp/e", "echo hi > /tmp/e", ">>/tmp/e", "cat /tmp/e",
         ">/tmp/e", "cat /tmp/e", ">/etc", ">/nonexistent/f",
         "H=203.0.113.50", "wget http://$H/z.sh", "V=$(uname -r)", "echo $V", "echo '$H'",
+        "wget http://$NOPE/w.sh", 'wget "http://h/$HOME/$HOSTTYPE"', 'P="a;b"', "touch $P", "ls",
         "systemctl stop ssh", "systemctl status ssh | head -3", "systemctl is-active ssh | wc -c",
         "watch --version", "htop --version",
     ],

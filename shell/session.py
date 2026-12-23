@@ -223,7 +223,8 @@ def make_command_handler(cowrie: CowrieAgent, config, ondevice=None, cloud=None,
                     combined += out + "\n"
             time.sleep(0.1)
         return combined.strip()
-    tracker = StateTracker(SYSTEM_STATE, fs, sw)
+    tracker = StateTracker(SYSTEM_STATE, fs, sw,
+                           expand=lambda c: state_mod.expand_for_cowrie(c, rulecore.expansion))
 
     def _cowrie_dir_exists(path: str) -> bool:
         """Does Cowrie know this directory? `cd X && pwd` prints the new path
@@ -340,7 +341,7 @@ def make_command_handler(cowrie: CowrieAgent, config, ondevice=None, cloud=None,
             # actual_cmd for the fallback: Cowrie runs what was typed, the model
             # is prompted with the normalised form. See CowrieLink.send.
             # Cowrie's shell keeps no variables, so the session's are written in.
-            return link.send(state_mod.expand_for_cowrie(cmd_text, SYSTEM_STATE.get("vars") or {}),
+            return link.send(state_mod.expand_for_cowrie(cmd_text, rulecore.expansion),
                              write_fn, fallback_cmd=t.actual)
         return _cowrie_send
 
