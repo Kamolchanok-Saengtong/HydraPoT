@@ -1,0 +1,4 @@
+$ python3 -c 'print(42)'   [on_device]
+<<cowrie:python3 -c 'print(42)'>>
+  -> cowrie "python3 -c 'print(42)'"
+  -> model e21d09b9ad

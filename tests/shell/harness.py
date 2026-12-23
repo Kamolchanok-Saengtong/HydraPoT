@@ -68,12 +68,12 @@ class Terminal:
 class Session:
     """One login. run(cmd) returns what the attacker's terminal showed."""
 
-    def __init__(self, config, store_dir, username="root", seed=1234, store="json"):
+    def __init__(self, config, store_dir, username="root", seed=1234, store="json", model=None):
         from shell import session as _session
 
         random.seed(seed)
         self.cowrie = StubAgent("cowrie")
-        self.model = StubAgent("model")
+        self.model = model or StubAgent("model")
         self.term = Terminal()
         self.handle = _session.make_command_handler(
             self.cowrie, config, ondevice=self.model, cloud=self.model,
