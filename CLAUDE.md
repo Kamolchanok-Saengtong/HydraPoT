@@ -29,7 +29,7 @@ cloud key, Ollama down).
 
 | Path | What it is |
 |---|---|
-| `cli/hp.py` | the `hp` command; `cli/setup_wizard.py` is `hp --init` |
+| `cli/hp.py` | the `hp` command; `cli/setup_wizard.py` is `hp --init`, its screens in `cli/wizard/` |
 | `main.py` | `hp --run`: loads config, agents, starts Cowrie and the SSH server |
 | `core/ssh_server.py` | asyncssh server; one command handler per connection |
 | `shell/session.py` | **the command pipeline** — wires one session together and dispatches each command |
