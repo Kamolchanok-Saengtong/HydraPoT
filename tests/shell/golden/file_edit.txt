@@ -52,12 +52,19 @@ sha256sum: f1: No such file or directory
 $ touch -d '2020-01-01' f1
 
 $ ls -l f1
-ls: cannot access 'f1': No such file or directory
+-rw-r--r-- 1 root root 0 Jun  1 12:00 f1
 $ chmod u+x,go-r f1
-chmod: cannot access 'f1': No such file or directory
+
 $ stat f1
-stat: cannot stat 'f1': No such file or directory
+  File: f1
+  Size: 0         	Blocks: 0          IO Block: 4096   regular empty file
+Device: 801h/2049d	Inode: 4689308     Links: 1
+Access: (0700/-rwx------)  Uid: (    0/    root)   Gid: (    0/    root)
+Access: 2026-06-01 12:00:00.000000000 +0000
+Modify: 2026-06-01 12:00:00.000000000 +0000
+Change: 2026-06-01 12:00:00.000000000 +0000
+ Birth: -
 $ rm -rf /tmp/t/a3
 
 $ ls
--d '2020-01-01' f1  a  arch.tgz  link1
+a  arch.tgz  f1  link1

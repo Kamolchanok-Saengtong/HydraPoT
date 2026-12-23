@@ -319,9 +319,28 @@ class StateTracker:
         m = re.match(r"^touch\s+(.+)$", cmd)
         if not m:
             return
-        path = self.fs.resolve(m.group(1))
-        self.state["files"].setdefault(
-            path, {"content": "", "perms": "-rw-r--r--", "size": "0B"})
+        try:
+            args = shlex.split(m.group(1))
+        except ValueError:
+            return
+        # One file per word, as bash splits them. -d/-r/-t take a value; -c creates nothing.
+        files, take = [], False
+        for arg in args:
+            if take:
+                take = False
+            elif arg.startswith("--"):
+                if arg in ("--no-create",):
+                    return
+                take = arg in ("--date", "--reference")
+            elif arg.startswith("-") and len(arg) > 1:
+                if "c" in arg:
+                    return
+                take = arg[-1] in "drt"
+            else:
+                files.append(arg)
+        for arg in files:
+            self.state["files"].setdefault(
+                self.fs.resolve(arg), {"content": "", "perms": "-rw-r--r--", "size": "0B"})
 
     def _download(self, cmd, response):
         """wget/curl -- record the file, and WHO holds the real bytes.
