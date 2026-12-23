@@ -115,6 +115,8 @@ class FileInfoRules:
             body = self._ls_dir(path, flags, long, show_all)
             blocks.append(body if len(args) <= 1 else f"{arg}:" + (f"\n{body}" if body else ""))
         text = "\n\n".join(blocks)
+        if errors:
+            self.status = 2                  # ls: 2 is "serious trouble", a missing operand
         return True, "\n".join(errors + ([text] if text else []))
 
     def _ls_dir(self, path, flags, long, show_all) -> str:
@@ -326,6 +328,7 @@ class FileInfoRules:
         pattern, arg = args
         path = self._resolve(arg)
         if self._missing(path):
+            self.status = 2                  # grep: 1 is "no match", 2 an error
             return True, f"grep: {arg}: No such file or directory"
         handled, lines, _ = self._text_of(arg, "grep")
         if not handled or lines is None:
