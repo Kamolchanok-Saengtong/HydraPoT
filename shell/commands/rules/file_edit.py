@@ -11,6 +11,7 @@ import posixpath
 import re
 import shlex
 import tarfile
+from datetime import datetime, timezone
 
 from shell.state.world import Fact
 from shell.commands.rules.common import _NON_PATH_RELS, _apply_mode
@@ -178,25 +179,126 @@ class FileEditRules:
             self.changed = True
         return True, "\n".join(errors)
 
+    # GNU date -d forms an attacker uses to back-date a dropped file; any other
+    # spelling is declined to the old path rather than guessed.
+    _TOUCH_DATE = ("%Y-%m-%d", "%Y-%m-%d %H:%M", "%Y-%m-%d %H:%M:%S", "%Y-%m-%dT%H:%M:%S",
+                   "%Y-%m-%d %H:%M:%S.%f", "%Y%m%d")
+
+    def _touch_opts(self, argv):
+        """(flags, when, files) from touch's command line, or None to decline.
+
+        when: ("d", text), ("t", stamp), ("r", path) or None (now)."""
+        flags, when, files, i = set(), None, [], 1
+        while i < len(argv):
+            a = argv[i]
+            if a == "--":
+                files += argv[i + 1:]
+                break
+            if a.startswith("--"):
+                name, eq, val = a[2:].partition("=")
+                key = {"date": "d", "reference": "r"}.get(name)
+                if key:
+                    if not eq:
+                        i += 1
+                        if i >= len(argv):
+                            return None
+                        val = argv[i]
+                    when = (key, val)
+                elif name in ("no-create", "time") or not name:
+                    if name != "no-create":
+                        return None
+                    flags.add("c")
+                else:
+                    return None
+            elif a.startswith("-") and len(a) > 1:
+                for j, ch in enumerate(a[1:], 1):
+                    if ch in "acm":
+                        flags.add(ch)
+                    elif ch in "dtr":
+                        val = a[j + 1:]
+                        if not val:
+                            i += 1
+                            if i >= len(argv):
+                                return None
+                            val = argv[i]
+                        when = (ch, val)
+                        break
+                    else:
+                        return None
+            else:
+                files.append(a)
+            i += 1
+        return flags, when, files
+
+    def _touch_time(self, when):
+        """(atime_ns, mtime_ns) for -d/-t/-r, (None, error) when bash would refuse, or
+        False to decline a form we do not parse."""
+        kind, val = when
+        if kind == "r":
+            ref = self._resolve(val)
+            real = self._target(ref) if self._kind(ref) else None
+            if real is None:
+                if self._kind(ref) is None and self._parent(ref)[0] == "unknown":
+                    return False
+                return None, f"touch: failed to get attributes of '{val}': No such file or directory"
+            self.reg.ensure_meta(real)
+            at, mt = self.inst.get("atime", real), self.inst.get("mtime", real)
+            return (at, mt) if at is not None and mt is not None else False
+        if kind == "t":
+            m = re.fullmatch(r"(\d{2}|\d{4})?(\d{8})(?:\.(\d{2}))?", val)
+            if not m:
+                return None, f"touch: invalid date format '{val}'"
+            year = m.group(1)
+            if year is None:
+                year = str(datetime.fromtimestamp(self.reg.now_ns() / 1e9, tz=timezone.utc).year)
+            elif len(year) == 2:
+                year = ("19" if int(year) >= 69 else "20") + year
+            try:
+                dt = datetime.strptime(year + m.group(2) + (m.group(3) or "00"), "%Y%m%d%H%M%S")
+            except ValueError:
+                return None, f"touch: invalid date format '{val}'"
+        else:
+            text = val.strip()
+            if text.startswith("@") and re.fullmatch(r"@-?\d+", text):
+                ns = int(text[1:]) * 1_000_000_000
+                return ns, ns
+            for fmt in self._TOUCH_DATE:
+                try:
+                    dt = datetime.strptime(text, fmt)
+                    break
+                except ValueError:
+                    continue
+            else:
+                return False
+        ns = int(dt.replace(tzinfo=timezone.utc).timestamp()) * 1_000_000_000 + dt.microsecond * 1000
+        return ns, ns
+
     def _cmd_touch(self, argv):
-        flags, args = self._flags(argv, "c")
-        if flags is None or not args:
+        opts = self._touch_opts(argv)
+        if opts is None:
+            return False, None
+        flags, when, args = opts
+        if not args:
             return False, None
         if self._virtual(*[self._resolve(a) for a in args]):
             return False, None
+        times = None
+        if when is not None:
+            times = self._touch_time(when)
+            if times is False:
+                return False, None
+            if times[0] is None:              # bash refuses before touching any file
+                self.status = 1
+                return True, times[1]
+        # -a or -m alone sets that one time; neither means both
+        which = [r for r, f in (("atime", "a"), ("mtime", "m")) if f in flags] or ["atime", "mtime"]
         errors = []
         for arg in args:
             path = self._resolve(arg)
             real = self._target(path) if self._kind(path) else None
             if real is not None:
                 self.reg.ensure_meta(real)
-                now, add, remove = self.reg.now_ns(), set(), set()
-                for rel in ("mtime", "atime", "ctime"):
-                    old = self.inst.get(rel, real)
-                    if old is not None:
-                        remove.add(Fact(rel, real, old))
-                    add.add(Fact(rel, real, now))
-                self.reg.commit(add, remove, why=f"touch {arg}")
+                self._set_touch_times(real, which, times, arg)
                 self._replay(f"touch {shlex.quote(real)}")
                 self.changed = True
                 continue
@@ -217,9 +319,25 @@ class FileEditRules:
             self._bump(parent, add, remove)
             if not self.reg.commit(add, remove, why=f"touch {arg}"):
                 return False, None
+            if times is not None:
+                self._set_touch_times(path, ["atime", "mtime"], times, arg)
             self._replay(f"touch {shlex.quote(path)}")
             self.changed = True
+        if errors:
+            self.status = 1
         return True, "\n".join(errors)
+
+    def _set_touch_times(self, real, which, times, arg):
+        """atime/mtime to `times` (now when None); ctime is always now, as the kernel sets it."""
+        now, add, remove = self.reg.now_ns(), set(), set()
+        values = {"atime": times[0] if times else now, "mtime": times[1] if times else now,
+                  "ctime": now}
+        for rel in which + ["ctime"]:
+            old = self.inst.get(rel, real)
+            if old is not None:
+                remove.add(Fact(rel, real, old))
+            add.add(Fact(rel, real, values[rel]))
+        self.reg.commit(add, remove, why=f"touch {arg}")
 
     def _tree(self, path):
         """Every path at or under `path`, parents first."""
