@@ -274,7 +274,7 @@ attacker ──SSH──► core/ssh_server.py ─► shell/session.py ─► co
                               Cowrie (Docker)              local model                cloud model
                                      └──────────────────────────┼──────────────────────────┘
                                                                 ▼
-                                                       core/storage.py (SQLite)
+                                                       core/storage/ (SQLite)
                                                                 │
                                           threat_intel/ (IOC, MITRE, alerts) · api/ (REST + dashboard)
 ```

@@ -93,7 +93,7 @@ def load_from_sqlite() -> list[dict]:
     try:
         from core import storage
     except ImportError as e:
-        console.print(f"[red]Cannot import storage.py: {e}[/red]")
+        console.print(f"[red]Cannot import core.storage: {e}[/red]")
         sys.exit(1)
 
     entries = storage.query_all()

@@ -9,7 +9,7 @@ behaviour: if you are looking for how a command is answered, it is not here.
     agent_manager/     who answers: cowrie, on_device, cloud
     plugins/           FI rules, static handlers, SIEM exporters
     threat_intel/      correlation -> detection -> severity -> alerting
-    storage.py         SQLite
+    core/storage/      SQLite
 
 Run with `hp --run`, or `python main.py`.
 """
