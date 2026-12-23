@@ -11,6 +11,14 @@ from datetime import datetime, timezone
 # shell/state/restore.py -> repo root is three levels up
 _PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
+# Visits replayed per login. Every login decoded and replayed the state of up
+# to 200 earlier visits, under the GIL: a bot reconnecting from one address
+# made each login slower than the last, until 50 concurrent logins spent all
+# the CPU replaying history and even Cowrie's handshakes timed out. A person
+# coming back finds their recent work; a botnet's thousandth reconnect costs
+# the same as its twentieth.
+MAX_VISITS = 20
+
 
 def restore_previous_visits(config, store, src_ip, INSTANCE, SESSION_ID, register, rulecore,
                             link, SYSTEM_STATE, username):
@@ -27,7 +35,7 @@ def restore_previous_visits(config, store, src_ip, INSTANCE, SESSION_ID, registe
         # before it describe files and hardware that no longer exist.
         built = os.path.getmtime(os.path.join(_PROJECT_ROOT, "plugins", "cowrie", "fs.pickle"))
         visits = storage.prior_sessions(src_ip, INSTANCE, exclude=SESSION_ID,
-                                        days=getattr(config.honeypot, "remember_days", 30),
+                                        days=getattr(config.honeypot, "remember_days", 30), limit=MAX_VISITS,
                                         after=datetime.fromtimestamp(built).strftime("%Y-%m-%d %H:%M:%S"))
         if not visits:
             return
