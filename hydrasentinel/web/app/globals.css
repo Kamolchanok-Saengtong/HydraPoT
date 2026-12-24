@@ -348,6 +348,11 @@ a.stat:hover, button.stat:hover { background: var(--y-50); }
 .alert-item .when { font-size: var(--t-xs); color: var(--ink-3); white-space: nowrap; font-variant-numeric: tabular-nums; }
 .alert-item .f { grid-column: 2 / -1; font-size: var(--t-xs); color: var(--ink-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .alert-item.acked .t { color: var(--ink-3); font-weight: 550; }
+/* A group: one attacker's alerts under one rule. The count says how many rows it stands for. */
+.stack-count { display: inline-flex; align-items: center; height: 18px; padding: 0 6px; border-radius: 5px; background: var(--ink); color: var(--y-300); font-family: var(--font-mono); font-size: 0.7rem; font-weight: 700; font-variant-numeric: tabular-nums; vertical-align: 1px; }
+.alert-item.grouped { box-shadow: inset 0 -3px 0 -1px var(--line); }
+.member-list { border: 1.5px solid var(--line); border-radius: var(--r); max-height: 360px; overflow-y: auto; }
+.member-list .alert-item { padding: 8px 12px; }
 .alerts-foot { padding: 10px 18px; border-top: 1.5px solid var(--line); font-size: var(--t-sm); display: flex; justify-content: space-between; gap: 10px; margin-top: auto; flex-wrap: wrap; }
 .calm { display: flex; gap: 14px; align-items: flex-start; padding: 20px 18px; }
 .calm-mark { width: 34px; height: 34px; border-radius: 50%; background: var(--success-bg); color: var(--success); display: grid; place-items: center; font-weight: 800; flex: 0 0 34px; border: 1.5px solid var(--success); }

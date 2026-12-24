@@ -3,7 +3,7 @@
 // the browser. A 401 means the session ended: go back to the login page.
 import type {
   Accounts, AssistantInfo, SoarStatus, SummaryView,
-  Alert, AssistantReply, Detection, FeedRow, Health, Investigation, Ioc, MitreTechniqueDetail,
+  Alert, AlertGroup, AssistantReply, Detection, FeedRow, Health, Investigation, Ioc, MitreTechniqueDetail,
   MitreView, OperatorSession, Overview, Page, QueryItem, QueryResult, SchemaDb, SessionDetail,
   Since, SourceDetail,
 } from "./types";
@@ -96,6 +96,15 @@ export const api = {
     const r = (await v1("/alerts", { state, limit: 200 })) as Page<RawAlert> & { counts: Record<string, number> };
     return { ...r, items: r.items.map(toAlert) };
   },
+  alertGroups: (state?: string) =>
+    v1("/alerts/groups", { state, limit: 500 }) as Promise<Page<AlertGroup> & { counts: Record<string, number> }>,
+  /** One group's alerts, newest first. */
+  groupAlerts: async (alert_rule: string, src_ip: string, offset = 0) => {
+    const r = (await v1("/alerts", { alert_rule, src_ip, limit: 100, offset })) as Page<RawAlert>;
+    return { ...r, items: r.items.map(toAlert) };
+  },
+  setGroupState: (alert_rule: string, src_ip: string, state: "new" | "acknowledged" | "closed", instance = "default") =>
+    post<{ changed: number; state: string; by: string }>("/alerts/groups/state", { alert_rule, src_ip, state, instance }),
   detections: (since: Since) => v1("/detections", { since, limit: 200 }) as Promise<Page<Detection>>,
   investigation: (since: Since) => v1("/investigation", { since }) as Promise<Investigation>,
   mitre: (since: Since) => v1("/threats/mitre", { since }) as Promise<MitreView>,

@@ -127,6 +127,25 @@ export interface Alert {
   state: "new" | "acknowledged" | "closed" | string;
   acknowledged_by: string | null;
   routed_at: string | null;
+  src_ip?: string | null;
+}
+
+/** One source's alerts under one rule (/alerts/groups). A bot that varies its
+ *  commands raises an alert per session; this is how they stay one row. */
+export interface AlertGroup {
+  alert_rule: string | null;
+  src_ip: string | null;
+  title: string | null;
+  severity: string | null;
+  state: "new" | "acknowledged" | "closed" | string;
+  states: { new: number; acknowledged: number; closed: number };
+  alert_count: number;
+  sessions: number;
+  first_seen: string | null;
+  last_seen: string | null;
+  /** Set when the group is a single alert: open it as that alert. */
+  alert_id: string | null;
+  scope: string;
 }
 
 export interface Page<T> { items: T[]; total: number; limit: number; offset: number; has_more: boolean }

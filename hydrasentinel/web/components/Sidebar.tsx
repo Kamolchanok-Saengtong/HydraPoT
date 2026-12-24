@@ -70,8 +70,10 @@ export function Sidebar() {
   }, [collapsed, setCollapsed]);
   const mini = collapsed && !peek;
 
-  const alerts = useQuery({ queryKey: ["alerts", "badge"], queryFn: () => api.alerts("new"), refetchInterval: 60_000 });
+  // Rows to triage, not alerts: one bot's thousands of alerts are one group.
+  const alerts = useQuery({ queryKey: ["alerts", "badge"], queryFn: () => api.alertGroups("new"), refetchInterval: 60_000 });
   const openAlerts = alerts.data?.total ?? 0;
+  const newAlerts = alerts.data?.counts?.new ?? openAlerts;
 
   // The status panel arrives over the socket; until then ask once.
   const first = useQuery({ queryKey: ["components"], queryFn: api.components, enabled: components === null });
@@ -108,7 +110,7 @@ export function Sidebar() {
             <Link key={href} href={href} className="nav-item" aria-current={active ? "page" : undefined}
               title={mini ? label : undefined} style={{ "--dot": dot } as React.CSSProperties}>
               <span className="lbl">{label}</span>
-              {href === "/investigate/" && openAlerts > 0 && <span className="nav-badge" title={`${openAlerts.toLocaleString("en-US")} new alerts, not yet acknowledged`} aria-label={`${openAlerts} new alerts`}>{openAlerts > 999 ? "999+" : openAlerts}</span>}
+              {href === "/investigate/" && openAlerts > 0 && <span className="nav-badge" title={`${openAlerts.toLocaleString("en-US")} to triage (${newAlerts.toLocaleString("en-US")} new alerts)`} aria-label={`${openAlerts} to triage`}>{openAlerts > 999 ? "999+" : openAlerts}</span>}
             </Link>
           );
         })}
