@@ -54,7 +54,8 @@ from .state_log import insert_state_rows, state_rows, state_rows_of
 from .auth import AUTH_COLUMNS, insert_auth, query_auth, query_auth_range
 from .impactful import IMPACTFUL_COLUMNS, insert_impactful, query_impactful, count_impactful
 from .alerts import (ALERT_STATES, upsert_alert, set_alert_state, mark_alert_routed,
-                     query_alerts, get_alert, alert_counts)
+                     query_alerts, get_alert, alert_counts,
+                     query_alert_groups, set_group_state)
 from .health import record_health, read_health, bump_counter, counter_total, db_writable
 from .traffic import (EXPERIMENT_SRC_PREFIXES, HARNESS_TOKEN_MAXLEN, EXPERIMENT_SRC_EXACT,
                       _is_non_routable, is_experiment_ip, is_experiment_row, real_rows)
@@ -74,6 +75,7 @@ __all__ = [
     "IMPACTFUL_COLUMNS", "insert_impactful", "query_impactful", "count_impactful",
     "ALERT_STATES", "upsert_alert", "set_alert_state", "mark_alert_routed",
     "query_alerts", "get_alert", "alert_counts",
+    "query_alert_groups", "set_group_state",
     "record_health", "read_health", "bump_counter", "counter_total", "db_writable",
     "EXPERIMENT_SRC_PREFIXES", "HARNESS_TOKEN_MAXLEN", "EXPERIMENT_SRC_EXACT",
     "_is_non_routable", "is_experiment_ip", "is_experiment_row", "real_rows",

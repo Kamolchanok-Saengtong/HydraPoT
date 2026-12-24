@@ -19,7 +19,7 @@ from api.services.common import (resolve_since, page, overview, pipeline, iocs,
                                  detection_id, correlation_id)
 from api.services.system import health, capabilities
 from api.services.findings import (list_detections, get_detection,
-                                   get_correlation, list_alerts, alert_counts,
+                                   get_correlation, list_alerts, list_alert_groups, alert_counts,
                                    get_alert, detection_evidence)
 from api.services.sessions import list_sessions, get_session, related_sessions
 from api.services.intel import (mitre_activity, mitre_technique, list_iocs,
@@ -31,7 +31,7 @@ from api.services.export import ocsf
 __all__ = [
     "resolve_since", "page", "overview", "pipeline", "iocs",
     "detection_id", "correlation_id", "health", "capabilities",
-    "list_detections", "get_detection", "get_correlation", "list_alerts",
+    "list_detections", "get_detection", "get_correlation", "list_alerts", "list_alert_groups",
     "alert_counts", "get_alert", "detection_evidence",
     "list_sessions", "get_session", "related_sessions",
     "mitre_activity", "mitre_technique", "list_iocs", "get_ioc",

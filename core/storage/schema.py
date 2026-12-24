@@ -104,7 +104,8 @@ CREATE TABLE IF NOT EXISTS alerts (
     acknowledged_at  TEXT,
     closed_at        TEXT,
     note             TEXT,
-    routed_at        TEXT       -- last successful delivery, NULL = never sent
+    routed_at        TEXT,      -- last successful delivery, NULL = never sent
+    src_ip           TEXT       -- the one source behind it; NULL when several
 );
 CREATE UNIQUE INDEX IF NOT EXISTS ux_alerts_natural ON alerts(instance, alert_key);
 CREATE INDEX IF NOT EXISTS ix_alerts_state    ON alerts(state);
@@ -154,4 +155,16 @@ CREATE TABLE IF NOT EXISTS state_log (
 );
 CREATE INDEX IF NOT EXISTS idx_state_log_session
     ON state_log (instance, session_id, seq);
+"""
+
+
+# Columns added after a table first shipped: CREATE TABLE IF NOT EXISTS leaves an
+# existing database without them, so connect() adds each one that is missing.
+# Indexes on them live here too: they cannot be created before the column exists.
+ADDED_COLUMNS = [
+    ("alerts", "src_ip", "TEXT"),
+]
+AFTER_COLUMNS = """
+-- one attacker's alerts under one rule are read as a group (/alerts/groups)
+CREATE INDEX IF NOT EXISTS ix_alerts_group ON alerts(instance, alert_rule, src_ip);
 """

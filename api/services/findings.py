@@ -198,6 +198,7 @@ def _alert_dto(row, det=None) -> dict:
                         "correlation_id": f"{row.get('link_type')}:{row.get('link_value')}"},
         "member_count": row.get("member_count"),
         "distinct_sources": row.get("distinct_sources"),
+        "src_ip": row.get("src_ip"),
         "first_seen": row.get("first_seen"),
         "last_seen": row.get("last_seen"),
         "created_at": row.get("created_at"),
@@ -216,13 +217,43 @@ def _alert_dto(row, det=None) -> dict:
 
 
 def list_alerts(state=None, severity_level=None, instance=None, since=None,
-                limit=50, offset=0) -> dict:
+                limit=50, offset=0, alert_rule=None, src_ip=None) -> dict:
+    # A group's members can number in the thousands; the unfiltered queue keeps
+    # its old 2000-row read.
     rows = storage.query_alerts(state=state, severity=severity_level,
-                                instance=_inst(instance) or "default", limit=2000)
+                                instance=_inst(instance) or "default",
+                                alert_rule=alert_rule, src_ip=src_ip,
+                                limit=100_000 if (alert_rule and src_ip) else 2000)
     # Dated by the ACTIVITY where it is known, by the record otherwise -- the
     # same order query_alerts sorts by, so a window and the sort agree.
     rows = window_filter(rows, since, "last_seen", "updated_at")
     return page([_alert_dto(r) for r in rows], limit, offset)
+
+
+def list_alert_groups(state=None, severity_level=None, instance=None, since=None,
+                      limit=50, offset=0) -> dict:
+    rows = storage.query_alert_groups(state=state, severity=severity_level,
+                                      instance=_inst(instance) or "default", limit=100_000)
+    rows = window_filter(rows, since, "active_at")
+    return page([_group_dto(g) for g in rows], limit, offset)
+
+
+def _group_dto(g) -> dict:
+    return {
+        "alert_rule": g["alert_rule"],
+        "src_ip": g["src_ip"],
+        "title": g["title"],
+        "severity": g["severity"],
+        "state": g["state"],
+        "states": g["states"],
+        "alert_count": g["alert_count"],
+        "sessions": g["sessions"],
+        "first_seen": g["first_seen"],
+        "last_seen": g["last_seen"],
+        # set for a one-alert group: open it as that alert
+        "alert_id": g["alert_key"],
+        "scope": g["instance"],
+    }
 
 
 def alert_counts(instance=None) -> dict:

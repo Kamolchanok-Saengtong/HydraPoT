@@ -3,7 +3,7 @@
 import os
 import sqlite3
 
-from .schema import SCHEMA
+from .schema import ADDED_COLUMNS, AFTER_COLUMNS, SCHEMA
 
 
 # Repo root, two levels up from core/storage/ -- the wrong value starts a
@@ -47,8 +47,22 @@ def connect(path: str = DB_PATH) -> sqlite3.Connection:
     conn.execute("PRAGMA synchronous=NORMAL")   # WAL-safe, much faster commits
     if path not in _initialised:
         conn.executescript(SCHEMA)
+        _add_columns(conn)
         _initialised.add(path)
     return conn
+
+
+def _add_columns(conn) -> None:
+    for table, column, kind in ADDED_COLUMNS:
+        have = {r["name"] for r in conn.execute(f'PRAGMA table_info("{table}")')}
+        if column not in have:
+            try:
+                conn.execute(f'ALTER TABLE "{table}" ADD COLUMN "{column}" {kind}')
+            except sqlite3.OperationalError as e:
+                # Another process added it between the PRAGMA and the ALTER.
+                if "duplicate column" not in str(e):
+                    raise
+    conn.executescript(AFTER_COLUMNS)
 
 
 def init_db(path: str = DB_PATH):
@@ -56,6 +70,7 @@ def init_db(path: str = DB_PATH):
     from core import storage as _db
     with _db.connect(path) as conn:
         conn.executescript(SCHEMA)
+        _add_columns(conn)
 
 
 def _deny_attach(action, arg1, arg2, db_name, trigger):

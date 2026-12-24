@@ -200,6 +200,18 @@ def det_rel(detection: dict) -> dict:
     return detection.get("relationship") or {}
 
 
+def _single_source(rel: dict):
+    """The one address behind a relationship, or None when there are several.
+
+    Alerts are grouped per (rule, source) for the analyst. Several sources is a
+    different finding -- shared tooling -- and must not fold into one of them.
+    """
+    if rel.get("link_type") == "same_source_address" and rel.get("link_value"):
+        return rel["link_value"]
+    ips = rel.get("src_ips") or []
+    return ips[0] if len(ips) == 1 else None
+
+
 # ── persistence ─────────────────────────────────────────────────────────────
 
 def raise_alerts(detect_result: dict, instance: str = "default",
@@ -238,6 +250,7 @@ def raise_alerts(detect_result: dict, instance: str = "default",
             "distinct_sources": rel.get("distinct_sources"),
             "first_seen": rel.get("first_seen"),
             "last_seen": rel.get("last_seen"),
+            "src_ip": _single_source(rel),
         }
         outcome = storage.upsert_alert(record, **kw)
         record["matched_rules"] = fired

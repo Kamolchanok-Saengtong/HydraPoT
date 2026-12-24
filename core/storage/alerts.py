@@ -44,8 +44,8 @@ def upsert_alert(alert: dict, path: str = DB_PATH) -> str:
             INSERT INTO alerts (instance, alert_key, alert_rule, detection_rule,
                                 link_type, link_value, title, severity,
                                 member_count, distinct_sources, first_seen,
-                                last_seen, created_at, updated_at, state)
-            VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,'new')
+                                last_seen, created_at, updated_at, state, src_ip)
+            VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,'new',?)
             ON CONFLICT(instance, alert_key) DO UPDATE SET
                 alert_rule       = excluded.alert_rule,
                 detection_rule   = excluded.detection_rule,
@@ -53,6 +53,7 @@ def upsert_alert(alert: dict, path: str = DB_PATH) -> str:
                 severity         = excluded.severity,
                 member_count     = excluded.member_count,
                 distinct_sources = excluded.distinct_sources,
+                src_ip           = excluded.src_ip,
                 -- COALESCE guards: SQLite's scalar MIN/MAX return NULL if
                 -- ANY argument is NULL, so min(NULL, '2019-08-05') is NULL --
                 -- a refresh would erase a timestamp it was meant to widen.
@@ -66,7 +67,8 @@ def upsert_alert(alert: dict, path: str = DB_PATH) -> str:
              alert.get("detection_rule"), alert.get("link_type"),
              alert.get("link_value"), alert.get("title"), alert.get("severity"),
              alert.get("member_count"), alert.get("distinct_sources"),
-             alert.get("first_seen"), alert.get("last_seen"), now, now))
+             alert.get("first_seen"), alert.get("last_seen"), now, now,
+             alert.get("src_ip")))
     return "updated" if existed else "inserted"
 
 
@@ -80,6 +82,37 @@ def set_alert_state(alert_key: str, state: str, instance: str = "default",
     closed_at, and reopening (back to "new") CLEARS both, so a reopened alert
     does not carry a stale "closed 3 days ago" beside an open state.
     """
+    sets, args = _state_sets(state, by, note)
+    args += [instance, alert_key]
+    with _db.connect(path) as conn:
+        cur = conn.execute(
+            f"UPDATE alerts SET {', '.join(sets)} "
+            f"WHERE instance = ? AND alert_key = ?", args)
+        return cur.rowcount > 0
+
+
+def set_group_state(alert_rule: str, src_ip: str, state: str,
+                    instance: str = "default", by: str = None, note: str = None,
+                    only_state: str = None, path: str = DB_PATH) -> int:
+    """Move every alert one source raised under one rule at once. -> rows changed.
+
+    A bot that varies its commands raises a new alert per session; triaging
+    thousands of them one by one is not triage. only_state limits it to the
+    members in that state, so "acknowledge" does not reopen closed ones.
+    """
+    sets, args = _state_sets(state, by, note)
+    where, wargs = ["instance = ?", "alert_rule = ?", "src_ip = ?", "state != ?"], \
+        [instance, alert_rule, src_ip, state]
+    if only_state:
+        where.append("state = ?")
+        wargs.append(only_state)
+    with _db.connect(path) as conn:
+        cur = conn.execute(f"UPDATE alerts SET {', '.join(sets)} WHERE {' AND '.join(where)}",
+                           args + wargs)
+        return cur.rowcount
+
+
+def _state_sets(state, by, note):
     if state not in ALERT_STATES:
         raise ValueError(f"state must be one of {list(ALERT_STATES)}, got {state!r}")
     now = _now_iso()
@@ -97,12 +130,7 @@ def set_alert_state(alert_key: str, state: str, instance: str = "default",
     if note is not None:
         sets.append("note = ?")
         args.append(note)
-    args += [instance, alert_key]
-    with _db.connect(path) as conn:
-        cur = conn.execute(
-            f"UPDATE alerts SET {', '.join(sets)} "
-            f"WHERE instance = ? AND alert_key = ?", args)
-        return cur.rowcount > 0
+    return sets, args
 
 
 def mark_alert_routed(alert_key: str, instance: str = "default",
@@ -118,9 +146,17 @@ def mark_alert_routed(alert_key: str, instance: str = "default",
 
 
 def query_alerts(state=None, severity=None, instance=None, unrouted_only=False,
-                 limit: int = 500, path: str = DB_PATH) -> list:
-    """Alerts, newest activity first. Every filter is optional."""
+                 limit: int = 500, alert_rule=None, src_ip=None,
+                 path: str = DB_PATH) -> list:
+    """Alerts, newest activity first. Every filter is optional; alert_rule and
+    src_ip together are one group's members."""
     where, args = [], []
+    if alert_rule:
+        where.append("alert_rule = ?")
+        args.append(alert_rule)
+    if src_ip:
+        where.append("src_ip = ?")
+        args.append(src_ip)
     if state:
         where.append("state = ?")
         args.append(state)
@@ -161,3 +197,64 @@ def alert_counts(instance=None, path: str = DB_PATH) -> dict:
     sql += " GROUP BY state"
     with _db.connect(path) as conn:
         return {r["state"]: r["n"] for r in conn.execute(sql, args)}
+
+
+# Worst first. Unrated sorts below every rated level, as on the summary page.
+_SEV_ORDER = ("critical", "high", "medium", "low", "info")
+_SEV_RANK_SQL = "CASE severity " + " ".join(
+    f"WHEN '{s}' THEN {i}" for i, s in enumerate(_SEV_ORDER)) + f" ELSE {len(_SEV_ORDER)} END"
+
+
+def query_alert_groups(state=None, severity=None, instance=None, since_ts=None,
+                       limit: int = 500, path: str = DB_PATH) -> list:
+    """Alerts folded per (rule, source), newest activity first.
+
+    One source behind one rule is one incident however many alerts it raised:
+    a bot that varies its commands makes a new correlation key every session.
+    An alert with several sources (src_ip NULL) stays a group of its own.
+    Filters apply to the members, so the open tab counts only open members.
+    """
+    where, args = [], []
+    if state:
+        where.append("state = ?")
+        args.append(state)
+    if severity:
+        where.append("severity = ?")
+        args.append(severity)
+    if instance and instance != "all":
+        where.append("instance = ?")
+        args.append(instance)
+    if since_ts:
+        where.append("COALESCE(last_seen, updated_at) >= ?")
+        args.append(since_ts)
+    sql = f"""
+        SELECT instance, alert_rule, src_ip,
+               COUNT(*)                                  AS alert_count,
+               MIN({_SEV_RANK_SQL})                      AS sev_rank,
+               SUM(COALESCE(member_count, 0))            AS sessions,
+               MIN(first_seen)                           AS first_seen,
+               MAX(last_seen)                            AS last_seen,
+               MAX(COALESCE(last_seen, updated_at))      AS active_at,
+               SUM(state = 'new')                        AS n_new,
+               SUM(state = 'acknowledged')               AS n_acknowledged,
+               SUM(state = 'closed')                     AS n_closed,
+               MAX(title)                                AS title,
+               MAX(alert_key)                            AS any_key
+        FROM alerts {"WHERE " + " AND ".join(where) if where else ""}
+        GROUP BY instance, alert_rule, COALESCE(src_ip, 'key:' || alert_key)
+        ORDER BY active_at DESC LIMIT ?"""
+    args.append(limit)
+    out = []
+    with _db.connect(path) as conn:
+        for r in conn.execute(sql, args):
+            g = dict(r)
+            rank = g.pop("sev_rank")
+            g["severity"] = _SEV_ORDER[rank] if rank < len(_SEV_ORDER) else None
+            g["states"] = {s: g.pop(f"n_{s}") for s in ALERT_STATES}
+            # The group's state is its most urgent member's.
+            g["state"] = next(s for s in ALERT_STATES if g["states"][s]) if g["alert_count"] else None
+            # A one-alert group is that alert; its key is what the detail view opens.
+            key = g.pop("any_key")
+            g["alert_key"] = key if g["alert_count"] == 1 else None
+            out.append(g)
+    return out
