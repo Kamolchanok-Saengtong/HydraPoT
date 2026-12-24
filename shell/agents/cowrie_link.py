@@ -104,6 +104,7 @@ class CowrieLink:
         self.cowrie_ckpt = 0    # last delta version Cowrie is synced to
         self._history = []      # typed lines not yet in Cowrie's .bash_history
         self._synced_gen = 0    # cowrie.generation we synced against
+        self._pending = []      # syncs made before a lazy Cowrie logged in
         self.tracker = None     # set by session.py; source of state + deltas
 
     @property
@@ -175,6 +176,14 @@ class CowrieLink:
         """
         if not self.available or not self.sync_state:
             return
+        # A lazy Cowrie logs in here, just before the command that needs it, and
+        # first gets what was synced while it was not connected.
+        if not getattr(self.cowrie, "connected", True):
+            if not self.cowrie.ensure():
+                return
+        pending, self._pending = self._pending, []
+        for cmd in pending:
+            self.sync(cmd)
         self._flush_history()
         if self.tracker is None:
             return
@@ -238,6 +247,10 @@ class CowrieLink:
         never the session.
         """
         if not self.sync_state:
+            return
+        if not getattr(self.cowrie, "connected", True):
+            self._pending.append(cmd)       # replayed by catch_up() once Cowrie is needed
+            del self._pending[:-2000]
             return
         try:
             self.cowrie.send(cmd)

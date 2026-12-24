@@ -368,38 +368,36 @@ def main():
         except Exception as e:
             print(f"[HydraPot] retention FAILED ({type(e).__name__}: {e}) — continuing")
 
+    def _cowrie_login_failed(e):
+        # Raised at the first command that needs Cowrie, inside a live session: say
+        # why loudly, and never let it reach the attacker. CowrieAgent then reports
+        # itself unavailable, so its commands fall back to a model.
+        print("=" * 72)
+        print(f"[HydraPot] ⚠  COWRIE BACKEND LOGIN FAILED as "
+              f"'{config.agents.cowrie.username}:{config.agents.cowrie.password}'")
+        print(f"[HydraPot] ⚠  {type(e).__name__}: {e}")
+        print(f"[HydraPot] ⚠  Fix: make config.yaml agents.cowrie creds match "
+              f"Cowrie's userdb (Cowrie's default is root/admin).")
+        print(f"[HydraPot] ⚠  Session continues WITHOUT Cowrie — cowrie-routed "
+              f"commands will be degraded, but the attacker is not disconnected.")
+        print("=" * 72)
+
     def _make_cowrie():
+        # Lazy: the login to Cowrie happens on the first command that needs it, so a
+        # session answered from state alone never holds a Cowrie connection.
         c = CowrieAgent(
             host     = config.agents.cowrie.host,
             port     = config.agents.cowrie.port,
             username = config.agents.cowrie.username,
             password = config.agents.cowrie.password,
+            lazy     = True,
+            on_connect_error = _cowrie_login_failed,
         )
-        # Cowrie backend login can fail — most often the config creds don't match
-        # Cowrie's userdb (e.g. the username was changed to one Cowrie doesn't know).
-        # We must NOT let that exception propagate: it is raised at session setup,
-        # so an uncaught failure kills the attacker's whole session with a bare
-        # "connection closed by remote host" and no hint why. Instead: print a loud,
-        # clear diagnostic and return the agent UNCONNECTED. CowrieAgent.send()
-        # returns ("","") on a dead/None shell, so cowrie-routed commands degrade
-        # quietly while the session (and the LLM paths) keep working.
         # Disabled in config.yaml means unused: no login, no per-session warning
         # banner. `available` stays False, so every Cowrie call degrades to a model.
         if not config.agents.cowrie.enabled:
             c.available = False
-            return c
-        try:
-            c._connect()
-        except Exception as e:
-            print("=" * 72)
-            print(f"[HydraPot] ⚠  COWRIE BACKEND LOGIN FAILED as "
-                  f"'{config.agents.cowrie.username}:{config.agents.cowrie.password}'")
-            print(f"[HydraPot] ⚠  {type(e).__name__}: {e}")
-            print(f"[HydraPot] ⚠  Fix: make config.yaml agents.cowrie creds match "
-                  f"Cowrie's userdb (Cowrie's default is root/admin).")
-            print(f"[HydraPot] ⚠  Session continues WITHOUT Cowrie — cowrie-routed "
-                  f"commands will be degraded, but the attacker is not disconnected.")
-            print("=" * 72)
+            c.lazy = False
         return c
 
     # Headless analysis loop. Started only when at least one notification

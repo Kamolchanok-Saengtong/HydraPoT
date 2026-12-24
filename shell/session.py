@@ -231,6 +231,7 @@ def make_command_handler(cowrie: CowrieAgent, config, ondevice=None, cloud=None,
         """Does Cowrie know this directory? `cd X && pwd` prints the new path
         only when the cd worked, so its output is the test."""
         try:
+            link.catch_up()             # a lazy Cowrie logs in with what was synced so far
             out, _ = cowrie.send(f"cd {path} && pwd")
         except Exception:
             return False

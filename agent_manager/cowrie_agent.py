@@ -37,7 +37,8 @@ class CowrieAgent:
     SLOW_DELAYS = {'wget': 0.8, 'curl': 0.3, 'masscan': 0.4, 'apt': 0.3, 'apt-get': 0.3}
     INTERACTIVE_TIMEOUT = 10.0   # safety hard-stop for interactive cmds
     CONNECT_TIMEOUT = 10.0       # bound the initial handshake if Cowrie is dead/unreachable
-    def __init__(self, host="127.0.0.1", port=2222, username="root", password="root"):
+    def __init__(self, host="127.0.0.1", port=2222, username="root", password="root",
+                 lazy=False, on_connect_error=None):
         self.host     = host
         self.port     = port
         self.username = username
@@ -54,6 +55,28 @@ class CowrieAgent:
         self.available = True
         # Bumped on every (re)connect so state mirrors can detect a fresh shell
         self.generation = 0
+        # lazy: log in on the first command that needs Cowrie, not at the attacker's
+        # login. One login per session capped the honeypot near 100 attackers at
+        # once, though most sessions never reach Cowrie at all.
+        self.lazy = lazy
+        self.on_connect_error = on_connect_error
+        self._lazy_failed = False
+
+    @property
+    def connected(self) -> bool:
+        return self.shell is not None
+
+    def ensure(self) -> bool:
+        """Log in now if this agent is lazy and has not yet. True when a shell is up."""
+        if self.shell is None and self.lazy and not self._lazy_failed:
+            try:
+                self._connect()
+            except Exception as e:
+                self._lazy_failed = True       # once: every command must not retry the login
+                self.available = False
+                if self.on_connect_error:
+                    self.on_connect_error(e)
+        return self.shell is not None
 
     # ── connection ───────────────────────────────────────────────────────────
     def _connect(self):
@@ -73,10 +96,16 @@ class CowrieAgent:
         
         # term='dumb' tells cowrie not to emit colors / cursor codes
         self.shell = self.client.invoke_shell(term='dumb')
-        time.sleep(0.5)
-        banner = ""
-        if self.shell.recv_ready():
-            banner = self.shell.recv(9999).decode(errors='ignore')
+        # Read until the prompt arrives instead of sleeping a fixed 0.5 s: the login
+        # now happens on the attacker's first Cowrie command, so that wait was theirs.
+        banner, end = "", time.monotonic() + 2.0
+        while time.monotonic() < end:
+            if self.shell.recv_ready():
+                banner += self.shell.recv(9999).decode(errors='ignore')
+                if strip_ansi(banner).rstrip().endswith(("#", "$")):
+                    break
+            else:
+                time.sleep(0.01)
         # last non-empty line of the banner is the initial prompt
         cleaned_lines = [l for l in strip_ansi(banner).split('\n') if l.strip()]
         if cleaned_lines:
@@ -89,6 +118,7 @@ class CowrieAgent:
 
     def send(self, cmd: str) -> tuple[str, str]:
         """Instant commands. Returns full (output, prompt)."""
+        self.ensure()
         try:
             if self.shell.recv_ready():
                 self.shell.recv(9999)
@@ -135,6 +165,7 @@ class CowrieAgent:
     def send_streaming(self, cmd: str, write_fn: Callable[[str], None],
                        delay: Optional[float] = None) -> tuple[str, str]:
         """Slow commands (wget, curl, masscan). Streams line-by-line."""
+        self.ensure()
         if not self.shell:
             self.available = False
             return "", ""
@@ -170,6 +201,7 @@ class CowrieAgent:
         read_fn()       — non-blocking poll for attacker input; returns
                           string or None.
         """
+        self.ensure()
         try:
             if self.shell.recv_ready():
                 self.shell.recv(9999)
