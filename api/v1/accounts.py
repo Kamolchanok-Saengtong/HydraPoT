@@ -49,10 +49,15 @@ def list_accounts(request: Request):
     out_invites = []
     for name, expires, uses, created, sealed, label in invites:
         # Only an admin may see a link: it is the credential that makes an account.
-        token = auth.open_link(sealed) if admin else None
+        token = auth.open_link(sealed)
         out_invites.append({"id": created, "for": None if name in ("", auth.OPEN_INVITE) else name,
                             "label": label, "uses_left": uses, "expires": expires,
                             "link": base + token if token else None})
+    # Who else has an account, and when they were last on, is the admin's to see.
+    # An invited operator sees only their own account.
+    if not admin:
+        users = [u for u in users if u[0] == me]
+        out_invites = []
     return {
         "me": me, "admin": admin, "now": now,
         "users": [{"username": u, "role": role, "created": created, "you": u == me,

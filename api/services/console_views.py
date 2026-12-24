@@ -21,7 +21,7 @@ from core import storage
 _PRESET = {"15m": "15m", "1h": "1h", "24h": "24h", "7d": "7d", "all": "ALL"}
 
 # Secret columns in the access DB -- masked in query results, never sent raw.
-_DB_MASK = {"password_hash", "token_hash", "value", "session_secret"}
+_DB_MASK = {"password_hash", "token_hash", "value", "session_secret", "link_token"}
 _MASK = "•" * 8
 
 
@@ -167,26 +167,32 @@ def top_credentials(instance=None, limit=8):
 
 # ─── database explorer (schema + read-only SQL) ──────────────────────────────
 
-def _explorer_dbs():
-    """The two databases the explorer browses: (key, path, label)."""
+def _explorer_dbs(admin: bool = False):
+    """The databases the explorer browses: (key, path, label).
+
+    The access DB (accounts, who signed in from where, invites) is the admin's
+    alone: an invited operator reads attack data, not the other operators.
+    """
     from hydrasentinel import auth
-    return [("capture", storage.DB_PATH, "Capture data"),
-            ("login", auth.session_db_path(), "Dashboard access")]
+    dbs = [("capture", storage.DB_PATH, "Capture data")]
+    if admin:
+        dbs.append(("login", auth.session_db_path(), "Dashboard access"))
+    return dbs
 
 
-def _explorer_path(db):
-    for key, path, _label in _explorer_dbs():
+def _explorer_path(db, admin=False):
+    for key, path, _label in _explorer_dbs(admin):
         if key == db:
             return path
-    return storage.DB_PATH
+    return None
 
 
-def db_schema():
+def db_schema(admin: bool = False):
     """Tables + columns for BOTH databases the explorer browses: the capture DB
     and the dashboard access DB (operator accounts/sessions), like the Dash
     explorer. Returns [{db, file, label, tables:[{table, columns}]}]."""
     out = []
-    for key, path, label in _explorer_dbs():
+    for key, path, label in _explorer_dbs(admin):
         tables = []
         try:
             for t in storage.list_tables(path=path):
@@ -245,12 +251,14 @@ def _validate_select(sql, tables):
     return None
 
 
-def run_query(sql, db="capture"):
+def run_query(sql, db="capture", admin=False):
     """The Database page's grid/console. A single SELECT only (validated), run
     on a mode=ro connection with ATTACH blocked. For the access DB, secret
     columns are masked before anything leaves here. Returns {columns, rows} or
     {columns:[], rows:[], error}."""
-    path = _explorer_path(db)
+    path = _explorer_path(db, admin)
+    if path is None:
+        return {"columns": [], "rows": [], "error": f"no database '{db}' to query"}
     tables = [t["name"] for t in storage.list_tables(path=path)]
     err = _validate_select(sql, tables)
     if err:

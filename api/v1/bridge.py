@@ -9,7 +9,7 @@ api.services.console_views, return it. All the shaping, SQL validation and
 secret masking live in that service -- see it for how each view is built and why
 it matches what the Dash app shows.
 """
-from fastapi import APIRouter, Query
+from fastapi import APIRouter, Query, Request
 
 from api.services import console_views as cv
 from api.v1.params import SINCE, INSTANCE, LIMIT
@@ -49,17 +49,24 @@ def auth_top(instance: str = INSTANCE, limit: int = 8):
     return cv.top_credentials(instance, limit)
 
 
+def _is_admin(request: Request) -> bool:
+    """A signed-in admin. An API key has no operator behind it, so it is not one."""
+    from hydrasentinel import auth
+    me = auth.read_session(request.cookies.get(auth.COOKIE, "")).get("username", "")
+    return bool(me) and auth.is_admin(me)
+
+
 @router.get("/schema", summary="Database schema", tags=["console"])
-def schema():
-    return cv.db_schema()
+def schema(request: Request):
+    return cv.db_schema(admin=_is_admin(request))
 
 
 @router.get("/query", summary="Read-only SQL", tags=["console"])
-def query(sql: str = Query(..., description="A single read-only SELECT. Parsed "
+def query(request: Request, sql: str = Query(..., description="A single read-only SELECT. Parsed "
                                             "and run mode=ro; writes/multi-stmt "
                                             "rejected."),
-          db: str = Query("capture", description="capture | login")):
-    return cv.run_query(sql, db)
+          db: str = Query("capture", description="capture | login (admin only)")):
+    return cv.run_query(sql, db, admin=_is_admin(request))
 
 
 @router.get("/threats/stix", summary="STIX 2.1 bundle of IOCs", tags=["console"])
