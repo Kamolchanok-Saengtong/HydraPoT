@@ -412,8 +412,9 @@ def create_invite(username, hours: float = 24.0, uses: int = None) -> str:
     (default 10, at most 100). An open link lets anyone who receives it create
     an operator account, so it is capped in both uses and time.
 
-    A new invite for the same name replaces the old one; there is one open
-    link at a time, and a new one replaces it.
+    A new invite for the same name replaces the old one. Open links do not
+    replace each other: each is usually for a different person, and a new one
+    must not break the link already sent to someone else.
     """
     open_link = username is None
     if open_link:
@@ -424,8 +425,11 @@ def create_invite(username, hours: float = 24.0, uses: int = None) -> str:
     token = secrets.token_urlsafe(32)
     now = time.time()
     with _store() as conn:
-        conn.execute("DELETE FROM invites WHERE username=? OR expires<? OR uses_left<=0",
-                     ("" if open_link else username, now))
+        if open_link:
+            conn.execute("DELETE FROM invites WHERE expires<? OR uses_left<=0", (now,))
+        else:
+            conn.execute("DELETE FROM invites WHERE username=? OR expires<? OR uses_left<=0",
+                         (username, now))
         conn.execute("INSERT INTO invites (token_hash, username, created, expires, "
                      "uses_left, link_token) VALUES (?,?,?,?,?,?)",
                      (_token_hash(token), "" if open_link else username, now,

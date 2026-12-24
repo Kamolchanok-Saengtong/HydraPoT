@@ -17,12 +17,12 @@ export function AccountsPanel() {
   const q = useQuery({ queryKey: ["accounts"], queryFn: api.accounts, refetchInterval: 60_000 });
   const qc = useQueryClient();
   const done = () => qc.invalidateQueries({ queryKey: ["accounts"] });
-  const [name, setName] = useState("");
-  const [open, setOpen] = useState(false);
+  const [several, setSeveral] = useState(false);
   const [made, setMade] = useState<string | null>(null);
   const [copied, setCopied] = useState<string | null>(null);
-  const invite = useMutation({ mutationFn: () => api.invite(open ? null : name.trim() || null, open ? 10 : 1),
-    onSuccess: (r) => { setMade(r.link); setName(""); done(); } });
+  // The person invited picks their own username and password on the link.
+  const invite = useMutation({ mutationFn: () => api.invite(null, several ? 10 : 1),
+    onSuccess: (r) => { setMade(r.link); done(); } });
   const revoke = useMutation({ mutationFn: api.revokeInvite, onSuccess: done });
   const label = useMutation({ mutationFn: ({ id, l }: { id: number; l: string }) => api.labelInvite(id, l), onSuccess: done });
   const remove = useMutation({ mutationFn: api.deleteAccount, onSuccess: done });
@@ -43,12 +43,13 @@ export function AccountsPanel() {
             <section className="panel panel-strong">
               <div className="panel-head"><h2>Invite an operator</h2><span className="aside">the link is the credential: send it privately</span></div>
               <form className="row" onSubmit={(e) => { e.preventDefault(); invite.mutate(); }}>
-                <input className="input" style={{ width: 240 }} placeholder={open ? "anyone with the link picks a name" : "their username, e.g. night-shift"}
-                  value={name} onChange={(e) => setName(e.target.value)} disabled={open} aria-label="Username for the invite" />
+                <span className="muted small" style={{ maxWidth: "52ch" }}>
+                  Whoever opens the link chooses their own username and password. It works for 24 hours.
+                </span>
                 <label className="row small" style={{ gap: 6, fontWeight: 600 }}>
-                  <input type="checkbox" checked={open} onChange={(e) => setOpen(e.target.checked)} /> Open link (up to 10 people, 24 h)
+                  <input type="checkbox" checked={several} onChange={(e) => setSeveral(e.target.checked)} /> Up to 10 people can use it
                 </label>
-                <button className="btn" type="submit" disabled={invite.isPending || (!open && !name.trim())} style={{ marginLeft: "auto" }}>Create invite</button>
+                <button className="btn" type="submit" disabled={invite.isPending} style={{ marginLeft: "auto" }}>Create invite link</button>
               </form>
               {made && (
                 <div className="note row" style={{ marginTop: 12, justifyContent: "space-between" }}>
