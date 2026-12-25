@@ -28,6 +28,8 @@ class ModelCalls:
         self.session_id = session_id
         self.link = None
         self.handle = None
+        self.cloud = None       # the cloud agent: its calls are counted against the budget
+        self.budget = None
 
         # ── prompt-injection guardrail ──────────────────────────────────────
         # Built once per session. See guardrail/ and config_loader.GuardrailCfg.
@@ -92,6 +94,8 @@ class ModelCalls:
             return ""
 
         def _once():
+            if self.budget is not None and agent_obj is self.cloud:
+                self.budget.spend()         # counted before the call: a failed one may still bill
             if self.capture_cost and record_usage:
                 text, usage = agent_obj.send_with_usage(system_prompt, user_prompt)
                 self.handle.last_usage = usage

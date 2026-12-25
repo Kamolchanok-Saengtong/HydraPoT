@@ -254,6 +254,11 @@ class CloudCfg:
     base_url: Optional[str] = None          # ← add this
     temperature: float = 0.3
     max_tokens: int = 512
+    # Attackers decide how many cloud calls you pay for. Past either limit the
+    # local model or Cowrie answers instead, which the attacker cannot tell.
+    # 0 = no limit.
+    daily_call_limit: int = 1000            # all sessions, last 24 hours
+    session_call_limit: int = 60            # one SSH session
 
 @dataclass
 class AIAssistantCfg:

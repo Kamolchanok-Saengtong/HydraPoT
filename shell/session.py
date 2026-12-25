@@ -64,6 +64,7 @@ from shell.agents.needs_model import Routing
 from shell.commands.execution import Executor
 from shell.agents.gate import Gate
 from shell.agents.model_call import ModelCalls
+from shell.agents.budget import CloudBudget
 from shell.commands import compound
 from shell.commands import pipeline
 from shell.commands.expansion import expand_for_cowrie
@@ -176,6 +177,10 @@ def make_command_handler(cowrie: CowrieAgent, config, ondevice=None, cloud=None,
     # Every model call goes through here: the guardrail's validator and detector.
     models = ModelCalls(config, capture_cost=capture_cost, gate=gate, register=register,
                         src_ip=src_ip, session_id=SESSION_ID)
+    ccfg = config.agents.cloud
+    budget = CloudBudget(getattr(ccfg, "daily_call_limit", 0), getattr(ccfg, "session_call_limit", 0),
+                         instance=INSTANCE)
+    models.cloud, models.budget = cloud, budget
 
     _READERS = ("cat", "head", "tail", "grep", "stat", "wc", "du", "ls", "less", "more")
 
@@ -254,6 +259,8 @@ def make_command_handler(cowrie: CowrieAgent, config, ondevice=None, cloud=None,
         if ondevice is None and cloud is None:
             return "", "on_device"
         if ondevice is None:            # on_device disabled: the cloud model covers
+            if not budget.allows():
+                return "", "cowrie"     # nobody could answer; the cloud model was not asked
             sys_p, usr_p = prompt_manager.build_cloud_prompt(cmd_text)
             return models.send(cloud, sys_p, usr_p, record_usage=False), "cloud"
         sys_p, usr_p = prompt_manager.build_prompt(cmd_text)
@@ -723,6 +730,13 @@ def make_command_handler(cowrie: CowrieAgent, config, ondevice=None, cloud=None,
         # common shapes; the rest go to a model (and the gate), never to Cowrie.
         if actual_base == "find" and agent == "cowrie":
             agent, needs_llm = "on_device", True
+
+        # Out of cloud budget: answered as if the cloud model were off.
+        if agent == "cloud" and t.force is None and not budget.allows():
+            if ondevice is not None:
+                agent, needs_llm = "on_device", True
+            else:
+                agent, needs_llm = "cowrie", False
 
         return agent, needs_llm
 

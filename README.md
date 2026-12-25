@@ -129,6 +129,7 @@ Everything lives in `config.yaml`. `hp --init` writes it; you can also edit it b
 | `agents.on_device.model` / `gguf_file` | Hugging Face repo and weight file | `unsloth/Qwen3.5-4B-GGUF` |
 | `agents.on_device.mode` | `local`, `ollama` or `remote` | `local` |
 | `agents.cloud.enabled` / `provider` / `model` / `base_url` | The cloud model | `openai` |
+| `agents.cloud.daily_call_limit` / `session_call_limit` | Most cloud calls attackers can cost you per 24 h and per session; past them the local model or Cowrie answers. `0` = no limit | `1000` / `60` |
 | `routing.mode` | `smart_router` (Honey Router) or `user_control` | `smart_router` |
 | `routing.fallback` | Agent used when the chosen one fails | `cowrie` |
 | `logging.fi_threshold` | Lowest score kept as a notable session | `2` |

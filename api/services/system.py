@@ -106,8 +106,20 @@ def health() -> dict:
                 "cowrie_fallback", hours=1, instance=inst),
             "cowrie_fallbacks_24h": storage.counter_total(
                 "cowrie_fallback", hours=24, instance=inst),
+            "cloud_calls_24h": storage.counter_total("cloud_calls", hours=24, instance=inst),
+            "cloud_daily_call_limit": _cloud_daily_limit(),
         },
     }
+
+
+def _cloud_daily_limit():
+    """The configured cap, or None when the cloud model is off. 0 = no limit."""
+    try:
+        from core.config_loader import load_config
+        cloud = load_config().agents.cloud
+        return int(cloud.daily_call_limit) if cloud.enabled else None
+    except Exception:
+        return None
 
 
 def _instance() -> str:

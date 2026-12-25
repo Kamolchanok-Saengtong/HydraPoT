@@ -106,6 +106,9 @@ def _cloud_dict_with_base_url(cl: dict) -> dict:
         "model":       cl.get("model",       "gpt-4o-mini"),
         "temperature": cl.get("temperature", 0.3),
         "max_tokens":  cl.get("max_tokens",  512),
+        # kept through `hp --init`; the attacker-driven bill is capped by default
+        "daily_call_limit":   cl.get("daily_call_limit",   1000),
+        "session_call_limit": cl.get("session_call_limit", 60),
     }
     if "base_url" in cl:
         d["base_url"] = cl["base_url"]

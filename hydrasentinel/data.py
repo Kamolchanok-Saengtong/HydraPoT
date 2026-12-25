@@ -560,8 +560,17 @@ def agent_health():
         cl = cfg.agents.cloud
         keyed = bool(os.environ.get(CLOUD_API_KEY_ENV, ""))
         on = bool(getattr(cl, "enabled", False))
-        rows.append(("Cloud LLM", on and keyed,
-                     "disabled" if not on else getattr(cl, "model", "") if keyed else "no API key"))
+        detail = "disabled" if not on else getattr(cl, "model", "") if keyed else "no API key"
+        ok = on and keyed
+        limit = int(getattr(cl, "daily_call_limit", 0) or 0)
+        if ok and limit:
+            # What attackers have cost today, against the cap that protects the bill
+            used = storage.counter_total("cloud_calls", hours=24,
+                                         instance=getattr(cfg.honeypot, "instance_name", "default"))
+            detail += f" · {used:,}/{limit:,} calls today"
+            if used >= limit:
+                ok, detail = False, f"daily limit reached ({limit:,} calls); local model or Cowrie answers"
+        rows.append(("Cloud LLM", ok, detail))
     except Exception:
         rows.append(("Cloud LLM", False, "unavailable"))
 
