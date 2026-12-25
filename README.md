@@ -124,6 +124,7 @@ Everything lives in `config.yaml`. `hp --init` writes it; you can also edit it b
 | `honeypot.os` | OS the honeypot claims to run | `Ubuntu 22.04 LTS` |
 | `honeypot.host` / `honeypot.port` | Where the SSH server listens | `127.0.0.1` / `2223` |
 | `honeypot.instance_name` | Sensor name in the dashboard | `default` |
+| `honeypot.max_sessions` / `max_sessions_per_source` | Attackers connected at once, in total and from one address, so one bot cannot take every slot. `0` = no limit | `50` / `10` |
 | `agents.cowrie.enabled` / `port` | Use Cowrie, and where it listens | `true` / `2222` |
 | `agents.on_device.enabled` | Use the local model | `true` |
 | `agents.on_device.model` / `gguf_file` | Hugging Face repo and weight file | `unsloth/Qwen3.5-4B-GGUF` |

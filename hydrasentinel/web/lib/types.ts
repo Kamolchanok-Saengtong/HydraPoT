@@ -60,6 +60,7 @@ export interface Overview {
     login_success: number;
     login_failed: number;
     refused_capacity: number;
+    refused_per_source?: number;
     distinct_auth_ips: number;
   };
   activity: { command_count: number; session_count: number; active_sessions: number; distinct_src_ips: number };

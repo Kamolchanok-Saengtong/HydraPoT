@@ -202,6 +202,10 @@ class HoneypotCfg:
     # beyond it is refused at TCP accept, which looks like a busy server
     # rather than a honeypot. 0 disables the cap.
     max_sessions: int = 50
+    # The most connections one source address may hold at once, so a single
+    # bot cannot take every slot and blind the sensor to everyone else.
+    # 0 disables it.
+    max_sessions_per_source: int = 10
     # Longest a command will wait for its turn at the model before giving up
     # and being answered some cheaper way. Stops one slow generation from
     # stalling every other session behind it. 0 waits forever.

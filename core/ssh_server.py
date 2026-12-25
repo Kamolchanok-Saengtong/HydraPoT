@@ -107,6 +107,10 @@ def get_host_key():
 MAX_SESSIONS = 0        # set from config in start_server(); 0 = unlimited
 _active_sessions = 0
 _sessions_lock = threading.Lock()
+# Per source address: one bot opening MAX_SESSIONS connections would otherwise
+# hold every slot, and the sensor would stop seeing anyone else.
+MAX_PER_SOURCE = 0      # 0 = unlimited
+_per_source = {}        # ip -> open connections (operator accounting, not attacker-visible)
 
 
 def _session_slots() -> tuple:
@@ -121,6 +125,7 @@ class HoneypotServer(asyncssh.SSHServer):
         self._peer    = ("?", 0)
         self.username = None
         self._counted = False
+        self._source  = None      # the ip counted in _per_source
 
     def connection_made(self, conn):
         global _active_sessions
@@ -130,6 +135,24 @@ class HoneypotServer(asyncssh.SSHServer):
         # Refuse over the cap BEFORE auth, so a flood costs us a TCP accept
         # and nothing else — no shell, no model queue slot. The attempt is
         # still logged: knowing you were flooded is the point.
+        if MAX_PER_SOURCE:
+            with _sessions_lock:
+                mine = _per_source.get(ip, 0)
+                if mine < MAX_PER_SOURCE:
+                    _per_source[ip] = mine + 1
+                    self._source = ip
+            if self._source is None:
+                print(f"[ssh_server] REFUSED {ip}:{port} — {MAX_PER_SOURCE} connections "
+                      f"from this address already")
+                _append_json(AUTH_LOG_PATH, {
+                    "timestamp": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+                    "src_ip": ip, "src_port": port,
+                    "event": "refused_per_source", "username": None,
+                    "password": None, "auth_type": "tcp_connect",
+                    "instance": INSTANCE_NAME,
+                })
+                conn.abort()
+                return
         if MAX_SESSIONS:
             with _sessions_lock:
                 over = _active_sessions >= MAX_SESSIONS
@@ -139,6 +162,7 @@ class HoneypotServer(asyncssh.SSHServer):
             if over:
                 print(f"[ssh_server] REFUSED {ip}:{port} — at capacity "
                       f"({MAX_SESSIONS} sessions)")
+                self._release_source()
                 _append_json(AUTH_LOG_PATH, {
                     "timestamp": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
                     "src_ip": ip, "src_port": port,
@@ -173,8 +197,20 @@ class HoneypotServer(asyncssh.SSHServer):
             self._counted = False
             with _sessions_lock:
                 _active_sessions = max(0, _active_sessions - 1)
+        self._release_source()
         if exc:
             print(f"[ssh_server] Connection lost: {exc}")
+
+    def _release_source(self):
+        """Give back this address's slot, exactly once."""
+        ip, self._source = self._source, None
+        if ip is not None:
+            with _sessions_lock:
+                left = _per_source.get(ip, 0) - 1
+                if left > 0:
+                    _per_source[ip] = left
+                else:
+                    _per_source.pop(ip, None)
 
     def begin_auth(self, username):           return True
     def password_auth_supported(self):        return True
@@ -622,11 +658,14 @@ def _release_ports():
 
 def start_server(handler_factory, host="127.0.0.1", port=2223,
                  hostname="svr04", os_banner="Ubuntu 12.04 LTS",
-                 max_sessions=0, ssh_version=None):
-    global MAX_SESSIONS
+                 max_sessions=0, ssh_version=None, max_per_source=0):
+    global MAX_SESSIONS, MAX_PER_SOURCE
     MAX_SESSIONS = int(max_sessions or 0)
+    MAX_PER_SOURCE = int(max_per_source or 0)
     if MAX_SESSIONS:
         print(f"[ssh_server] session cap: {MAX_SESSIONS} concurrent")
+    if MAX_PER_SOURCE:
+        print(f"[ssh_server] per-address cap: {MAX_PER_SOURCE} concurrent")
     loop = asyncio.new_event_loop()
     asyncio.set_event_loop(loop)
     # Every session's setup and commands run in to_thread, and nearly all of

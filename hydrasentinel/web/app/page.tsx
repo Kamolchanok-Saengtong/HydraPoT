@@ -503,7 +503,8 @@ function Funnel({ v }: { v: SummaryView }) {
       ))}
       <p className="muted small" style={{ margin: "2px 0 0" }}>
         From {num(f.distinct_auth_ips)} address{f.distinct_auth_ips === 1 ? "" : "es"}
-        {f.refused_capacity ? ` · ${num(f.refused_capacity)} refused at capacity` : ""}.
+        {f.refused_capacity ? ` · ${num(f.refused_capacity)} refused at capacity` : ""}
+        {f.refused_per_source ? ` · ${num(f.refused_per_source)} refused, too many from one address` : ""}.
       </p>
     </div>
   );

@@ -416,6 +416,7 @@ def aggregate_overview(start: str = None, end: str = None, preset: str = None,
         "login_success":    ev.get("login.success", 0),
         "login_failed":     ev.get("login.failed", 0),
         "refused_capacity": ev.get("refused_capacity", 0),
+        "refused_per_source": ev.get("refused_per_source", 0),
         "distinct_auth_ips": len({r.get("src_ip") for r in auth_rows if r.get("src_ip")}),
     }
 
