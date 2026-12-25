@@ -49,11 +49,11 @@ session state, so the attacker sees one consistent machine.
 git clone https://github.com/Kamolchanok-Saengtong/HydraPoT.git
 cd HydraPoT
 python3.10 -m venv .venv && source .venv/bin/activate   # Python 3.10 to 3.13 (3.14 is not supported yet)
-pip install -e ".[local-model]"   # the extra compiles the local GGUF model's runtime
+pip install -e .                  # Cowrie, the cloud model, the dashboard; extras below
 
 hp --init                # 1. answer a few questions; writes config.yaml
 docker-compose up -d cowrie   # 2. start Cowrie only (Compose v2: docker compose up -d cowrie)
-hp --router              # 3. train the router once, then approve a cost setting (skip with Cowrie only, or routing.mode: user_control)
+hp --router              # 3. train the router once (needs ".[router]"), then approve a cost setting (skip with Cowrie only, or routing.mode: user_control)
 hp --run                 # 4. start the honeypot
 (cd hydrasentinel/web && npm ci && npm run build)   # 5. build the dashboard (Node.js 20 or later)
 hp --dashboard-passwd    # 6. make your dashboard login
@@ -152,6 +152,26 @@ Secrets never go in `config.yaml`. Put them in `.env` (or the real environment, 
 ```bash
 cp .env.example .env && $EDITOR .env
 ```
+
+</details>
+
+<details>
+<summary><b>What to install</b></summary>
+
+`pip install -e .` is everything a Cowrie-only or cloud-model sensor needs, including the
+whole prompt-injection guardrail: a few hundred MB, no torch. Add only the parts you use:
+
+| Install | Adds | Size |
+|---|---|---|
+| `pip install -e .` | Cowrie, the cloud model, the dashboard, the guardrail | small |
+| `".[local-model]"` | the local GGUF model (llama.cpp, compiled; see below) | small, needs a C++ toolchain |
+| `".[router]"` | the Honey Router (`routing.mode: smart_router`) | large (torch) |
+| `".[hf-model]"` | a local Hugging Face model that is not a GGUF | large (torch) |
+| `".[nemo]"` | the real NeMo Guardrails engine, as in the paper; without it the detector checks the same patterns with the same verdicts | medium |
+| `".[all]"` | everything | large |
+
+Combine them: `pip install -e ".[local-model,router]"`. `hp --run` names the extra a
+setting needs if it is missing. In Docker: `EXTRAS=router docker compose build`.
 
 </details>
 

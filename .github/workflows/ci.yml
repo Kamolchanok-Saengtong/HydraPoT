@@ -33,15 +33,32 @@ jobs:
         with:
           python-version: "3.10"
 
-      - name: Install everything except the GPU stack
-        run: |
-          pip install tomli
-          pip install $(python .github/workflows/ci_deps.py)
-          pip install -e ".[test]" --no-deps
-          pip install pytest freezegun
+      # The base install, exactly what `pip install -e .` gives a free user: no
+      # torch, no transformers, no NeMo. Anything that needs an extra must skip.
+      - name: Install the base package
+        run: pip install -e ".[test]"
 
       - name: Run the shell tests
         run: python -m pytest tests -q
+
+  router-tests:
+    # The [router] extra: the Honey Router's tests that the base install skips.
+    # CPU torch: the CUDA wheel adds gigabytes and the runner has no GPU.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.10"
+
+      - name: Install the package with the router extra
+        run: |
+          pip install torch --index-url https://download.pytorch.org/whl/cpu
+          pip install -e ".[test,router]"
+
+      - name: Run the router tests
+        run: python -m pytest tests/detection/test_router.py -q
 
   web-build:
     # The Next.js dashboard: types check and the static export builds.
@@ -77,11 +94,8 @@ jobs:
         with:
           python-version: "3.10"
 
-      - name: Install everything except the GPU stack
-        run: |
-          pip install tomli
-          pip install $(python .github/workflows/ci_deps.py)
-          pip install -e . --no-deps
+      - name: Install the base package
+        run: pip install -e .
 
       # The dashboard now requires an operator account and refuses to boot
       # without one. Create a throwaway via the real code path -- no TTY, same
@@ -129,11 +143,8 @@ jobs:
         with:
           python-version: ${{ matrix.python-version }}
 
-      - name: Install everything except the GPU stack
-        run: |
-          pip install tomli
-          pip install $(python .github/workflows/ci_deps.py)
-          pip install -e . --no-deps
+      - name: Install the base package
+        run: pip install -e .
 
       - name: Cowrie only, no model
         run: python .github/workflows/e2e_config.py

@@ -11,26 +11,20 @@ authors         = [
 license = { file = "license" }
 
 # ─── Runtime dependencies ───────────────────────────────────────────────────
+# The base install runs Cowrie, the cloud model, the dashboard and the whole
+# prompt-injection guardrail (its NeMo detector falls back to the same nine
+# patterns without nemoguardrails). The gigabyte packages are extras, so a
+# Cowrie-only sensor does not download torch.
 dependencies = [
     # SSH frontend
     "asyncssh>=2.14",
     "paramiko>=3.0",
 
-    # Guardrail: the NeMo detector arm (guardrail/detector_arm/nemo.py)
-    "nemoguardrails>=0.24",
-
-    # LLM (on-device)
-    "transformers>=4.40",
-    "torch>=2.0",
-    "accelerate>=0.27",
-    # CUDA 4-bit/8-bit quantisation. Linux only: a macOS wheel exists but there
-    # is no CUDA there to quantise on, and the GGUF path never uses it.
-    "bitsandbytes>=0.43; sys_platform == 'linux'",
-    "huggingface_hub>=0.23",
-
-    # LLM (cloud)
+    # LLM (cloud): small, and the guardrail needs no more
     "openai>=1.30",
     "requests>=2.31",
+    # Finds and downloads model files; also read by the wizard and the dashboard status panel
+    "huggingface_hub>=0.23",
 
     # CLI / wizard
     "click>=8.1",
@@ -43,11 +37,9 @@ dependencies = [
     # hp --init edits config.yaml in place; PyYAML would drop its comments
     "ruamel.yaml>=0.18",
 
-    # The Honey Router approval page (honeyrouter/gui.py)
-    "flask>=3.0",
-
     # Dashboard
     "pandas>=2.0",
+    "numpy>=1.24",
     "geoip2>=4.8",
 
     # Dashboard server. [standard] is required for the /ws/events WebSocket —
@@ -63,29 +55,39 @@ dependencies = [
     "python-multipart>=0.0.9",
 
     # Imported inside functions, so a missing one only shows when that path runs
-    "matplotlib>=3.8",
     "psutil>=5.9",
-
-    # Honey Router: its arrays, the action space, and the command embeddings it routes on
-    "numpy>=1.24",
-    "gymnasium>=1.0",
-    "sentence-transformers>=3.0",
 ]
 
-
-
-# ─── Optional: the on-device GGUF responder ─────────────────────────────────
-# llama-cpp-python publishes NO wheels, on any platform -- pip always compiles
-# it, which needs a C++ toolchain (`xcode-select --install` on macOS,
-# build-essential on Debian). Requiring that to install the dashboard made
-# `pip install -e .` fail outright on a Mac, so it is opt-in:
-#
-#     pip install -e .                    dashboard, Cowrie, cloud agent
-#     pip install -e ".[local-model]"     also the local GGUF responder
-#
-# Without it, set agents.on_device.enabled: false in config.yaml.
+# ─── Optional parts ──────────────────────────────────────────────────────────
+#     pip install -e .                    Cowrie, cloud model, dashboard, guardrail
+#     pip install -e ".[local-model]"     + the local GGUF model (compiled: needs a
+#                                           C++ toolchain, xcode-select --install on
+#                                           macOS, build-essential on Debian)
+#     pip install -e ".[router]"          + the Honey Router (routing.mode: smart_router)
+#     pip install -e ".[all]"             everything, as in the paper
 [project.optional-dependencies]
 local-model = ["llama-cpp-python>=0.2.90"]
+# The on-device model as a Hugging Face transformers model rather than a GGUF.
+hf-model = [
+    "transformers>=4.40",
+    "torch>=2.0",
+    "accelerate>=0.27",
+    # CUDA 4-bit/8-bit quantisation. Linux only: a macOS wheel exists but there
+    # is no CUDA there to quantise on, and the GGUF path never uses it.
+    "bitsandbytes>=0.43; sys_platform == 'linux'",
+]
+# Its policy, the command embeddings it routes on, and its approval page.
+router = [
+    "torch>=2.0",
+    "sentence-transformers>=3.0",
+    "gymnasium>=1.0",
+    "flask>=3.0",
+]
+# The real NeMo Guardrails engine behind the detector, to reproduce the paper.
+nemo = ["nemoguardrails>=0.24"]
+# The paper's figures (threat_intel/plot_*.py)
+plots = ["matplotlib>=3.8"]
+all = ["HydraPoT[local-model,hf-model,router,nemo,plots]"]
 # `pip install -e ".[test]"`, then `pytest`. See tests/shell/test_golden.py.
 test = ["pytest>=8.0", "freezegun>=1.4"]
 

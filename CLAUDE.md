@@ -11,7 +11,7 @@ Read `README.md` for the user-facing setup. This file is how the code fits.
 
 ```bash
 python3.10 -m venv .venv && source .venv/bin/activate   # Python 3.10 to 3.13 (3.14 is not supported yet)
-pip install -e ".[local-model]"     # drop [local-model] if you will not run a GGUF model
+pip install -e ".[local-model]"     # base install is Cowrie+cloud+dashboard; extras: local-model, router, hf-model, nemo, all
 cp .env.example .env                 # API keys go here, never in config.yaml
 hp --init                            # wizard -> config.yaml
 docker compose up -d cowrie          # or docker-compose; start Cowrie only

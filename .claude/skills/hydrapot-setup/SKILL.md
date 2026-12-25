@@ -8,8 +8,10 @@ description: Install, configure, start, stop and troubleshoot HydraPoT (hp --ini
 Follow the README quick start. The order matters:
 
 1. `python3.10 -m venv .venv && source .venv/bin/activate` — Python 3.10 or newer.
-2. `pip install -e ".[local-model]"` — `[local-model]` compiles llama-cpp-python for
-   GGUF models; skip it if the on-device agent is off or uses Ollama.
+2. `pip install -e .`, plus only the extras in use: `[local-model]` compiles
+   llama-cpp-python for GGUF models (skip it if the on-device agent is off or uses
+   Ollama); `[router]` for `routing.mode: smart_router`; `[hf-model]` for a non-GGUF
+   local model; `[all]` for everything.
 3. `cp .env.example .env` and fill in only the keys needed:
    `CLOUD_AGENT_API_KEY` (cloud agent), `AI_API_KEY` (dashboard analyst),
    `HYDRAPOT_API_KEY` (locks the REST API; unset means open).
