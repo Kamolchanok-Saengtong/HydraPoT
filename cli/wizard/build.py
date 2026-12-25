@@ -7,6 +7,14 @@ from .os_choice import default_os, kernel_for
 from .ui import _print
 
 
+def _default_routing_mode() -> str:
+    """smart_router needs torch and friends (the [router] extra). Defaulting a base
+    install to it made `hp --run` refuse to start until the user found that out."""
+    import importlib.util
+    have = all(importlib.util.find_spec(m) for m in ("torch", "sentence_transformers", "gymnasium"))
+    return "smart_router" if have else "user_control"
+
+
 # Anchored to this file's own location (repo root), not the process's current
 # working directory — otherwise running `hp --init` from any other directory
 # silently finds no config.yaml and falls back to generic wizard defaults
@@ -232,8 +240,9 @@ def build_config(honeypot: dict, deployment: dict, cowrie: dict,
             "cloud":     cloud,
         },
         "routing": {
-            # a new install routes with the trained Honey Router; an existing choice is kept
-            "mode": existing_mode or "smart_router",
+            # a new install routes with the trained Honey Router when its [router] extra is
+            # installed, else with the FI table; an existing choice is kept
+            "mode": existing_mode or _default_routing_mode(),
             "fallback": existing_fallback or "cowrie",
             "fi_routing": fi_routing,
         },

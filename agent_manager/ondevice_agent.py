@@ -11,7 +11,6 @@ import threading
 import requests    # only used by the optional remote (external-GPU) mode
 
 from agent_manager import ollama_support
-from transformers import AutoModelForCausalLM, AutoTokenizer, BitsAndBytesConfig
 
 from core.config_loader import ONDEVICE_KEY_ENV
 
@@ -206,6 +205,15 @@ class OnDeviceAgent:
 
     def _load_transformers(self, model: str, quantization: str):
         """Load a standard HuggingFace model using transformers."""
+        # Here, not at the top: GGUF, Ollama and remote mode never touch
+        # transformers, and it is the [hf-model] extra, gigabytes with torch.
+        try:
+            from transformers import AutoModelForCausalLM, AutoTokenizer, BitsAndBytesConfig
+        except ImportError as e:
+            print(f"\n[on_device] ✗ '{model}' is a Hugging Face model, which needs {e.name}:")
+            print("      pip install -e '.[hf-model]'")
+            print("  or pick a GGUF model, or switch to Ollama (`hp --init`).")
+            sys.exit(1)
         load_kwargs = {"device_map": "auto"}
         if quantization == "4bit":
             load_kwargs["quantization_config"] = BitsAndBytesConfig(load_in_4bit=True)

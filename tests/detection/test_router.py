@@ -4,7 +4,12 @@ import base64
 import pytest
 
 from core import router
-from honeyrouter import live
+
+try:                                    # the [router] extra; the FI table needs none of it
+    from honeyrouter import live
+except ImportError:
+    live = None
+needs_router = pytest.mark.skipif(live is None, reason="pip install -e '.[router]'")
 
 
 @pytest.fixture
@@ -59,22 +64,26 @@ def smart(table, monkeypatch):
     monkeypatch.setattr(router, "_WARNED", [1])                 # keep the notice out of the output
 
 
+@needs_router
 def test_smart_router_choice_is_used(smart, monkeypatch):
     monkeypatch.setattr(live, "pick", lambda cmd: "cloud")
     assert router.classify("ls", []) == "cloud"
 
 
+@needs_router
 def test_smart_router_never_picks_a_disabled_agent(smart, monkeypatch):
     monkeypatch.setattr(live, "pick", lambda cmd: "cloud")
     monkeypatch.setattr(router, "_AGENTS_ENABLED", {"cowrie": True, "on_device": True, "cloud": False})
     assert router.classify("ls", []) == "on_device"
 
 
+@needs_router
 def test_untrained_router_falls_back_to_the_table(smart, table, monkeypatch):
     monkeypatch.setattr(live, "pick", lambda cmd: None)
     assert router.classify("rm -rf /var/log", []) == table[4]
 
 
+@needs_router
 def test_unapproved_router_reports_why(monkeypatch):
     from honeyrouter import cli
     monkeypatch.setattr(cli, "_read_state", lambda: {})
@@ -84,6 +93,7 @@ def test_unapproved_router_reports_why(monkeypatch):
     assert "no approved router" in live.last_error()
 
 
+@needs_router
 def test_live_router_maps_its_choice_to_an_agent_and_caches_it():
     torch = pytest.importorskip("torch")
 
@@ -107,3 +117,16 @@ def test_live_router_maps_its_choice_to_an_agent_and_caches_it():
     r.I, r.omega, r.c_vec, r._cache = torch.zeros(3), 0.5, torch.zeros(1, 3), {}
     assert r.pick("cat /etc/shadow") == live.AGENTS[2] == "cloud"
     assert r.pick("cat /etc/shadow") == "cloud" and Enc.calls == 1
+
+
+def test_smart_router_without_its_packages_uses_the_table(table, monkeypatch):
+    import builtins
+    real = builtins.__import__
+
+    def no_router(name, *a, **k):
+        if name.startswith("honeyrouter"):
+            raise ModuleNotFoundError("No module named 'gymnasium'", name="gymnasium")
+        return real(name, *a, **k)
+    monkeypatch.setattr(router, "_MODE", "smart_router")
+    monkeypatch.setattr(builtins, "__import__", no_router)
+    assert router.classify("rm -rf /var/log", []) == table[4]

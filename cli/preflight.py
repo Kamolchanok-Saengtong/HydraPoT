@@ -29,7 +29,9 @@ def router_problem(config):
         state = router_cli.status()["state"]
     except ImportError as exc:
         return (f"Honey Router needs its training packages ({exc.name}).\n"
-                f"  Install them, then run `hp --router`.")
+                f"  Install them:\n"
+                f"      pip install -e '.[router]'\n"
+                f"  then run `hp --router`, or use routing.mode: user_control (no training).")
     if state in ROUTER_STEPS:
         return f"{ROUTER_STEPS[state]}\n{ROUTER_FIX}"
     return None            # approved, or stale (trained on older data: still works)
@@ -55,6 +57,10 @@ def local_model_problem(config):
                 f"  It is compiled from source (see README, The local model):\n"
                 f"      pip install -e '.[local-model]'\n"
                 f"  or switch to Ollama (`hp --init`), or turn the on-device model off.")
+    if not _is_gguf(od.model) and importlib.util.find_spec("transformers") is None:
+        return (f"The on-device model '{od.model}' is a Hugging Face model, which needs transformers.\n"
+                f"      pip install -e '.[hf-model]'\n"
+                f"  or pick a GGUF model, or switch to Ollama (`hp --init`), or turn it off.")
     if _is_gguf(od.model):
         ok = _find_gguf_file(od.model, getattr(od, "gguf_file", "") or "") is not None
     else:

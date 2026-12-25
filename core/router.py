@@ -212,12 +212,15 @@ def classify(cmd: str, session_history: list) -> str:
     # table. Untrained/unapproved or broken -> the table below, so the honeypot
     # never goes without a router.
     if _MODE == "smart_router":
-        from honeyrouter import live
-        picked = live.pick(_deobfuscate(cmd))
+        try:
+            from honeyrouter import live
+        except ImportError as e:            # installed without the [router] extra
+            live, why = None, f"its packages are not installed ({e.name}): pip install -e '.[router]'"
+        picked = live.pick(_deobfuscate(cmd)) if live else None
         if picked is None and not _WARNED:
             _WARNED.append(1)
-            print(f"[router] smart_router unavailable, using fi_routing: {live.last_error()}",
-                  file=sys.stderr)
+            print(f"[router] smart_router unavailable, using fi_routing: "
+                  f"{live.last_error() if live else why}", file=sys.stderr)
         if picked is not None:
             return picked if picked in enabled else _strongest(enabled)
 
