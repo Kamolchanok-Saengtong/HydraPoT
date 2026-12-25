@@ -56,7 +56,8 @@ docker compose run --rm dashboard hp --dashboard-passwd    # create the operator
 Build the CPU image with the model runtime, then put the model in the cache volume:
 
 ```bash
-WITH_LOCAL_MODEL=1 docker compose build     # compiles llama-cpp-python (minutes)
+EXTRAS=local-model docker compose build     # compiles llama-cpp-python (minutes)
+# EXTRAS takes any pyproject.toml extras: EXTRAS=local-model,router
 # set agents.on_device.enabled: true, then start as above
 ```
 

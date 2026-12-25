@@ -29,6 +29,7 @@ services:
       dockerfile: docker/Dockerfile
       args:
         WITH_LOCAL_MODEL: ${WITH_LOCAL_MODEL:-0}
+        EXTRAS: ${EXTRAS:-}
     image: hydrapot:latest
     environment:
       SERVICE: honeypot
@@ -57,6 +58,7 @@ services:
       dockerfile: docker/Dockerfile
       args:
         WITH_LOCAL_MODEL: ${WITH_LOCAL_MODEL:-0}
+        EXTRAS: ${EXTRAS:-}
     image: hydrapot:latest
     environment:
       SERVICE: dashboard

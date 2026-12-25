@@ -24,7 +24,9 @@ RUN CMAKE_ARGS="-DGGML_CUDA=on" LIBRARY_PATH=/usr/local/cuda/lib64/stubs \
 # Editable, like the CPU image: config.yaml, data/ and the account DB must
 # resolve under /app where compose mounts them, not inside site-packages.
 COPY . .
-RUN pip install --no-cache-dir -e . --no-deps
+# The full research stack, as this image had before the extras split
+# (llama-cpp-python is already built above, with CUDA).
+RUN pip install --no-cache-dir -e ".[router,hf-model,nemo]"
 
 ENV HF_HOME=/app/data/hf-cache
 ENTRYPOINT ["bash", "docker/entrypoint.sh"]
