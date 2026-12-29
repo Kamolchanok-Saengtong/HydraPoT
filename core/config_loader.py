@@ -779,6 +779,37 @@ def read_raw(path: str = None) -> dict:
     return raw
 
 
+def write_setting(updates: dict) -> str:
+    """Set settings in the operator's own config, keeping its comments: config/local/
+    hydrapot.yaml, made if missing. `updates` is nested, e.g. {"routing": {"mode":
+    "smart_router"}}. -> the file written. (A single config.yaml is edited by its
+    callers line by line, as before.)"""
+    from ruamel.yaml import YAML
+    rt = YAML()
+    rt.preserve_quotes = True
+    rt.width = 4096
+    path = os.path.join(LOCAL_DIR, "hydrapot.yaml")
+    os.makedirs(LOCAL_DIR, exist_ok=True)
+    doc = None
+    if os.path.exists(path):
+        with open(path) as fh:
+            doc = rt.load(fh)
+    if doc is None:
+        from ruamel.yaml.comments import CommentedMap
+        doc = CommentedMap()
+
+    def put(node, new):
+        for k, v in new.items():
+            if isinstance(v, dict) and isinstance(node.get(k), dict):
+                put(node[k], v)
+            else:
+                node[k] = v
+    put(doc, updates)
+    with open(path, "w") as fh:
+        rt.dump(doc, fh)
+    return path
+
+
 def config_stamp(path: str = None) -> tuple:
     """Changes whenever any config file does: for caches that reload on edit."""
     return tuple((f, os.stat(f).st_mtime_ns) for f in config_files(path))

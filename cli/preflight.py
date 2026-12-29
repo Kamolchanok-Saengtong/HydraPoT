@@ -120,7 +120,7 @@ def docker_overrides(config) -> tuple:
     if off and not any(getattr(config.agents, n).enabled for n in ("cowrie", "on_device", "cloud")):
         config.agents.cowrie.enabled = True
         env["HYDRAPOT_AGENTS_ON"] = "cowrie"
-        notes.append("Cowrie on: config.yaml has it off, and no other agent can answer")
+        notes.append("Cowrie on: the config has it off, and no other agent can answer")
     why = router_problem(config)
     if why:
         env["HYDRAPOT_ROUTING_MODE"] = "user_control"

@@ -97,7 +97,8 @@ def soar_status():
     soar, firewall = _soar()
     from core import canary as _canary
     feed_ev, canary_ev, canary_rep = _EVENTS.get("blocklist", []), _canary.hits(), []
-    canary_cfg = _yaml(os.path.join(_ROOT, "config.yaml")).get("canary") or {}
+    from core.config_loader import read_raw
+    canary_cfg = read_raw().get("canary") or {}
     alerts = _alerts()
     hook_rules = _rules_for("channels")
 

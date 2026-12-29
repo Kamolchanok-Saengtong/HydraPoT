@@ -78,8 +78,9 @@ def _init():
 
 def _run(host, port):
     """Start the honeypot server."""
-    if not os.path.exists("config.yaml"):
-        click.echo("❌ No config.yaml found. Run `hp --init` first.")
+    from core.config_loader import config_files
+    if not config_files():
+        click.echo("❌ No config found (config/ or config.yaml). Run `hp --init` first.")
         sys.exit(1)
 
     from core.config_loader import load_config
@@ -484,8 +485,9 @@ def _version():
 
 def _config():
     """Show current configuration."""
-    if not os.path.exists("config.yaml"):
-        click.echo("❌ No config.yaml found. Run `hp --init` first.")
+    from core.config_loader import config_files
+    if not config_files():
+        click.echo("❌ No config found (config/ or config.yaml). Run `hp --init` first.")
         return
 
     from core.config_loader import load_config

@@ -403,6 +403,10 @@ def _use_in_config() -> None:
     """Switch config.yaml to routing.mode: smart_router (line edit, keeps comments)."""
     import re
     path = os.path.join(_ROOT, "config.yaml")
+    if not os.path.exists(path):            # the config/ layout: your own config/local/
+        from core.config_loader import write_setting
+        write_setting({"routing": {"mode": "smart_router"}})
+        return
     try:
         text = open(path, encoding="utf-8").read()
         new = re.sub(r"(?m)^(\s+mode:\s*)user_control\b", r"\1smart_router", text, count=1)

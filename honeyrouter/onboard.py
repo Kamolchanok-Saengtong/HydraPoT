@@ -177,8 +177,13 @@ def _yaml_value(v):
 
 
 def set_config(slot, values, path=None):
-    """Edit agents.<slot> in config.yaml line by line, so comments survive."""
+    """Edit agents.<slot> in config.yaml line by line, so comments survive; in the
+    config/ layout, in config/local/hydrapot.yaml."""
     path = path or os.path.join(_ROOT, "config.yaml")
+    if not os.path.exists(path):
+        from core.config_loader import write_setting
+        write_setting({"agents": {slot: dict(values)}})
+        return
     lines = open(path, encoding="utf-8").read().split("\n")
     start = None
     in_agents = False

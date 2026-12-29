@@ -111,3 +111,15 @@ def test_both_layouts_build_the_same_config(repo):
                    "filesystem:\n  base: cowrie/base/fs.pickle\n  dirs:\n    /srv/www: {uid: 33}\n")
     assert dataclasses.asdict(cl.load_config(str(single))) == dataclasses.asdict(cl.load_config())
     assert cl.read_raw(str(single)) == cl.read_raw()
+
+
+def test_write_setting_goes_to_your_own_config_and_keeps_comments(repo):
+    """The Honey Router's approve and onboarding switch settings this way."""
+    _write(repo / "config/local/hydrapot.yaml", "honeypot:\n  port: 2299    # mine\n")
+    path = cl.write_setting({"routing": {"mode": "smart_router"}, "agents": {"cloud": {"model": "m9"}}})
+    assert path == str(repo / "config/local/hydrapot.yaml")
+    text = open(path).read()
+    assert "# mine" in text
+    c = cl.load_config()
+    assert (c.routing.mode, c.agents.cloud.model, c.honeypot.port) == ("smart_router", "m9", 2299)
+    assert c.agents.cloud.enabled                                 # the rest of cloud from the template

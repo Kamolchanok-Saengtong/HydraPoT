@@ -209,7 +209,7 @@ def _rebuild_machine_if_changed() -> bool:
                 return False
     except OSError:
         pass
-    print("[HydraPot] the machine in config.yaml changed — rebuilding what attackers see")
+    print("[HydraPot] the machine in the config changed — rebuilding what attackers see")
     r = subprocess.run([sys.executable, os.path.join(_HERE, "plugins", "cowrie_fs.py")],
                        capture_output=True, text=True, timeout=300)
     if r.returncode != 0:
@@ -343,7 +343,7 @@ def main(cfg=None):
     # editing config.yaml is enough -- the two cannot drift, and a stopped
     # container does not silently degrade every cowrie-routed command.
     if clean_env_file():
-        print("[HydraPot] removed old port settings from .env (they come from config.yaml)")
+        print("[HydraPot] removed old port settings from .env (they come from the config)")
     try:
         export_proxy_env(config.dashboard)
     except ValueError as e:
@@ -386,7 +386,7 @@ def main(cfg=None):
         print(f"[HydraPot] ⚠  COWRIE BACKEND LOGIN FAILED as "
               f"'{config.agents.cowrie.username}:{config.agents.cowrie.password}'")
         print(f"[HydraPot] ⚠  {type(e).__name__}: {e}")
-        print(f"[HydraPot] ⚠  Fix: make config.yaml agents.cowrie creds match "
+        print(f"[HydraPot] ⚠  Fix: make the config's agents.cowrie creds match "
               f"Cowrie's userdb (Cowrie's default is root/admin).")
         print(f"[HydraPot] ⚠  Session continues WITHOUT Cowrie — cowrie-routed "
               f"commands will be degraded, but the attacker is not disconnected.")
