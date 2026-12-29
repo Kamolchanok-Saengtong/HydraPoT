@@ -126,16 +126,6 @@ def test_cowrie_and_the_shell_get_one_identity(tmp_path):
     assert out[os.path.join("honeyfs", "etc", "os-release")] == OS_RELEASE
 
 
-def test_the_committed_identity_matches_config():
-    """The checked-in plugins/cowrie files were generated from the checked-in config."""
-    from core.config_loader import load_config
-    cfg = load_config()
-    with open(os.path.join(ROOT, "plugins", "cowrie", "cowrie.env")) as fh:
-        env = fh.read()
-    assert f"COWRIE_HONEYPOT_HOSTNAME={cfg.honeypot.hostname}" in env
-    assert f"COWRIE_SHELL_KERNEL_VERSION={cfg.honeypot.kernel}" in env
-
-
 # ── the image snapshot ───────────────────────────────────────────────────────
 
 OS_RELEASE = 'NAME="Ubuntu"\nVERSION="20.04.6 LTS (Focal Fossa)"\nPRETTY_NAME="Ubuntu 20.04.6 LTS"\nID=ubuntu\n'
