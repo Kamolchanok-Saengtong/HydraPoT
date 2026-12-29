@@ -61,7 +61,7 @@ jobs:
         run: python -m pytest tests/detection/test_router.py -q
 
   compose-up:
-    # The one-command Docker start on a fresh clone, unedited: config.yaml as
+    # The one-command Docker start on a fresh clone, unedited: the template as
     # committed, no .env, no model. Every container must stay up, the SSH port
     # must answer from outside, and the dashboard must hand out its first login.
     runs-on: ubuntu-latest

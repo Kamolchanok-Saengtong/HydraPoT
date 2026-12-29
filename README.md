@@ -64,7 +64,7 @@ cd HydraPoT
 python3.10 -m venv .venv && source .venv/bin/activate   # Python 3.10 to 3.13 (3.14 is not supported yet)
 pip install -e .                  # Cowrie, the cloud model, the dashboard; extras below
 
-hp --init                # 1. answer a few questions; writes config.yaml
+hp --init                # 1. answer a few questions; writes your config to config/local/
 docker-compose up -d cowrie   # 2. start Cowrie only (Compose v2: docker compose up -d cowrie)
 hp --router              # 3. train the router once (needs ".[router]"), then approve a cost setting (skip with Cowrie only, or routing.mode: user_control)
 hp --run                 # 4. start the honeypot
@@ -126,7 +126,25 @@ routing:
 
 ## Configuration
 
-Everything lives in `config.yaml`. `hp --init` writes it; you can also edit it by hand.
+The config is a folder, in two parts: how HydraPoT behaves, and the host it pretends to be.
+
+```
+config/
+  hydrapot.yaml          how HydraPoT behaves: ports, agents, routing, limits, dashboard
+  machine/               the host it mimics (the template's: a plain Ubuntu web server)
+    machine.yaml           hostname, OS, kernel, hardware, users, packages, network
+    files.yaml             its folders and decoy files; their contents in decoys/
+  examples/gpu-server/   another host to start from: an 8x H100 training node
+  local/                 YOURS, never in git: the same layout, only what you change
+```
+
+`config/` in git is the template everyone gets. Your own settings go in `config/local/`:
+`config/local/hydrapot.yaml` needs only the keys you change, and `config/local/machine/`,
+when it exists, replaces the template's host whole. `hp --init` writes both, and gives your
+host a hostname of its own so two installs are not one host.
+
+An older single `config.yaml` at the top of the repo still works: when it exists it is the
+whole config, and `hp --init` keeps writing it.
 
 <details>
 <summary><b>Main options</b></summary>
@@ -154,7 +172,7 @@ Everything lives in `config.yaml`. `hp --init` writes it; you can also edit it b
 <details>
 <summary><b>API keys</b></summary>
 
-Secrets never go in `config.yaml`. Put them in `.env` (or the real environment, which wins):
+Secrets never go in the config. Put them in `.env` (or the real environment, which wins):
 
 | Variable | Used by |
 |---|---|
@@ -215,14 +233,19 @@ No local model? Set `agents.on_device.enabled: false`; Cowrie and the cloud cove
 <details>
 <summary><b>Change the machine attackers see</b></summary>
 
-The machine is declared in `config.yaml` (`system_state.hardware`, `users`, `filesystem`,
-`extra_packages`) and `plugins/cowrie/processes.json`. This repo ships an 8× NVIDIA H100
-training node. Edit those, then `hp --run`: it rebuilds the fake filesystem and restarts
-Cowrie when the machine changed.
+The host is a folder: `machine.yaml` (`system_state.hardware`, `users`, `extra_packages`,
+`network`) and `files.yaml` (`filesystem`). The template is a plain Ubuntu web server;
+`config/examples/gpu-server/` is the 8× NVIDIA H100 training node from the HydraPoT paper.
+To mimic another host, copy one to `config/local/machine/` and edit it there (`hp --init`
+offers this). Then `hp --run`: it rebuilds the fake filesystem and restarts Cowrie when the
+host changed. Nothing in the format is GPU-specific; any Linux server can be described.
 
-- **Bait files:** put the file in `plugins/decoys/` and list it under `filesystem.files` with
-  `source: decoys/<name>`. Write `@OPENAI_KEY@`, `@HF_TOKEN@`, `@WANDB_KEY@`, `@AWS_KEY_ID@`,
-  `@AWS_SECRET@`, `@ETH_WALLET@` or `@ETH_PRIVKEY@` for a generated fake secret.
+- **Bait files:** put the file in the host's `decoys/` folder and list it under
+  `filesystem.files` with `source: decoys/<name>`. Write `@OPENAI_KEY@`, `@HF_TOKEN@`,
+  `@WANDB_KEY@`, `@AWS_KEY_ID@`, `@AWS_SECRET@`, `@STRIPE_KEY@`, `@DB_PASSWORD@`,
+  `@ETH_WALLET@` or `@ETH_PRIVKEY@` for a generated fake secret.
+- **Daemons:** `plugins/cowrie/processes.json` tags each one with its package; a host shows
+  the daemons whose package is in its `extra_packages`.
 - **GPUs:** `hardware.gpus` drives `nvidia-smi`. A process whose command contains `train.py`
   takes one GPU, so killing it idles the card.
 - **Returning attackers** find what they left (`honeypot.remember_attackers`); a rebuilt machine
@@ -263,7 +286,7 @@ placed at `data/bin/caddy`.
 <details>
 <summary><b>Dashboard options</b></summary>
 
-Under `dashboard:` in `config.yaml`:
+Under `dashboard:` in `hydrapot.yaml`:
 
 | Key | Default | Purpose |
 |---|---|---|
@@ -350,7 +373,7 @@ tests/          test suite
 - **Empty world map:** the geolocation database downloads when the dashboard starts and needs
   network access.
 - **Cloud responder disabled:** the key comes from the environment variable named in
-  `agents.cloud.api_key_env`, not from `config.yaml`. Check it is set where you run `hp --run`.
+  `agents.cloud.api_key_env`, not from the config. Check it is set where you run `hp --run`.
 - **macOS build error `ld: tapi error`:** your Command Line Tools are broken, not this project.
   Reinstall them: `sudo rm -rf /Library/Developer/CommandLineTools && sudo xcode-select --install`.
 

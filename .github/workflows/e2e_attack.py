@@ -29,7 +29,7 @@ def run(cmd):
 checks = {
     "cd /tmp && pwd": "/tmp",
     "uname -s": "Linux",
-    "systemctl stop nginx": "Unit nginx.service not loaded",
+    "systemctl stop apache2": "Unit apache2.service not loaded",   # a unit no shipped host has
     "echo hello > a.txt; cat a.txt": "hello",
 }
 failed = False

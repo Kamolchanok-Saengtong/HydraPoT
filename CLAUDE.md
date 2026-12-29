@@ -12,8 +12,8 @@ Read `README.md` for the user-facing setup. This file is how the code fits.
 ```bash
 python3.10 -m venv .venv && source .venv/bin/activate   # Python 3.10 to 3.13 (3.14 is not supported yet)
 pip install -e ".[local-model]"     # base install is Cowrie+cloud+dashboard; extras: local-model, router, hf-model, nemo, all
-cp .env.example .env                 # API keys go here, never in config.yaml
-hp --init                            # wizard -> config.yaml
+cp .env.example .env                 # API keys go here, never in the config
+hp --init                            # wizard -> config/local/
 docker compose up -d cowrie          # or docker-compose; start Cowrie only
 hp --router                          # train + approve the Honey Router (smart_router mode)
 hp --run                             # honeypot on honeypot.port (2223)
@@ -44,14 +44,14 @@ cloud key, Ollama down).
 | `agent_manager/` | the three agents: `cowrie_agent.py`, `ondevice_agent.py`, `cloud_agent.py` |
 | `prompt/` | prompt building for the model agents |
 | `guardrail/` | prompt-injection guardrail: detector, sanitizer, isolation, output validator |
-| `plugins/cowrie_fs.py` | builds Cowrie's filesystem and identity from `config.yaml` |
+| `plugins/cowrie_fs.py` | builds Cowrie's filesystem and identity from the config's host |
 | `core/snapshot.py`, `plugins/image_snapshot.py` | the OS identity read from the real Docker image |
 | `core/storage/` | SQLite, one module per table: commands, auth, alerts, health, browse, retention |
 | `api/` | FastAPI REST API (`/api/v1`) and the AI analyst |
 | `hydrasentinel/` | the dashboard's Python side: operator login (`auth.py`, `login_page.py`), cached data (`data.py`) |
 | `hydrasentinel/web/` | the dashboard itself: Next.js, a static export served at `/` (see its `README.md`); `PRODUCT.md` is who it is for |
 | `threat_intel/` | MITRE ATT&CK mapping, IOC extraction (`ioc_extractor.py`, parts in `ioc/`), detections, alert sweeper |
-| `config.yaml` | the single source of truth for the fake machine and the agents |
+| `config/` | the single source of truth: `hydrapot.yaml` (behaviour) and `machine/` (the host it mimics) is the template in git; `config/local/` is the operator's own, never committed. `core/config_loader.py` `read_raw()` merges them (an old single `config.yaml` wins when present) |
 
 ## How a command is answered
 
@@ -69,7 +69,7 @@ cloud key, Ollama down).
 ## Rules this codebase follows
 
 - **The machine comes from config and the image, never from the host.** Hostname,
-  kernel, hardware, users, packages, services: read them from `config.yaml`,
+  kernel, hardware, users, packages, services: read them from the config,
   `core.snapshot`, or Cowrie's `fs.pickle`. Never hardcode them and never read
   the Docker host's own values.
 - **Per-session state.** Each SSH connection has its own state. Never keep

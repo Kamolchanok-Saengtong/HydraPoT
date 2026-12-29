@@ -10,6 +10,11 @@ test.py
 debug_chmod_state.py
 config.yaml.bak.20260625_173542
 
+# Your own config: config/ in git is the template everyone gets. Yours sits in
+# config/local/ (or, the older layout, one config.yaml here) and is never pushed.
+/config.yaml
+/config/local/
+
 __pycache__/
 *.pyc
 honeypot_new/

@@ -45,7 +45,7 @@ services:
     ports:
       - "${HONEYPOT_PORT:-2223}:2223"      # attacker-facing SSH
     volumes:
-      - ./config.yaml:/app/config.yaml:ro  # single source of truth, mounted
+      - ./config:/app/config:ro            # the template, and yours in config/local/
       - ./data:/app/data                   # logs + SQLite persist on the host
       - hf-cache:/app/data/hf-cache        # model weights download once
     depends_on:
@@ -67,7 +67,7 @@ services:
     expose:
       - "8050"
     volumes:
-      - ./config.yaml:/app/config.yaml:ro
+      - ./config:/app/config:ro
       - ./data:/app/data                   # reads the same SQLite the honeypot writes
     depends_on:
       - hydrapot

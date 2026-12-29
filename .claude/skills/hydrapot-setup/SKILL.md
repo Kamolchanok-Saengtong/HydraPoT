@@ -15,7 +15,7 @@ Follow the README quick start. The order matters:
 3. `cp .env.example .env` and fill in only the keys needed:
    `CLOUD_AGENT_API_KEY` (cloud agent), `AI_API_KEY` (dashboard analyst),
    `HYDRAPOT_API_KEY` (locks the REST API; unset means open).
-4. `hp --init` — writes `config.yaml`. It keeps comments and the OS read from the image.
+4. `hp --init` — writes the operator's own config into `config/local/` (or `config.yaml` if that older single file exists). It keeps comments and the OS read from the image.
 5. `docker compose up -d cowrie` (or `docker-compose`). Start **only** cowrie; the
    other compose services are for a containerised deployment.
 6. `hp --router` — train and approve a policy. Needed only for `routing.mode: smart_router`.
@@ -30,7 +30,7 @@ Follow the README quick start. The order matters:
 - Honeypot: stop the `hp --run` process and start it again. Check no attacker is
   connected first: `ss -tn state established '( sport = :2223 )'`.
 - Dashboard: `hp --dashboard-stop && hp --dashboard`.
-- Changed the fake machine in `config.yaml`? `hp --run` rebuilds Cowrie's files when
+- Changed the fake machine (its host folder)? `hp --run` rebuilds Cowrie's files when
   the machine changes; then `docker compose up -d --force-recreate cowrie`.
 
 ## Common problems

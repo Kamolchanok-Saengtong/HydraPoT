@@ -41,7 +41,7 @@ The dashboard's Live Feed shows the same. In code, follow
 ## Rules
 
 - State lives in the session (`register`, `SYSTEM_STATE`), never in a module global.
-- Facts come from `config.yaml`, the image snapshot or Cowrie's `fs.pickle`. Never
+- Facts come from the config (its host folder), the image snapshot or Cowrie's `fs.pickle`. Never
   hardcode a hostname, version or list of services.
 - Match real bash/coreutils output exactly, including error wording: compare against
   a real Ubuntu container (`docker run --rm -it ubuntu:20.04`) when unsure.

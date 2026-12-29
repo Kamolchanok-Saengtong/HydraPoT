@@ -24,3 +24,6 @@ hydrasentinel/web/out
 # Not part of the app: local notes and the old Dash pages
 docs
 SIEM
+# an operator's own config is mounted at run time, never baked into an image
+/config.yaml
+/config/local

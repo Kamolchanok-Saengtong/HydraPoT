@@ -1,12 +1,16 @@
-"""Turn config.yaml into a Cowrie-only setup: no model, no API key, no GPU."""
-from ruamel.yaml import YAML
+"""A Cowrie-only setup: no model, no API key, no GPU.
 
-yaml = YAML()
-with open("config.yaml") as f:
-    cfg = yaml.load(f)
-cfg["agents"]["on_device"]["enabled"] = False
-cfg["agents"]["cloud"]["enabled"] = False
-cfg["routing"]["mode"] = "user_control"
-cfg["routing"]["fi_routing"] = {i: "cowrie" for i in range(5)}
-with open("config.yaml", "w") as f:
-    yaml.dump(cfg, f)
+Written as the operator's own config (config/local/hydrapot.yaml), which holds
+only what differs from the template."""
+import os
+
+os.makedirs("config/local", exist_ok=True)
+with open("config/local/hydrapot.yaml", "w") as f:
+    f.write("""agents:
+  cowrie: {enabled: true}
+  on_device: {enabled: false}
+  cloud: {enabled: false}
+routing:
+  mode: user_control
+  fi_routing: {0: cowrie, 1: cowrie, 2: cowrie, 3: cowrie, 4: cowrie}
+""")

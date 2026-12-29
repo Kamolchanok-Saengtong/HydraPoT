@@ -8,22 +8,25 @@ HydraPoT has **two front doors onto one codebase** — pick by what you want to 
 | **How** | `pip install -e .` then `hp --run` | `docker compose up` |
 | **Needs** | a Python 3.10 to 3.13 env (GPU for on-device) | just Docker |
 
-Both run the **same `main.py`** and — critically — the **same `config.yaml`**.
+Both run the **same `main.py`** and — critically — the **same config folder**.
 
 ---
 
-## config.yaml is the single source of truth
+## The config folder is the single source of truth
 
 This is the rule that keeps the two doors from diverging. **Neither door
 configures HydraPoT by changing code or rebuilding an image** — both read
-`config.yaml`:
+`config/`: the template in git, plus your own changes in `config/local/`
+(see the main README's Configuration section):
 
-- GitHub: the `config.yaml` in your working tree.
-- Docker: that **same file, mounted** into the container read-only
-  (`./config.yaml:/app/config.yaml:ro`).
+- GitHub: the `config/` in your working tree.
+- Docker: that **same folder, mounted** into the container read-only
+  (`./config:/app/config:ro`).
 
 To change the model, routing, FI bands, or which arms are enabled, you **edit
-`config.yaml` and restart** — never rebuild. The on-device arm is toggled by
+`config/local/hydrapot.yaml` and restart** — never rebuild. A single
+`config.yaml` from an older checkout is not mounted: move your changes into
+`config/local/`. The on-device arm is toggled by
 `agents.on_device.enabled` in config, so even the CPU and GPU images differ only
 in what they *can* run, not in how they are configured.
 
@@ -51,12 +54,13 @@ That is all: no Python, no Node, no compiler on your machine.
   `docker compose logs hydrapot`. With no `.env` that is Cowrie only. For the
   cloud model, `cp .env.example .env`, add your key, `docker compose up -d`.
   The local model needs `EXTRAS=local-model docker compose build` (below).
-- Edit `config.yaml`, then `docker compose restart` to apply changes.
+- Edit `config/local/hydrapot.yaml` (only the keys you change), then
+  `docker compose restart` to apply changes.
 - Services restart on their own after a crash or a host reboot.
 - The dashboard hides sessions from private and loopback source IPs by default,
   treating them as experiment traffic. On a LAN or lab sensor, where private
   addresses are the real attackers, set `dashboard.show_private_sources: true`
-  in `config.yaml`.
+  in `config/local/hydrapot.yaml`.
 
 ### On-device model on CPU
 
@@ -84,7 +88,7 @@ builds the CUDA image and passes the GPU to the honeypot; the rest of the stack
 is unchanged.
 
 ```bash
-# set agents.on_device.enabled: true in config.yaml, then:
+# set agents.on_device.enabled: true in config/local/hydrapot.yaml, then:
 docker compose -f docker-compose.yml -f docker-compose.gpu.yml up --build
 ```
 
