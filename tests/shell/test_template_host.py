@@ -62,3 +62,24 @@ def test_useradd_with_cloud_off_answers_like_ubuntu(template):
     assert s.run("useradd -m dave") == ""
     assert s.run("id dave").startswith("uid=1001(dave) gid=1001(dave)")   # one past deploy (1000)
     assert not any("useradd" in c[0] for c in s.cowrie.calls)
+
+
+def test_passwd_and_shadow_are_read_from_the_accounts(tmp_path, new_session, monkeypatch):
+    """A host with no starting_files of its own got the default's, which listed
+    /etc/passwd and /etc/shadow with no content: only a model could read them, and
+    with the models off `tail /etc/passwd` printed nothing."""
+    import shutil
+    import yaml
+    shutil.copytree(TEMPLATE, tmp_path / "cfg")
+    m = tmp_path / "cfg" / "machine" / "machine.yaml"
+    doc = yaml.safe_load(m.read_text())
+    del doc["system_state"]["starting_files"]
+    m.write_text(yaml.safe_dump(doc, sort_keys=False))
+    cfg = load_config(str(tmp_path / "cfg"))
+    cfg.agents.cloud.enabled = False
+    monkeypatch.setattr(router, "_AGENTS_ENABLED", {"cowrie": True, "on_device": False, "cloud": False})
+    monkeypatch.setattr(router, "_FI_ROUTING", {int(k): v for k, v in cfg.routing.fi_routing.items()})
+    s = Session(cfg, tmp_path / "s")
+    assert s.run("tail -1 /etc/passwd") == "deploy:x:1000:1000:Deploy,,,:/home/deploy:/bin/bash"
+    assert re.search(r"^sudo:x:27:deploy$", s.run("grep deploy /etc/group"), re.M)
+    assert re.match(r"\d+ /etc/shadow$", s.run("wc -l /etc/shadow"))

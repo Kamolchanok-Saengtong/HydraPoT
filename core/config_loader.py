@@ -576,9 +576,10 @@ class Config:
         "extra_tools": [],
         "extra_packages": [],
         "missing_tools": [],
+        # Not /etc/passwd or /etc/shadow: they are built from the accounts. Listed
+        # here with no content they became files only we held, and reading them
+        # went to a model, which with the models off printed nothing.
         "starting_files": {
-            "/etc/passwd": {"perms": "-rw-r--r--", "size": "2.1K"},
-            "/etc/shadow": {"perms": "-rw-r-----", "size": "1.4K"},
             "/var/log":    {"perms": "drwxr-xr-x", "size": "4.0K"},
         },
         # ── Persona: what the fake machine IS ────────────────────────────

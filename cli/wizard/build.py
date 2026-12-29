@@ -50,9 +50,8 @@ DEFAULT_SYSTEM_STATE = {
         "bash, sh, ssh, scp, sftp, ssh-keygen, perl, python3, gpg, curl, wget, openssl",
         "dig, nslookup, host, traceroute, umask, xxd, at, finger, ltrace, strace",
     ],
+    # not /etc/passwd or /etc/shadow: those are built from the accounts
     "starting_files": {
-        "/etc/passwd": {"perms": "-rw-r--r--", "size": "2.1K"},
-        "/etc/shadow": {"perms": "-rw-r-----", "size": "1.4K"},
         "/var/log":    {"perms": "drwxr-xr-x", "size": "4.0K"},
     },
 }
