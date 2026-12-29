@@ -87,7 +87,19 @@ router = [
 nemo = ["nemoguardrails>=0.24"]
 # The paper's figures (threat_intel/plot_*.py)
 plots = ["matplotlib>=3.8"]
-all = ["HydraPoT[local-model,hf-model,router,nemo,plots]"]
+# every extra above, listed: deptry reads HydraPoT[...] as an unused dependency
+all = [
+    "llama-cpp-python>=0.2.90",
+    "transformers>=4.40",
+    "torch>=2.0",
+    "accelerate>=0.27",
+    "bitsandbytes>=0.43; sys_platform == 'linux'",
+    "sentence-transformers>=3.0",
+    "gymnasium>=1.0",
+    "flask>=3.0",
+    "nemoguardrails>=0.24",
+    "matplotlib>=3.8",
+]
 # `pip install -e ".[test]"`, then `pytest`. See tests/shell/test_golden.py.
 test = ["pytest>=8.0", "freezegun>=1.4"]
 
