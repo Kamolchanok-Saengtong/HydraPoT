@@ -274,6 +274,21 @@ def write_credential(username: str, password: str, *, rotate: bool = False) -> s
 ADMIN = "admin"
 
 
+def first_admin(username: str = "admin"):
+    """Create the first account with a random password, or None if one exists.
+
+    Only for the Docker container, whose log is read with host access, the same
+    trust as the CLI: still no web page that hands the account to whoever
+    reaches the port first.
+    """
+    if configured():
+        return None
+    import secrets
+    password = secrets.token_urlsafe(18)      # 24 characters
+    write_credential(username, password)
+    return password
+
+
 def role_of(username: str) -> str:
     return get_user(username).get("role") or "operator"
 

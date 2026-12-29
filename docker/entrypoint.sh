@@ -15,23 +15,36 @@ fi
 
 case "${SERVICE:-honeypot}" in
   honeypot)
-    # Fail with Docker-shaped advice, not the pip one the agent would print.
-    python - <<'PY' || exit 1
-import importlib.util, sys
+    # Start with what this image and .env can run (see preflight.docker_overrides):
+    # a fresh clone has no model and no key, and a refusing container only restarts.
+    eval "$(python - <<'PY'
+import shlex, sys
 from core.config_loader import load_config
-o = load_config().agents.on_device
-if o.enabled and o.mode == "local" and importlib.util.find_spec("llama_cpp") is None:
-    print("\n[docker] agents.on_device is enabled (mode: local) but this image has no "
-          "llama-cpp-python.\n  Pick one:\n"
-          "    1. Build with it:   WITH_LOCAL_MODEL=1 docker-compose build\n"
-          "       then fetch the model once:  docker-compose run --rm hydrapot hp --init\n"
-          "    2. Run the model on a GPU host:  agents.on_device.mode: remote + base_url\n"
-          "    3. Run without it:  agents.on_device.enabled: false\n", file=sys.stderr)
-    sys.exit(1)
+from cli.preflight import docker_overrides
+env, notes = docker_overrides(load_config())
+for n in notes:
+    print("[docker] " + n, file=sys.stderr)
+if notes:
+    print("[docker] see docker/README.md to turn these on", file=sys.stderr)
+for k, v in env.items():
+    print(f"export {k}={shlex.quote(v)}")
 PY
+)"
     exec hp --run --host 0.0.0.0
     ;;
   dashboard)
+    # First start: an admin with a random password, printed here once. Reading
+    # this log already needs access to the host, like running hp --dashboard-passwd.
+    python - <<'PY'
+from hydrasentinel import auth
+pw = auth.first_admin()
+if pw:
+    print("\n" + "=" * 62 +
+          "\n  HydraSentinel: first sign-in\n"
+          "\n    username  admin\n    password  " + pw + "\n"
+          "\n  Change it:  docker compose exec dashboard hp --dashboard-passwd"
+          "\n" + "=" * 62 + "\n", flush=True)
+PY
     # Serves its internal port INSIDE the container so the proxy service in
     # front (compose's Caddy, or an org's own) can reach it over the Compose
     # network; hp only allows this inside the real dashboard container. TLS is

@@ -782,6 +782,15 @@ def load_config(path: str = CONFIG_PATH) -> Config:
     if os.environ.get("CLOUD_AGENT_MODEL"):
         agents.cloud.model = os.environ["CLOUD_AGENT_MODEL"]
 
+    # Set by the Docker entrypoint (cli/preflight.py docker_overrides) so the
+    # container starts with the agents it can actually run, instead of
+    # restarting forever over a model the image does not have.
+    for name in filter(None, os.environ.get("HYDRAPOT_AGENTS_OFF", "").split(",")):
+        if hasattr(agents, name.strip()):
+            getattr(agents, name.strip()).enabled = False
+    if os.environ.get("HYDRAPOT_ROUTING_MODE"):
+        routing.mode = os.environ["HYDRAPOT_ROUTING_MODE"]
+
     # The configured stock image is the source of truth for what this host is.
     system_state = dict(system_state)
     snap = _snapshot.load()

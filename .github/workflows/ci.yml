@@ -60,6 +60,47 @@ jobs:
       - name: Run the router tests
         run: python -m pytest tests/detection/test_router.py -q
 
+  compose-up:
+    # The one-command Docker start on a fresh clone, unedited: config.yaml as
+    # committed, no .env, no model. Every container must stay up, the SSH port
+    # must answer from outside, and the dashboard must hand out its first login.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      # Built from this commit: a pull would test the last published image.
+      - name: Build the images
+        run: docker compose build
+
+      - name: docker compose up
+        env:
+          HTTPS_PORT: "8443"
+        run: |
+          docker compose up -d
+          for i in $(seq 90); do
+            nc -z 127.0.0.1 2223 && break
+            sleep 2
+          done
+          sleep 10
+          docker compose ps -a
+          ! docker compose ps -a | grep -q Restarting
+
+      - name: Attack it over SSH
+        run: |
+          pip install paramiko
+          python .github/workflows/e2e_attack.py 2223
+
+      - name: The dashboard made its first login and API key
+        run: |
+          docker compose logs dashboard | grep -q "first sign-in"
+          test -s data/api_key
+          test "$(curl -sk -o /dev/null -w '%{http_code}' https://localhost:8443/api/v1/sessions)" = 401
+          test "$(curl -sk -o /dev/null -w '%{http_code}' -H "X-API-Key: $(sudo cat data/api_key)" https://localhost:8443/api/v1/sessions)" = 200
+
+      - name: Container logs
+        if: always()
+        run: docker compose logs --no-color | grep -v "password  " | tail -150
+
   web-build:
     # The Next.js dashboard: types check and the static export builds.
     runs-on: ubuntu-latest

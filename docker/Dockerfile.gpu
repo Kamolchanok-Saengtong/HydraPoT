@@ -1,6 +1,14 @@
 # GPU variant: the CPU image plus a CUDA build of llama-cpp-python, so the
 # on-device model runs on the GPU (the agent sets n_gpu_layers=-1).
 # devel, not runtime: compiling llama-cpp-python with CUDA needs nvcc.
+# The dashboard's static pages, built here so running the image needs no Node.
+FROM node:22-slim AS web
+WORKDIR /web
+COPY hydrasentinel/web/package.json hydrasentinel/web/package-lock.json ./
+RUN npm ci --no-audit --no-fund
+COPY hydrasentinel/web/ ./
+RUN npm run build
+
 FROM nvidia/cuda:12.4.1-devel-ubuntu22.04
 
 WORKDIR /app
@@ -24,9 +32,12 @@ RUN CMAKE_ARGS="-DGGML_CUDA=on" LIBRARY_PATH=/usr/local/cuda/lib64/stubs \
 # Editable, like the CPU image: config.yaml, data/ and the account DB must
 # resolve under /app where compose mounts them, not inside site-packages.
 COPY . .
+COPY --from=web /web/out hydrasentinel/web/out
 # The full research stack, as this image had before the extras split
 # (llama-cpp-python is already built above, with CUDA).
 RUN pip install --no-cache-dir -e ".[router,hf-model,nemo]"
 
 ENV HF_HOME=/app/data/hf-cache
+# Logs in order and at once in `docker compose logs`, not held in a buffer.
+ENV PYTHONUNBUFFERED=1
 ENTRYPOINT ["bash", "docker/entrypoint.sh"]

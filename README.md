@@ -41,6 +41,19 @@ session state, so the attacker sees one consistent machine.
 
 ## Quick start
 
+**With Docker, one command** (no Python or Node needed):
+
+```bash
+git clone https://github.com/Kamolchanok-Saengtong/HydraPoT.git && cd HydraPoT
+docker compose up -d
+docker compose logs dashboard | grep -A4 "first sign-in"   # your dashboard login
+```
+
+SSH honeypot on port 2223, dashboard at https://localhost. Cowrie answers until you add a
+cloud key to `.env`. More in [docker/README.md](docker/README.md).
+
+**From source**, to change the code or run the models:
+
 <p align="center">
   <img src="assets/readme/quickstart.svg" alt="Quick start commands" width="760">
 </p>

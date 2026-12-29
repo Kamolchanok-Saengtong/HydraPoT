@@ -13,11 +13,13 @@ certs
 **/*.pyc
 *.pdf
 # Local environments and build tools: the image installs its own packages, and
-# the dashboard needs only its built static files (hydrasentinel/web/out).
+# the dashboard is built in the image (its web stage), so no local build is copied.
 .venv
 venv
 **/node_modules
 hydrasentinel/web/.next
+# built fresh in the image's web stage
+hydrasentinel/web/out
 **/.DS_Store
 # Not part of the app: local notes and the old Dash pages
 docs

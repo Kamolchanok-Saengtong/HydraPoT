@@ -31,19 +31,26 @@ in what they *can* run, not in how they are configured.
 
 ## Quickstart (CPU — no GPU needed)
 
-Runs Cowrie + the Cloud arm. The CPU image has no on-device model, so set
-`agents.on_device.enabled: false` in `config.yaml` first — otherwise the
-honeypot container stops at startup and prints your options.
-
 ```bash
-cp .env.example .env         # paste your cloud API key(s) into .env
-docker compose up            # starts cowrie + honeypot + dashboard + TLS proxy
-docker compose run --rm dashboard hp --dashboard-passwd    # create the operator login
+git clone https://github.com/Kamolchanok-Saengtong/HydraPoT.git && cd HydraPoT
+docker compose up -d         # pulls the image (or builds it), starts everything
+docker compose logs dashboard | grep -A4 "first sign-in"    # the first login
 ```
 
-- Dashboard: **https://localhost** (HTTPS only, port 443).
+That is all: no Python, no Node, no compiler on your machine.
+
+- **Honeypot:** SSH on port 2223 (`HONEYPOT_PORT=22 docker compose up -d` for 22).
+- **Dashboard:** **https://localhost** (HTTPS only, port 443). Sign in as `admin`
+  with the password from the log, then change it:
+  `docker compose exec dashboard hp --dashboard-passwd`.
   Caddy's internal CA signs the certificate, so the browser warns once. For
-  another port or hostname: `HTTPS_PORT=8443 TLS_SITE=my.host docker compose up`.
+  another port or hostname: `HTTPS_PORT=8443 TLS_SITE=my.host docker compose up -d`.
+- **API:** the container makes an API key on first start, in `data/api_key`.
+  Send it as `X-API-Key` (or set your own `HYDRAPOT_API_KEY` in `.env`).
+- **What answers:** the container starts with whatever can run and says so in
+  `docker compose logs hydrapot`. With no `.env` that is Cowrie only. For the
+  cloud model, `cp .env.example .env`, add your key, `docker compose up -d`.
+  The local model needs `EXTRAS=local-model docker compose build` (below).
 - Edit `config.yaml`, then `docker compose restart` to apply changes.
 - Services restart on their own after a crash or a host reboot.
 - The dashboard hides sessions from private and loopback source IPs by default,

@@ -30,7 +30,8 @@ services:
       args:
         WITH_LOCAL_MODEL: ${WITH_LOCAL_MODEL:-0}
         EXTRAS: ${EXTRAS:-}
-    image: hydrapot:latest
+    # Pulled from GitHub's registry; built here from source when it cannot be pulled.
+    image: ghcr.io/kamolchanok-saengtong/hydrapot:${HYDRAPOT_TAG:-latest}
     environment:
       SERVICE: honeypot
       # Compose puts every service on one private network; the app reaches
@@ -59,7 +60,7 @@ services:
       args:
         WITH_LOCAL_MODEL: ${WITH_LOCAL_MODEL:-0}
         EXTRAS: ${EXTRAS:-}
-    image: hydrapot:latest
+    image: ghcr.io/kamolchanok-saengtong/hydrapot:${HYDRAPOT_TAG:-latest}
     environment:
       SERVICE: dashboard
     # No host port: the dashboard is reachable ONLY through the HTTPS proxy below.
@@ -106,7 +107,7 @@ volumes:
 # (both v1 `docker-compose` and v2 `docker compose`).
 # Delete the override to go back to stock.
 #
-# hydrapot + dashboard share ONE image (hydrapot:latest, built from
+# hydrapot + dashboard share ONE image (ghcr.io/.../hydrapot, built from
 # docker/Dockerfile) and differ only by the SERVICE env var. The on-device LLM
 # arm is OFF unless config.yaml enables it AND you run the GPU image
 # (docker/Dockerfile.gpu); this CPU stack runs Cowrie + Cloud on any machine.

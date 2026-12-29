@@ -11,6 +11,14 @@
 #
 #   docker build -f docker/Dockerfile -t hydrapot:latest .
 # ─────────────────────────────────────────────────────────────────────────────
+# The dashboard's static pages, built here so running the image needs no Node.
+FROM node:22-slim AS web
+WORKDIR /web
+COPY hydrasentinel/web/package.json hydrasentinel/web/package-lock.json ./
+RUN npm ci --no-audit --no-fund
+COPY hydrasentinel/web/ ./
+RUN npm run build
+
 FROM python:3.11-slim
 
 WORKDIR /app
@@ -45,6 +53,7 @@ RUN case ",$EXTRAS," in *,router,*|*,hf-model,*|*,all,*) \
 # they must land in /app where compose mounts them -- a normal install would
 # resolve them inside site-packages and miss the mounted volume.
 COPY . .
+COPY --from=web /web/out hydrasentinel/web/out
 RUN extras="$EXTRAS"; [ "$WITH_LOCAL_MODEL" = "1" ] && extras="${extras:+$extras,}local-model"; \
     if [ -n "$extras" ]; then pip install --no-cache-dir -e ".[$extras]"; \
     else pip install --no-cache-dir -e . --no-deps; fi
@@ -52,6 +61,8 @@ RUN extras="$EXTRAS"; [ "$WITH_LOCAL_MODEL" = "1" ] && extras="${extras:+$extras
 # HF model cache lives on a mounted volume (see docker-compose.yml) so weights
 # download once, never into the image.
 ENV HF_HOME=/app/data/hf-cache
+# Logs in order and at once in `docker compose logs`, not held in a buffer.
+ENV PYTHONUNBUFFERED=1
 
 # Picks honeypot vs dashboard from the SERVICE env var (set by compose).
 ENTRYPOINT ["bash", "docker/entrypoint.sh"]

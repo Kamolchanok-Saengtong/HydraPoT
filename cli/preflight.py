@@ -95,6 +95,33 @@ def problems(config) -> list:
                         local_model_problem(config), cloud_key_problem(config)) if p]
 
 
+def docker_overrides(config) -> tuple:
+    """In a container, start with what can run rather than refusing.
+
+    `docker compose up` on a fresh clone has no model and no key, and a refusing
+    container just restarts forever. Turn off each agent whose check fails, and
+    route with the FI table if the router is not ready. Returns the environment
+    for core.config_loader and one line per thing turned off.
+    """
+    off, notes = [], []
+    why = ollama_problem(config) or local_model_problem(config)
+    if why:
+        off.append("on_device")
+        notes.append("on-device model off: " + why.splitlines()[0])
+    why = cloud_key_problem(config)
+    if why:
+        off.append("cloud")
+        notes.append("cloud model off: " + why.splitlines()[0])
+    for name in off:
+        getattr(config.agents, name).enabled = False
+    env = {"HYDRAPOT_AGENTS_OFF": ",".join(off)} if off else {}
+    why = router_problem(config)
+    if why:
+        env["HYDRAPOT_ROUTING_MODE"] = "user_control"
+        notes.append("routing by the FI table: " + why.splitlines()[0])
+    return env, notes
+
+
 def require(config) -> None:
     """Exit with an explanation, instead of starting a honeypot that would misbehave."""
     found = problems(config)
