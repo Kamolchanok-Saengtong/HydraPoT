@@ -3,7 +3,7 @@
 # ═══════════════════════════════════════════════════════════════════════════════
 # The template everyone gets. The host it pretends to be is in machine/ beside it.
 #
-# Don't edit this file for your own setup: put your changes in config.local/hydrapot.yaml
+# Don't edit this file for your own setup: put your changes in config/local/hydrapot.yaml
 # (git ignores it). It only needs the keys you change; the rest comes from here.
 # `hp --init` writes it for you. API keys go in .env, never here.
 

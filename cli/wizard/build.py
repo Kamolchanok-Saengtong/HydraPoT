@@ -282,8 +282,125 @@ def _update_in_place(node, new: dict) -> None:
             node[key] = value
 
 
-def save_config(config_dict: dict):
-    """Write config dict to config.yaml, keeping the existing file's comments."""
+def _yaml_rt():
+    from ruamel.yaml import YAML
+    rt = YAML()
+    rt.preserve_quotes = True
+    rt.width = 4096               # never re-wrap a long line the operator wrote
+    rt.representer.add_representer(
+        type(None), lambda r, _: r.represent_scalar("tag:yaml.org,2002:null", "null"))
+    return rt
+
+
+def _diff(new: dict, base: dict) -> dict:
+    """What `new` changes in `base`: only the keys whose value differs, at any depth."""
+    out = {}
+    for key, value in new.items():
+        was = base.get(key) if isinstance(base, dict) else None
+        if isinstance(value, dict) and isinstance(was, dict):
+            sub = _diff(value, was)
+            if sub:
+                out[key] = sub
+        elif value != was:
+            out[key] = value
+    return out
+
+
+def host_choices() -> list[tuple[str, str]]:
+    """(folder, hostname) of each host a new config can start from: the template's,
+    then config/examples/*. Read from the folders, so a new example needs no code."""
+    from core import config_loader as cl
+    dirs = [os.path.join(cl.TEMPLATE_DIR, "machine")] + sorted(
+        os.path.join(cl.TEMPLATE_DIR, "examples", d)
+        for d in os.listdir(os.path.join(cl.TEMPLATE_DIR, "examples"))
+        if os.path.isfile(os.path.join(cl.TEMPLATE_DIR, "examples", d, "machine.yaml")))
+    out = []
+    for d in dirs:
+        with open(os.path.join(d, "machine.yaml")) as fh:
+            out.append((d, ((yaml.safe_load(fh) or {}).get("host") or {}).get("hostname", "")))
+    return out
+
+
+def host_of(folder: str) -> dict:
+    """A host folder as the wizard's `existing` sees it: honeypot identity and system_state."""
+    with open(os.path.join(folder, "machine.yaml")) as fh:
+        doc = yaml.safe_load(fh) or {}
+    return {"honeypot": doc.get("host") or {}, "system_state": doc.get("system_state") or {}}
+
+
+def varied_hostname(name: str) -> str:
+    """The template's hostname with a number of this install's own, so every HydraPoT
+    built from the template is not one host with one name. The decoy secrets and the
+    machine-id are seeded by the hostname, so they differ too."""
+    import random
+    import re
+    base = re.sub(r"[-_]?\d+$", "", name) or name
+    return f"{base}-{random.SystemRandom().randint(2, 48):02d}"
+
+
+def uses_single_file() -> bool:
+    """An existing config.yaml: the older layout, kept as it is."""
+    return os.path.exists(CONFIG_PATH)
+
+
+def _save_local(config_dict: dict, start_from: str | None = None) -> list[str]:
+    """Write the operator's own config to config/local/, as the difference from the
+    template: hydrapot.yaml gets the settings that differ, machine/ the host when it
+    differs. -> the paths written."""
+    import shutil
+    from core import config_loader as cl
+    template = cl.read_raw(cl.TEMPLATE_DIR)
+    written = []
+    os.makedirs(cl.LOCAL_DIR, exist_ok=True)
+
+    # ── the host: whole, copied once, then its identity set ───────────────
+    local_machine = os.path.join(cl.LOCAL_DIR, "machine")
+    have_own = os.path.isfile(os.path.join(local_machine, "machine.yaml"))
+    source = start_from or (local_machine if have_own else os.path.join(cl.TEMPLATE_DIR, "machine"))
+    host_now = host_of(source)["honeypot"]
+    asked = {k: v for k, v in (config_dict.get("honeypot") or {}).items() if k in cl.HOST_KEYS}
+    changed = {k: v for k, v in asked.items() if host_now.get(k) != v}
+    if changed or (start_from and not have_own):
+        if not have_own:
+            shutil.copytree(source, local_machine)
+        rt = _yaml_rt()
+        path = os.path.join(local_machine, "machine.yaml")
+        with open(path) as fh:
+            doc = rt.load(fh)
+        for k, v in changed.items():
+            doc["host"][k] = v
+        with open(path, "w") as fh:
+            rt.dump(doc, fh)
+        written.append(path)
+
+    # ── the settings: only what differs from the template ─────────────────
+    behaviour = {k: v for k, v in config_dict.items() if k not in ("system_state", "filesystem")}
+    behaviour["honeypot"] = {k: v for k, v in (behaviour.get("honeypot") or {}).items()
+                             if k not in cl.HOST_KEYS}
+    mine = _diff(behaviour, template)
+    path = os.path.join(cl.LOCAL_DIR, "hydrapot.yaml")
+    rt = _yaml_rt()
+    fresh = not os.path.exists(path)
+    if fresh:
+        doc = mine
+    else:
+        with open(path) as fh:
+            doc = rt.load(fh) or {}
+        _update_in_place(doc, mine)
+    with open(path, "w") as fh:
+        if fresh:
+            fh.write("# Your own HydraPoT settings: only what differs from config/hydrapot.yaml.\n"
+                     "# Written by `hp --init`; edit freely. Git ignores this folder.\n\n")
+        rt.dump(doc, fh)
+    written.append(path)
+    return written
+
+
+def save_config(config_dict: dict, start_from: str | None = None):
+    """Write the wizard's config: into config/local/ (the template's layout), or into
+    config.yaml when the older single file is in use, keeping its comments."""
+    if not uses_single_file():
+        return _save_local(config_dict, start_from)
     try:
         with open(CONFIG_PATH) as fh:
             config_dict = _merge_into_existing(yaml.safe_load(fh) or {}, config_dict)

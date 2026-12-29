@@ -4,8 +4,9 @@ cli/setup_wizard.py — HydraPoT interactive setup wizard.
 Run directly:   python -m cli.setup_wizard
 Via CLI:         hp --init
 
-Walks the user through configuration, writes config.yaml,
-and offers to launch the honeypot or dashboard. This file is the flow; each
+Walks the user through configuration, writes their own config to config/local/
+(or to config.yaml, when that older single file is in use), and offers to
+launch the honeypot or dashboard. This file is the flow; each
 screen lives in cli/wizard/:
 
     ui          prompt helpers and the wizard's style
@@ -19,9 +20,11 @@ screen lives in cli/wizard/:
 
 import sys
 from cli.wizard.banner import show_welcome
-from cli.wizard.build import build_config, build_default_config, load_existing, save_config
+import os
+from cli.wizard.build import (build_config, build_default_config, host_of, load_existing,
+                              save_config, uses_single_file, varied_hostname)
 from cli.wizard.questions import (ask_cloud, ask_cowrie, ask_deployment, ask_honeypot,
-                                  ask_on_device)
+                                  ask_host, ask_on_device)
 from cli.wizard.review import review_and_edit, router_step, show_summary, what_now_menu
 from cli.wizard.ui import GoBack, _choice, _print
 
@@ -31,6 +34,17 @@ def run_wizard():
     while True:
         show_welcome()
         existing = load_existing()
+
+        # No host of your own yet: pick one to start from, and give it a hostname of
+        # this install's own, so two HydraPoTs from the template are not one host.
+        start_from = None
+        from core import config_loader as cl
+        if not uses_single_file() and not os.path.isfile(os.path.join(cl.LOCAL_DIR, "machine", "machine.yaml")):
+            start_from = ask_host()
+            host = host_of(start_from or os.path.join(cl.TEMPLATE_DIR, "machine"))
+            existing["honeypot"] = {**existing.get("honeypot", {}), **host["honeypot"],
+                                    "hostname": varied_hostname(host["honeypot"].get("hostname", "server"))}
+            existing["system_state"] = host["system_state"]
 
         # mode selection — back from here just re-shows welcome
         mode_choices = [
@@ -95,7 +109,7 @@ def run_wizard():
         for key, value in existing.items():
             config_dict.setdefault(key, value)
 
-        save_config(config_dict)
+        save_config(config_dict, start_from)
         show_summary(config_dict)
         router_step(config_dict)
 

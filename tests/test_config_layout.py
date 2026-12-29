@@ -1,5 +1,5 @@
 """Where the config comes from: the template everyone gets (config/), an
-operator's own (config.local/, never in git), or the older single config.yaml."""
+operator's own (config/local/, never in git), or the older single config.yaml."""
 import dataclasses
 import os
 
@@ -22,7 +22,7 @@ def repo(tmp_path, monkeypatch):
     monkeypatch.delenv("HYDRAPOT_CONFIG", raising=False)
     monkeypatch.setattr(cl, "CONFIG_PATH", str(tmp_path / "config.yaml"))
     monkeypatch.setattr(cl, "TEMPLATE_DIR", str(tmp_path / "config"))
-    monkeypatch.setattr(cl, "LOCAL_DIR", str(tmp_path / "config.local"))
+    monkeypatch.setattr(cl, "LOCAL_DIR", str(tmp_path / "config/local"))
     _write(tmp_path / "config/hydrapot.yaml",
            "honeypot:\n  port: 2223\n  instance_name: default\n"
            "agents:\n  cowrie: {enabled: true}\n  cloud: {enabled: true, model: m1}\n")
@@ -43,7 +43,7 @@ def test_the_template_alone_is_a_whole_config(repo):
 
 
 def test_your_own_settings_change_only_what_they_name(repo):
-    _write(repo / "config.local/hydrapot.yaml", "honeypot:\n  port: 2299\nagents:\n  cloud: {model: m2}\n")
+    _write(repo / "config/local/hydrapot.yaml", "honeypot:\n  port: 2299\nagents:\n  cloud: {model: m2}\n")
     c = cl.load_config()
     assert c.honeypot.port == 2299 and c.agents.cloud.model == "m2"
     assert c.agents.cloud.enabled and c.agents.cowrie.enabled     # the rest from the template
@@ -52,9 +52,9 @@ def test_your_own_settings_change_only_what_they_name(repo):
 
 def test_your_own_machine_replaces_the_template_host_whole(repo):
     """Merged, the template's users and decoys would leak into your host."""
-    _write(repo / "config.local/machine/machine.yaml",
+    _write(repo / "config/local/machine/machine.yaml",
            "host:\n  hostname: db-07\nsystem_state:\n  users:\n    pg: {uid: 113, gid: 120, home: /var/lib/postgresql, shell: /bin/bash}\n")
-    _write(repo / "config.local/machine/files.yaml", "filesystem:\n  dirs:\n    /var/lib/postgresql: {uid: 113}\n")
+    _write(repo / "config/local/machine/files.yaml", "filesystem:\n  dirs:\n    /var/lib/postgresql: {uid: 113}\n")
     c = cl.load_config()
     assert c.honeypot.hostname == "db-07" and c.honeypot.kernel != "5.4.0-216-generic"
     assert "alice" not in c.system_state["users"] and "pg" in c.system_state["users"]
@@ -77,15 +77,15 @@ def test_hydrapot_config_points_at_another_config(repo, monkeypatch):
 
 
 def test_a_broken_file_stops_with_its_name_not_defaults(repo, capsys):
-    _write(repo / "config.local/hydrapot.yaml", "honeypot: [port: 1\n")
+    _write(repo / "config/local/hydrapot.yaml", "honeypot: [port: 1\n")
     with pytest.raises(SystemExit):
         cl.load_config()
-    assert "config.local/hydrapot.yaml is not valid YAML" in capsys.readouterr().out
+    assert "config/local/hydrapot.yaml is not valid YAML" in capsys.readouterr().out
 
 
 def test_the_stamp_follows_every_file(repo):
     before = cl.config_stamp()
-    _write(repo / "config.local/hydrapot.yaml", "honeypot:\n  port: 2299\n")
+    _write(repo / "config/local/hydrapot.yaml", "honeypot:\n  port: 2299\n")
     assert cl.config_stamp() != before and len(cl.config_stamp()) == len(before) + 1
 
 

@@ -26,12 +26,12 @@ _REPO = os.path.dirname(CONFIG_PATH)
 #   config/hydrapot.yaml        how HydraPoT behaves
 #   config/machine/machine.yaml the host it mimics: identity, users, packages, network
 #   config/machine/files.yaml   that host's folders and decoy files
-# config.local/ has the same layout. Its hydrapot.yaml only needs what differs from
+# config/local/ has the same layout. Its hydrapot.yaml only needs what differs from
 # the template; its machine/, when present, replaces the template's host whole (merging
 # two hosts would leak one's users and decoys into the other). A single config.yaml at
 # the repo root is the older layout, a complete config on its own, and wins when present.
 TEMPLATE_DIR = os.path.join(_REPO, "config")
-LOCAL_DIR = os.path.join(_REPO, "config.local")
+LOCAL_DIR = os.path.join(_REPO, "config", "local")
 # honeypot: keys that say WHO the host is, kept in machine.yaml under `host:`
 HOST_KEYS = ("hostname", "os", "kernel", "kernel_build", "arch", "ssh_version")
 # Repo root, not core/ -- .env is a project file.
@@ -737,7 +737,7 @@ def config_files(path: str = None) -> list:
 
 
 def machine_dir(path: str = None):
-    """The folder of the host in use (config/machine/ or config.local/machine/), or None
+    """The folder of the host in use (config/machine/ or config/local/machine/), or None
     for a single-file config. A host's decoys and process list may sit inside it."""
     return next((os.path.dirname(f) for f in config_files(path) if f.endswith("machine.yaml")), None)
 
@@ -787,7 +787,7 @@ def config_stamp(path: str = None) -> tuple:
 def load_config(path: str = None) -> Config:
     """
     The config -> Config object. `path`: a single config file, or a folder in the
-    config/ layout; by default config.yaml when present, else config/ + config.local/.
+    config/ layout; by default config.yaml when present, else config/ + config/local/.
     No config at all gives the defaults; missing fields are filled with defaults.
     """
     if not config_files(path):

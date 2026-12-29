@@ -5,7 +5,7 @@
 # PHP-FPM, MySQL) for its owner, `deploy`. Its folders and decoy files are in
 # files.yaml; decoy contents are in decoys/.
 #
-# To mimic another host, copy this folder to config.local/machine/ and edit it there,
+# To mimic another host, copy this folder to config/local/machine/ and edit it there,
 # or start from an example in config/examples/. Everything an attacker sees comes from
 # here and the stock image, never from the computer HydraPoT runs on. `hp --run`
 # notices a change, rebuilds the fake filesystem and restarts Cowrie by itself.

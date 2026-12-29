@@ -261,3 +261,18 @@ def ask_cloud(existing: dict) -> dict:
     if base_url.strip():
         d["base_url"] = base_url.strip()
     return d
+
+
+def ask_host() -> str | None:
+    """Which host a new config starts from: the template's, or one of config/examples/.
+    -> the example's folder, or None for the template. Asked once, before you have a
+    host of your own in config/local/machine/."""
+    import os
+    from cli.wizard.build import host_choices
+    hosts = host_choices()
+    if len(hosts) < 2:
+        return None
+    options = [("The template's host", f"({hosts[0][1]}, config/machine/)")] + [
+        (os.path.basename(d), f"({name}, config/examples/{os.path.basename(d)}/)") for d, name in hosts[1:]]
+    pick = _choice("Which host should HydraPoT pretend to be?", options, default=1, allow_back=False)
+    return None if pick == 1 else hosts[pick - 1][0]

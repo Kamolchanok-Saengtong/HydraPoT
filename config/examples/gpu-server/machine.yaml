@@ -1,5 +1,5 @@
 # The host HydraPoT mimics: an NVIDIA DGX-style GPU server, the machine used in the
-# HydraPoT paper. Copy this folder over config/machine/ (or config.local/machine/)
+# HydraPoT paper. Copy this folder over config/machine/ (or config/local/machine/)
 # to run it; its folders and decoy files are in files.yaml beside it.
 
 host:
