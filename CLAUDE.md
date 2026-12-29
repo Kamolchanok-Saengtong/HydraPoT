@@ -32,7 +32,7 @@ cloud key, Ollama down).
 | `cli/hp.py` | the `hp` command; `cli/setup_wizard.py` is `hp --init`, its screens in `cli/wizard/` |
 | `main.py` | `hp --run`: loads config, agents, starts Cowrie and the SSH server |
 | `core/ssh_server.py` | asyncssh server; one command handler per connection |
-| `shell/session.py` | **the command pipeline** — wires one session together and dispatches each command |
+| `shell/session.py` | **the command pipeline** — wires one session together and dispatches each command; its steps are in `shell/session_steps/` |
 | `shell/session_setup.py` | builds the per-session objects (register, software, prompt manager, rule core) |
 | `shell/commands/rulecore.py` | commands answered from the session's world-state (ls, cat, ps, stat, cd ...) |
 | `shell/commands/rules/` | `RuleCore`'s commands, one mixin per topic: paths, file_info, file_edit, system, installed, identity, network, processes, environment |
@@ -50,12 +50,12 @@ cloud key, Ollama down).
 | `api/` | FastAPI REST API (`/api/v1`) and the AI analyst |
 | `hydrasentinel/` | the dashboard's Python side: operator login (`auth.py`, `login_page.py`), cached data (`data.py`) |
 | `hydrasentinel/web/` | the dashboard itself: Next.js, a static export served at `/` (see its `README.md`); `PRODUCT.md` is who it is for |
-| `threat_intel/` | MITRE ATT&CK mapping, IOC extraction, detections, alert sweeper |
+| `threat_intel/` | MITRE ATT&CK mapping, IOC extraction (`ioc_extractor.py`, parts in `ioc/`), detections, alert sweeper |
 | `config.yaml` | the single source of truth for the fake machine and the agents |
 
 ## How a command is answered
 
-`shell/session.py` `handle()` splits `a && b; c` and runs each part through
+`shell/session.py` `Session.handle()` splits `a && b; c` and runs each part through
 `_handle_one()`. In order, each step can answer and stop:
 
 1. shell syntax that prints nothing (assignments, comments)
