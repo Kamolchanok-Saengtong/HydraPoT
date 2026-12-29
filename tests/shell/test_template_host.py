@@ -53,3 +53,12 @@ def test_its_hardware_and_no_gpu(template):
     assert "Gold 6248R" in s.run("lscpu")
     assert "command not found" in s.run("nvidia-smi")
     assert s.run("uname -n").strip() == "web-prod-01"
+
+
+def test_useradd_with_cloud_off_answers_like_ubuntu(template):
+    """The FI table sends useradd to cloud; with cloud off it went to Cowrie, whose
+    useradd asks for a password and the session hung."""
+    s = template
+    assert s.run("useradd -m dave") == ""
+    assert s.run("id dave").startswith("uid=")
+    assert not any("useradd" in c[0] for c in s.cowrie.calls)

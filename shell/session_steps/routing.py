@@ -38,6 +38,11 @@ class RoutingSteps:
         """
         if t.force is not None:
             return t.force == "cloud"
+        # Only when cloud can answer. Cloud off, the command fell to Cowrie, whose
+        # useradd asks for a password and hung the session.
+        if self.cloud is None or not self.config.agents.cloud.enabled \
+                or not getattr(self.cloud, "available", True):
+            return False
         # Obfuscation no longer forces cloud — route by FI band (see
         # core.router.classify). Keeps harmless low-FI obfuscation cheap.
         try:
