@@ -42,8 +42,8 @@ def _load_processes(config) -> list:
     path = (config.system_state or {}).get("process_list")
     if not path:
         return []
-    if not os.path.isabs(path):
-        path = os.path.join(_PROJECT_ROOT, path)
+    from core.config_loader import host_file
+    path = host_file(path)
     try:
         with open(path, encoding="utf-8") as fh:
             rows = json.load(fh)["processes"]

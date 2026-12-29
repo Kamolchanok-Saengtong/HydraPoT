@@ -576,8 +576,9 @@ def main() -> None:
     for path, spec in (cfg.get("files") or {}).items():
         spec = dict(spec or {})
         if spec.get("source"):
-            # contents kept as a file beside the generator, relative to plugins/
-            with open(os.path.join(_HERE, spec.pop("source")), encoding="utf-8") as fh:
+            # in the host's own folder, or beside the generator (plugins/)
+            from core.config_loader import host_file
+            with open(host_file(spec.pop("source")), encoding="utf-8") as fh:
                 spec["content"] = _fill_decoys(fh.read(), conf.honeypot.hostname, _canary_link(conf))
         what = add_file(root, path, spec)
         size = spec.get("size", len(spec.get("content") or ""))

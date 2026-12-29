@@ -735,6 +735,25 @@ def config_files(path: str = None) -> list:
     return [f for f in out if os.path.isfile(f)]
 
 
+def machine_dir(path: str = None):
+    """The folder of the host in use (config/machine/ or config.local/machine/), or None
+    for a single-file config. A host's decoys and process list may sit inside it."""
+    return next((os.path.dirname(f) for f in config_files(path) if f.endswith("machine.yaml")), None)
+
+
+def host_file(rel: str, path: str = None) -> str:
+    """A file a host names (a decoy `source`, `process_list`): inside the host's own
+    folder when it is there, else relative to plugins/ as before. So a host can carry
+    its own files, and the hosts that use the shared ones keep working."""
+    if os.path.isabs(rel):
+        return rel
+    d = machine_dir(path)
+    if d and os.path.isfile(os.path.join(d, rel)):
+        return os.path.join(d, rel)
+    plugins = os.path.join(_REPO, "plugins", rel)
+    return plugins if os.path.exists(plugins) else os.path.join(_REPO, rel)
+
+
 def read_raw(path: str = None) -> dict:
     """The config as one dict, in the single-file shape, whichever layout it is in.
 

@@ -177,9 +177,11 @@ def _machine_fingerprint() -> str:
     from core.config_loader import load_config
     _c = load_config().canary
     h.update((canary.link(_c) if _c.enabled else "").encode())
+    from core.config_loader import machine_dir
     plugins = os.path.join(_HERE, "plugins")
-    for base in ("decoys", os.path.join("cowrie", "processes.json"), "snapshot"):
-        target = os.path.join(plugins, base)
+    host = machine_dir()        # the host's own decoys and process list, if it has them
+    for target in [os.path.join(plugins, b) for b in ("decoys", os.path.join("cowrie", "processes.json"), "snapshot")] \
+            + ([host] if host else []):
         paths = [target] if os.path.isfile(target) else sorted(
             os.path.join(d, f) for d, _, fs in os.walk(target) for f in fs)
         for path in paths:
