@@ -45,6 +45,19 @@ if pw:
           "\n  Change it:  docker compose exec dashboard hp --dashboard-passwd"
           "\n" + "=" * 62 + "\n", flush=True)
 PY
+    # Caddy publishes this container on every interface, and /api/v1 is open
+    # while HYDRAPOT_API_KEY is unset (natively hp refuses a public bind, which
+    # is what makes that safe; Docker goes around it). So a container without a
+    # key makes one, once, kept in data/ so SIEM scripts can read it. The
+    # browser does not need it: a signed-in operator session counts instead.
+    if [ -z "${HYDRAPOT_API_KEY:-}" ]; then
+      if [ ! -s data/api_key ]; then
+        (umask 077; python -c "import secrets; print(secrets.token_urlsafe(32))" > data/api_key)
+        echo "[docker] HYDRAPOT_API_KEY was not set: made one in data/api_key (send it as X-API-Key)"
+      fi
+      HYDRAPOT_API_KEY="$(cat data/api_key)"
+      export HYDRAPOT_API_KEY
+    fi
     # Serves its internal port INSIDE the container so the proxy service in
     # front (compose's Caddy, or an org's own) can reach it over the Compose
     # network; hp only allows this inside the real dashboard container. TLS is
