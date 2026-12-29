@@ -7,15 +7,12 @@ _HERE = os.path.abspath(os.path.join(
 from prompt.fi_manager import FIScorer
 from core.config_loader import load_config
 
-# ─── Editable routing config — config.yaml is the live source of truth ───────
-# fi_routing/agents.*.enabled are read from config.yaml, not hardcoded here —
-# an operator can hand-edit config.yaml (e.g. "0: cloud") and classify() will
-# honor it immediately, no code change needed. Resolved via router.py's own
-# file location (not cwd-relative "config.yaml") so this works regardless of
-# which script imports router.py or what its working directory is.
-_CONFIG_PATH = os.path.join(_HERE, "config.yaml")
+# ─── Editable routing config — the config is the live source of truth ───────
+# fi_routing/agents.*.enabled are read from the config, not hardcoded here --
+# an operator can edit it (e.g. "0: cloud") and classify() honours it, no code
+# change needed. load_config() resolves the files from the repo, not the cwd.
 try:
-    _config = load_config(_CONFIG_PATH)
+    _config = load_config()
     _AGENTS_ENABLED = {
         "cowrie":    _config.agents.cowrie.enabled,
         "on_device": _config.agents.on_device.enabled,

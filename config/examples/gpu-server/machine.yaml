@@ -1,0 +1,221 @@
+# The host HydraPoT mimics: an NVIDIA DGX-style GPU server, the machine used in the
+# HydraPoT paper. Copy this folder over config/machine/ (or config.local/machine/)
+# to run it; its folders and decoy files are in files.yaml beside it.
+
+host:
+  hostname: dgx-h100-02
+  # The OS name comes from the stock image (plugins/snapshot). Kernel and arch are
+  # declared here: a container shares the host's kernel, so reading them from docker
+  # would show the machine running the honeypot.
+  # Ubuntu 20.04's own kernel (focal 5.4.0-136), a real uname pair from a public log:
+  # openbenchmarking.org/system/2301070-NE-INTELCORE38/Intel%20Core%20i3-3220/dmesg
+  os: Ubuntu 20.04.5 LTS
+  kernel: 5.4.0-136-generic
+  kernel_build: '#153-Ubuntu SMP Thu Nov 24 15:56:58 UTC 2022'
+  arch: x86_64
+  ssh_version: OpenSSH_8.2p1 Ubuntu-4ubuntu0.13
+system_state:
+  # Packages this host has BEYOND the stock image (the stock ones are read from
+  # plugins/ubuntu_packages.txt, so wget, curl, sudo... are already there).
+  # What makes this host a server rather than the bare image: its daemons. Processes,
+  # /tmp private dirs and the accounts above belong to these packages.
+  extra_packages: [openssh-server, systemd, systemd-sysv, udev, dbus, rsyslog, nvidia-utils-535, cuda-toolkit-12-2]
+  # What this host ships is read from the real image (plugins/ubuntu_commands.py);
+  # only the difference from a stock install is written here.
+  stock_image: hp-real:20.04
+  stock_commands: plugins/ubuntu_commands.txt
+  stock_packages: plugins/ubuntu_packages.txt
+  extra_tools:
+  - busybox, g++, gcc, gdb, hostnamectl, htop, journalctl, less, ltrace, lscpu, make, nmap, nvcc, nvidia-smi, ping, strace, systemctl, tracepath, traceroute
+  missing_tools: []             # stock commands this host does NOT have
+  # The image supplies its own accounts and groups (plugins/snapshot). These are the
+  # ones the operator adds on top: the server daemons' accounts, and the people.
+  users:
+    systemd-network: {uid: 100, gid: 102, home: /run/systemd, shell: /usr/sbin/nologin, gecos: 'systemd Network Management,,,'}
+    systemd-resolve: {uid: 101, gid: 103, home: /run/systemd, shell: /usr/sbin/nologin, gecos: 'systemd Resolver,,,'}
+    systemd-timesync: {uid: 102, gid: 104, home: /run/systemd, shell: /usr/sbin/nologin, gecos: 'systemd Time Synchronization,,,'}
+    messagebus: {uid: 103, gid: 106, home: /nonexistent, shell: /usr/sbin/nologin, gecos: ''}
+    syslog: {uid: 104, gid: 110, home: /home/syslog, shell: /usr/sbin/nologin, gecos: '', groups: [adm, tty]}
+    sshd: {uid: 111, gid: 65534, home: /run/sshd, shell: /usr/sbin/nologin, gecos: ''}
+    mlops: {uid: 1001, gid: 1001, home: /home/mlops, shell: /bin/bash, gecos: 'ML Ops,,,', groups: [adm, cdrom, sudo, dip, plugdev]}
+    microsoft: {uid: 1002, gid: 1002, home: /home/microsoft, shell: /bin/bash, gecos: 'Microsoft,,,'}
+  groups:
+    systemd-journal: {gid: 101}
+    systemd-network: {gid: 102}
+    systemd-resolve: {gid: 103}
+    systemd-timesync: {gid: 104}
+    messagebus: {gid: 106}
+    syslog: {gid: 110}
+    mlops: {gid: 1001}
+    microsoft: {gid: 1002}
+  # When the accounts were set up (shadow's last-changed day). After the OS release.
+  shadow_changed: '2024-06-12'
+  shadow:
+    root: $6$4aOmWdpJ$/kyPOik9rR0kSLyABIYNXgg/UqlWX3c1eIaovOLWphShTGXmuUAMq6iu9DrcQqlVUw3Pirizns4u27w3Ugvb6.
+  versions:
+    nmap: Nmap version 7.80 ( https://nmap.org )
+    python3: Python 3.8.10      # the image's python3.8 package (focal), so --version and apt agree
+    python: Python 3.8.10
+    git: git version 2.25.1     # focal's git 1:2.25.1-1ubuntu3.14 (plugins/apt_index_focal)
+    vim: VIM - Vi IMproved 8.1 (2018 May 18, compiled Apr 02 2025 16:39:51)
+    gcc: gcc (Ubuntu 9.4.0-1ubuntu1~20.04.2) 9.4.0
+    ld: GNU ld (GNU Binutils for Ubuntu) 2.34
+    g++: g++ (Ubuntu 9.4.0-1ubuntu1~20.04.2) 9.4.0
+    curl: curl 7.68.0 (x86_64-pc-linux-gnu)
+    wget: GNU Wget 1.20.3 built on linux-gnu.
+    perl: This is perl 5, version 30, subversion 0 (v5.30.0)
+    ruby: ruby 2.7.0p0 (2019-12-25 revision 647ee6f091) [x86_64-linux-gnu]
+    node: v20.20.2
+    make: GNU Make 4.2.1
+    htop: htop 2.2.0 - (C) 2004-2019 Hisham Muhammad
+    screen: Screen version 4.08.00 (GNU) 05-Feb-20
+    nano: GNU nano, version 4.8
+    nvcc: |-
+      nvcc: NVIDIA (R) Cuda compiler driver
+      Copyright (c) 2005-2023 NVIDIA Corporation
+      Built on Tue_Aug_15_22:02:13_PDT_2023
+      Cuda compilation tools, release 12.2, V12.2.140
+      Build cuda_12.2.r12.2/compiler.33191640_0
+  # Processes already running on the box; ps lists these plus the attacker's
+  # own jobs. Copied from Cowrie's data so both agree on the base table.
+  process_list: plugins/cowrie/processes.json
+  # The NIC and what listens on it (shell/machine/network.py). The address is the one the
+  # attacker connected to; listeners are matched to the process table by name.
+  network:
+    interface: ens3
+    mac: '52:54:00:3c:9a:71'      # 52:54:00 is QEMU/KVM's prefix
+    prefix: 24
+    listeners:
+    - {proto: udp, addr: 127.0.0.53, port: 53, process: systemd-resolved, comm: systemd-resolve, bound: lo}
+    - {proto: udp, addr: '{ip}', port: 68, process: systemd-networkd, comm: systemd-network, bound: ens3}
+    - {proto: tcp, addr: 127.0.0.53, port: 53, process: systemd-resolved, comm: systemd-resolve, bound: lo}
+    - {proto: tcp, addr: 0.0.0.0, port: 22, process: 'sshd -D', comm: sshd}
+    - {proto: tcp6, addr: '::', port: 22, process: 'sshd -D', comm: sshd}
+  # The machine this honeypot claims to be, declared here: a container would report
+  # the real host, so none of it is read from docker. kB. (shell/machine/hardware.py)
+  # ── THE MACHINE ────────────────────────────────────────────────────────────
+  # Everything below is what an attacker sees: hardware, GPUs, users, files, processes.
+  # Edit it, then run `hp --run`: it notices the change, rebuilds the fake filesystem and
+  # restarts Cowrie by itself. Nothing is read from the computer HydraPoT runs on.
+  #   hardware.cpu / cpus / gpus / memory_kb / disks   lscpu, /proc/cpuinfo, nvidia-smi, free, df
+  #   users, groups                                    /etc/passwd, id, who, login history
+  #   filesystem.dirs / filesystem.files               what ls and cat find (source: plugins/decoys/<file>)
+  #   plugins/cowrie/processes.json                    what ps, top, htop list
+  # For a machine with no GPU, delete the `gpus:` block and `nvidia-smi, nvcc` from extra_tools.
+  hardware:
+    cpus: 128
+    cpu:
+      name: Intel(R) Xeon(R) Platinum 8462Y+
+      family: 6
+      model: 143
+      stepping: 8
+      microcode: '0x2b000461'
+      mhz: 2800.000
+      sockets: 2
+      cores_per_socket: 32
+      threads_per_core: 2
+      l3_kb: 61440
+    gpus:
+      count: 8
+      name: NVIDIA H100 80GB HBM3
+      memory_mib: 81559
+      driver: 535.129.03
+      cuda: '12.2'
+      power_cap_w: 700
+    memory_kb:
+      total: 2113498112
+      free: 683211340
+      available: 1851603880
+      buffers: 3128452
+      cached: 1224018732
+      sreclaimable: 18455320
+      shmem: 9213448
+      swap_total: 8388604
+      swap_free: 8388604
+    disks:
+    - {device: udev, mount: /dev, ram_fraction: 0.49}
+    - {device: tmpfs, mount: /run, ram_fraction: 0.1, used_kb: 4612}
+    - {device: /dev/nvme0n1p2, mount: /, size_kb: 1844674408, used_kb: 214803512, avail_kb: 1536310916}
+    - {device: tmpfs, mount: /dev/shm, ram_fraction: 0.5, used_kb: 18764}
+    - {device: tmpfs, mount: /run/lock, size_kb: 5120, used_kb: 0, avail_kb: 5120}
+    - {device: tmpfs, mount: /sys/fs/cgroup, ram_fraction: 0.5}
+    - {device: /dev/loop0, mount: /snap/core20/2318, size_kb: 65664, used_kb: 65664, avail_kb: 0}
+    - {device: /dev/loop1, mount: /snap/snapd/21759, size_kb: 40448, used_kb: 40448, avail_kb: 0}
+    - {device: /dev/nvme0n1p1, mount: /boot/efi, size_kb: 523244, used_kb: 5356, avail_kb: 517888}
+    - {device: /dev/md0, mount: /data, size_kb: 14987878400, used_kb: 9744104448, avail_kb: 4482212864}
+  known_dirs:
+  - /
+  - /root
+  - /home
+  - /tmp
+  - /var
+  - /etc
+  - /usr
+  - /bin
+  - /sbin
+  - /proc
+  - /sys
+  - /dev
+  - /opt
+  - /srv
+  - /mnt
+  - /media
+  - /run
+  - /lib
+  - /lib64
+  - /boot
+  - /var/tmp
+  - /var/log
+  - /var/run
+  - /usr/bin
+  - /usr/sbin
+  - /usr/local
+  tool_packages:
+    nmap: nmap
+    masscan: masscan
+    ncat: nmap
+    netcat: netcat-openbsd
+    nc: netcat-openbsd
+    tcpdump: tcpdump
+    socat: socat
+    whois: whois
+    python: python3
+    python3: python3
+    python2: python2
+    perl: perl
+    ruby: ruby
+    php: php
+    node: nodejs
+    lua: lua5.3
+    gcc: gcc
+    g++: g++
+    make: make
+    gdb: gdb
+    git: git
+    strace: strace
+    nginx: nginx
+    apache2: apache2
+    mysql: mysql-server
+    mysqldump: mysql-client
+    redis-cli: redis-tools
+    docker: docker.io
+    vim: vim
+    nano: nano
+    emacs: emacs
+    wget: wget
+    curl: curl
+    htop: htop
+    screen: screen
+    tmux: tmux
+    zip: zip
+    unzip: unzip
+    7z: p7zip-full
+    jq: jq
+    tree: tree
+  starting_files:
+    /var/log:
+      perms: drwxr-xr-x
+      size: 4.0K
+    /root/.bash_history:
+      perms: -rw-------
+      size: 0B

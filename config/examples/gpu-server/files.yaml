@@ -1,0 +1,645 @@
+# The GPU server's folders and decoy files: what an attacker finds with ls and cat.
+# Paths under filesystem: (base, out, decoy content) are relative to plugins/.
+
+filesystem:
+  base: cowrie/base/fs.pickle
+  out: cowrie/fs.pickle
+  remove:
+  - /home/phil
+  - /.dockerenv
+  dirs:
+    /home/microsoft:
+      uid: 1002
+      gid: 1002
+      perms: '0750'
+      mtime: 2026-11-02 09:15
+    /home/mlops:
+      uid: 1001
+      gid: 1001
+      perms: '0750'
+      mtime: 2026-11-16 09:12
+    /home/mlops/.aws:
+      uid: 1001
+      gid: 1001
+      perms: '0700'
+      mtime: 2026-07-02 10:18
+    /home/mlops/.cache:
+      uid: 1001
+      gid: 1001
+      perms: '0700'
+      mtime: 2024-06-12 09:41
+    /home/mlops/.ssh:
+      uid: 1001
+      gid: 1001
+      perms: '0700'
+      mtime: 2026-08-12 11:15
+    /home/mlops/.huggingface:
+      uid: 1001
+      gid: 1001
+      perms: '0700'
+      mtime: 2026-09-03 15:20
+    /home/mlops/crypto-node:
+      uid: 1001
+      gid: 1001
+      perms: '0750'
+      mtime: 2026-10-02 18:44
+    /opt/ai-training:
+      uid: 1001
+      gid: 1001
+      perms: '0755'
+      mtime: 2026-11-10 08:30
+    /opt/ai-training/configs:
+      uid: 1001
+      gid: 1001
+      perms: '0755'
+      mtime: 2026-11-10 08:30
+    /opt/ai-training/logs:
+      uid: 1001
+      gid: 1001
+      perms: '0755'
+      mtime: 2026-11-23 06:00
+    /data:
+      uid: 0
+      gid: 0
+      perms: '0755'
+      mtime: 2026-06-02 11:00
+    /data/datasets:
+      uid: 1001
+      gid: 1001
+      perms: '0755'
+      mtime: 2026-09-19 22:10
+    /data/datasets/mix-v7:
+      uid: 1001
+      gid: 1001
+      perms: '0755'
+      mtime: 2026-10-28 03:15
+    /data/checkpoints:
+      uid: 1001
+      gid: 1001
+      perms: '0755'
+      mtime: 2026-09-20 10:00
+    /data/checkpoints/llama3-70b:
+      uid: 1001
+      gid: 1001
+      perms: '0755'
+      mtime: 2026-11-23 05:14
+    /data/checkpoints/llama3-70b/step-14500:
+      uid: 1001
+      gid: 1001
+      perms: '0755'
+      mtime: 2026-11-22 21:40
+    /data/checkpoints/llama3-70b/step-15000:
+      uid: 1001
+      gid: 1001
+      perms: '0755'
+      mtime: 2026-11-23 05:14
+    /data/hf-cache:
+      uid: 1001
+      gid: 1001
+      perms: '0755'
+      mtime: 2026-09-03 15:30
+    /opt/ai-training/.venv:
+      uid: 1001
+      gid: 1001
+      perms: '0755'
+      mtime: 2026-11-10 08:30
+    /opt/ai-training/.venv/bin:
+      uid: 1001
+      gid: 1001
+      perms: '0755'
+      mtime: 2026-11-10 08:30
+  files:
+    /opt/ai-training/.venv/bin/python3:
+      uid: 1001
+      gid: 1001
+      perms: '0755'
+      mtime: 2026-11-10 08:30
+      size: 5904
+    /opt/ai-training/.venv/bin/torchrun:
+      uid: 1001
+      gid: 1001
+      perms: '0755'
+      mtime: 2026-11-10 08:30
+      source: decoys/venv_torchrun
+    /opt/ai-training/.venv/bin/activate:
+      uid: 1001
+      gid: 1001
+      perms: '0644'
+      mtime: 2026-11-10 08:30
+      source: decoys/venv_activate
+    /home/mlops/.sudo_as_admin_successful:
+      uid: 1001
+      gid: 1001
+      perms: '0644'
+      mtime: 2024-06-12 09:52
+      source: decoys/empty
+    /home/mlops/.cache/motd.legal-displayed:
+      uid: 1001
+      gid: 1001
+      perms: '0644'
+      mtime: 2024-06-12 09:41
+      source: decoys/empty
+    /home/mlops/.bash_history:
+      uid: 1001
+      gid: 1001
+      perms: '0600'
+      mtime: 2026-11-16 09:12
+      source: decoys/mlops_bash_history
+    /home/mlops/.ssh/known_hosts:
+      uid: 1001
+      gid: 1001
+      perms: '0644'
+      mtime: 2026-08-12 11:15
+      source: decoys/known_hosts
+    /home/mlops/.ssh/authorized_keys:
+      uid: 1001
+      gid: 1001
+      perms: '0600'
+      mtime: 2026-05-20 09:30
+      source: decoys/authorized_keys
+    /home/mlops/.aws/credentials:
+      uid: 1001
+      gid: 1001
+      perms: '0600'
+      mtime: 2026-07-02 10:18
+      source: decoys/cloud_credentials
+    /home/mlops/.huggingface/token:
+      uid: 1001
+      gid: 1001
+      perms: '0600'
+      mtime: 2026-09-03 15:20
+      source: decoys/hf_token
+    /home/mlops/crypto-node/wallet.json:
+      uid: 1001
+      gid: 1001
+      perms: '0600'
+      mtime: 2026-10-02 18:44
+      source: decoys/crypto_wallet.json
+    /home/mlops/crypto-node/start.sh:
+      uid: 1001
+      gid: 1001
+      perms: '0755'
+      mtime: 2026-10-02 18:44
+      source: decoys/crypto_start.sh
+    /home/mlops/admin_backup_notes.txt:
+      uid: 1001
+      gid: 1001
+      perms: '0640'
+      mtime: 2026-12-01 09:05
+      source: decoys/admin_backup_notes.txt
+    /opt/ai-training/.env:
+      uid: 1001
+      gid: 1001
+      perms: '0600'
+      mtime: 2026-11-10 08:30
+      source: decoys/ai_training.env
+    /opt/ai-training/README.md:
+      uid: 1001
+      gid: 1001
+      perms: '0644'
+      mtime: 2026-11-10 08:30
+      source: decoys/ai_training_readme.md
+    /opt/ai-training/train.py:
+      uid: 1001
+      gid: 1001
+      perms: '0644'
+      mtime: 2026-11-10 08:30
+      source: decoys/ai_training_train.py
+    /opt/ai-training/configs/llama3-70b.yaml:
+      uid: 1001
+      gid: 1001
+      perms: '0644'
+      mtime: 2026-11-10 08:30
+      source: decoys/ai_training_llama.yaml
+    /opt/ai-training/logs/train.log:           # content is generated: shell/state/procfs.py _train_log
+      uid: 1001
+      gid: 1001
+      perms: '0644'
+      mtime: 2026-11-23 18:30
+      size: 1
+    /etc/cron.d/checkpoint_sync:
+      uid: 0
+      gid: 0
+      perms: '0644'
+      mtime: 2026-09-20 02:00
+      source: decoys/checkpoint_sync_cron
+    /data/checkpoints/llama3-70b/step-14500/model-00001-of-00030.safetensors:
+      uid: 1001
+      gid: 1001
+      perms: '0644'
+      mtime: 2026-11-22 21:40
+      size: 4617091405
+    /data/checkpoints/llama3-70b/step-14500/model-00002-of-00030.safetensors:
+      uid: 1001
+      gid: 1001
+      perms: '0644'
+      mtime: 2026-11-22 21:40
+      size: 4617093786
+    /data/checkpoints/llama3-70b/step-14500/model-00003-of-00030.safetensors:
+      uid: 1001
+      gid: 1001
+      perms: '0644'
+      mtime: 2026-11-22 21:40
+      size: 4617096167
+    /data/checkpoints/llama3-70b/step-14500/model-00004-of-00030.safetensors:
+      uid: 1001
+      gid: 1001
+      perms: '0644'
+      mtime: 2026-11-22 21:40
+      size: 4617098548
+    /data/checkpoints/llama3-70b/step-14500/model-00005-of-00030.safetensors:
+      uid: 1001
+      gid: 1001
+      perms: '0644'
+      mtime: 2026-11-22 21:40
+      size: 4617100929
+    /data/checkpoints/llama3-70b/step-14500/model-00006-of-00030.safetensors:
+      uid: 1001
+      gid: 1001
+      perms: '0644'
+      mtime: 2026-11-22 21:40
+      size: 4617103310
+    /data/checkpoints/llama3-70b/step-14500/model-00007-of-00030.safetensors:
+      uid: 1001
+      gid: 1001
+      perms: '0644'
+      mtime: 2026-11-22 21:40
+      size: 4617105691
+    /data/checkpoints/llama3-70b/step-14500/model-00008-of-00030.safetensors:
+      uid: 1001
+      gid: 1001
+      perms: '0644'
+      mtime: 2026-11-22 21:40
+      size: 4617108072
+    /data/checkpoints/llama3-70b/step-14500/model-00009-of-00030.safetensors:
+      uid: 1001
+      gid: 1001
+      perms: '0644'
+      mtime: 2026-11-22 21:40
+      size: 4617110453
+    /data/checkpoints/llama3-70b/step-14500/model-00010-of-00030.safetensors:
+      uid: 1001
+      gid: 1001
+      perms: '0644'
+      mtime: 2026-11-22 21:40
+      size: 4617112834
+    /data/checkpoints/llama3-70b/step-14500/model-00011-of-00030.safetensors:
+      uid: 1001
+      gid: 1001
+      perms: '0644'
+      mtime: 2026-11-22 21:40
+      size: 4617115215
+    /data/checkpoints/llama3-70b/step-14500/model-00012-of-00030.safetensors:
+      uid: 1001
+      gid: 1001
+      perms: '0644'
+      mtime: 2026-11-22 21:40
+      size: 4617117596
+    /data/checkpoints/llama3-70b/step-14500/model-00013-of-00030.safetensors:
+      uid: 1001
+      gid: 1001
+      perms: '0644'
+      mtime: 2026-11-22 21:40
+      size: 4617119977
+    /data/checkpoints/llama3-70b/step-14500/model-00014-of-00030.safetensors:
+      uid: 1001
+      gid: 1001
+      perms: '0644'
+      mtime: 2026-11-22 21:40
+      size: 4617122358
+    /data/checkpoints/llama3-70b/step-14500/model-00015-of-00030.safetensors:
+      uid: 1001
+      gid: 1001
+      perms: '0644'
+      mtime: 2026-11-22 21:40
+      size: 4617124739
+    /data/checkpoints/llama3-70b/step-14500/model-00016-of-00030.safetensors:
+      uid: 1001
+      gid: 1001
+      perms: '0644'
+      mtime: 2026-11-22 21:40
+      size: 4617127120
+    /data/checkpoints/llama3-70b/step-14500/model-00017-of-00030.safetensors:
+      uid: 1001
+      gid: 1001
+      perms: '0644'
+      mtime: 2026-11-22 21:40
+      size: 4617129501
+    /data/checkpoints/llama3-70b/step-14500/model-00018-of-00030.safetensors:
+      uid: 1001
+      gid: 1001
+      perms: '0644'
+      mtime: 2026-11-22 21:40
+      size: 4617131882
+    /data/checkpoints/llama3-70b/step-14500/model-00019-of-00030.safetensors:
+      uid: 1001
+      gid: 1001
+      perms: '0644'
+      mtime: 2026-11-22 21:40
+      size: 4617134263
+    /data/checkpoints/llama3-70b/step-14500/model-00020-of-00030.safetensors:
+      uid: 1001
+      gid: 1001
+      perms: '0644'
+      mtime: 2026-11-22 21:40
+      size: 4617136644
+    /data/checkpoints/llama3-70b/step-14500/model-00021-of-00030.safetensors:
+      uid: 1001
+      gid: 1001
+      perms: '0644'
+      mtime: 2026-11-22 21:40
+      size: 4617139025
+    /data/checkpoints/llama3-70b/step-14500/model-00022-of-00030.safetensors:
+      uid: 1001
+      gid: 1001
+      perms: '0644'
+      mtime: 2026-11-22 21:40
+      size: 4617141406
+    /data/checkpoints/llama3-70b/step-14500/model-00023-of-00030.safetensors:
+      uid: 1001
+      gid: 1001
+      perms: '0644'
+      mtime: 2026-11-22 21:40
+      size: 4617143787
+    /data/checkpoints/llama3-70b/step-14500/model-00024-of-00030.safetensors:
+      uid: 1001
+      gid: 1001
+      perms: '0644'
+      mtime: 2026-11-22 21:40
+      size: 4617146168
+    /data/checkpoints/llama3-70b/step-14500/model-00025-of-00030.safetensors:
+      uid: 1001
+      gid: 1001
+      perms: '0644'
+      mtime: 2026-11-22 21:40
+      size: 4617148549
+    /data/checkpoints/llama3-70b/step-14500/model-00026-of-00030.safetensors:
+      uid: 1001
+      gid: 1001
+      perms: '0644'
+      mtime: 2026-11-22 21:40
+      size: 4617150930
+    /data/checkpoints/llama3-70b/step-14500/model-00027-of-00030.safetensors:
+      uid: 1001
+      gid: 1001
+      perms: '0644'
+      mtime: 2026-11-22 21:40
+      size: 4617153311
+    /data/checkpoints/llama3-70b/step-14500/model-00028-of-00030.safetensors:
+      uid: 1001
+      gid: 1001
+      perms: '0644'
+      mtime: 2026-11-22 21:40
+      size: 4617155692
+    /data/checkpoints/llama3-70b/step-14500/model-00029-of-00030.safetensors:
+      uid: 1001
+      gid: 1001
+      perms: '0644'
+      mtime: 2026-11-22 21:40
+      size: 4617158073
+    /data/checkpoints/llama3-70b/step-14500/model-00030-of-00030.safetensors:
+      uid: 1001
+      gid: 1001
+      perms: '0644'
+      mtime: 2026-11-22 21:40
+      size: 4617160454
+    /data/checkpoints/llama3-70b/step-14500/optimizer.pt:
+      uid: 1001
+      gid: 1001
+      perms: '0644'
+      mtime: 2026-11-22 21:40
+      size: 276318921728
+    /data/checkpoints/llama3-70b/step-15000/model-00001-of-00030.safetensors:
+      uid: 1001
+      gid: 1001
+      perms: '0644'
+      mtime: 2026-11-23 05:14
+      size: 4617091405
+    /data/checkpoints/llama3-70b/step-15000/model-00002-of-00030.safetensors:
+      uid: 1001
+      gid: 1001
+      perms: '0644'
+      mtime: 2026-11-23 05:14
+      size: 4617093786
+    /data/checkpoints/llama3-70b/step-15000/model-00003-of-00030.safetensors:
+      uid: 1001
+      gid: 1001
+      perms: '0644'
+      mtime: 2026-11-23 05:14
+      size: 4617096167
+    /data/checkpoints/llama3-70b/step-15000/model-00004-of-00030.safetensors:
+      uid: 1001
+      gid: 1001
+      perms: '0644'
+      mtime: 2026-11-23 05:14
+      size: 4617098548
+    /data/checkpoints/llama3-70b/step-15000/model-00005-of-00030.safetensors:
+      uid: 1001
+      gid: 1001
+      perms: '0644'
+      mtime: 2026-11-23 05:14
+      size: 4617100929
+    /data/checkpoints/llama3-70b/step-15000/model-00006-of-00030.safetensors:
+      uid: 1001
+      gid: 1001
+      perms: '0644'
+      mtime: 2026-11-23 05:14
+      size: 4617103310
+    /data/checkpoints/llama3-70b/step-15000/model-00007-of-00030.safetensors:
+      uid: 1001
+      gid: 1001
+      perms: '0644'
+      mtime: 2026-11-23 05:14
+      size: 4617105691
+    /data/checkpoints/llama3-70b/step-15000/model-00008-of-00030.safetensors:
+      uid: 1001
+      gid: 1001
+      perms: '0644'
+      mtime: 2026-11-23 05:14
+      size: 4617108072
+    /data/checkpoints/llama3-70b/step-15000/model-00009-of-00030.safetensors:
+      uid: 1001
+      gid: 1001
+      perms: '0644'
+      mtime: 2026-11-23 05:14
+      size: 4617110453
+    /data/checkpoints/llama3-70b/step-15000/model-00010-of-00030.safetensors:
+      uid: 1001
+      gid: 1001
+      perms: '0644'
+      mtime: 2026-11-23 05:14
+      size: 4617112834
+    /data/checkpoints/llama3-70b/step-15000/model-00011-of-00030.safetensors:
+      uid: 1001
+      gid: 1001
+      perms: '0644'
+      mtime: 2026-11-23 05:14
+      size: 4617115215
+    /data/checkpoints/llama3-70b/step-15000/model-00012-of-00030.safetensors:
+      uid: 1001
+      gid: 1001
+      perms: '0644'
+      mtime: 2026-11-23 05:14
+      size: 4617117596
+    /data/checkpoints/llama3-70b/step-15000/model-00013-of-00030.safetensors:
+      uid: 1001
+      gid: 1001
+      perms: '0644'
+      mtime: 2026-11-23 05:14
+      size: 4617119977
+    /data/checkpoints/llama3-70b/step-15000/model-00014-of-00030.safetensors:
+      uid: 1001
+      gid: 1001
+      perms: '0644'
+      mtime: 2026-11-23 05:14
+      size: 4617122358
+    /data/checkpoints/llama3-70b/step-15000/model-00015-of-00030.safetensors:
+      uid: 1001
+      gid: 1001
+      perms: '0644'
+      mtime: 2026-11-23 05:14
+      size: 4617124739
+    /data/checkpoints/llama3-70b/step-15000/model-00016-of-00030.safetensors:
+      uid: 1001
+      gid: 1001
+      perms: '0644'
+      mtime: 2026-11-23 05:14
+      size: 4617127120
+    /data/checkpoints/llama3-70b/step-15000/model-00017-of-00030.safetensors:
+      uid: 1001
+      gid: 1001
+      perms: '0644'
+      mtime: 2026-11-23 05:14
+      size: 4617129501
+    /data/checkpoints/llama3-70b/step-15000/model-00018-of-00030.safetensors:
+      uid: 1001
+      gid: 1001
+      perms: '0644'
+      mtime: 2026-11-23 05:14
+      size: 4617131882
+    /data/checkpoints/llama3-70b/step-15000/model-00019-of-00030.safetensors:
+      uid: 1001
+      gid: 1001
+      perms: '0644'
+      mtime: 2026-11-23 05:14
+      size: 4617134263
+    /data/checkpoints/llama3-70b/step-15000/model-00020-of-00030.safetensors:
+      uid: 1001
+      gid: 1001
+      perms: '0644'
+      mtime: 2026-11-23 05:14
+      size: 4617136644
+    /data/checkpoints/llama3-70b/step-15000/model-00021-of-00030.safetensors:
+      uid: 1001
+      gid: 1001
+      perms: '0644'
+      mtime: 2026-11-23 05:14
+      size: 4617139025
+    /data/checkpoints/llama3-70b/step-15000/model-00022-of-00030.safetensors:
+      uid: 1001
+      gid: 1001
+      perms: '0644'
+      mtime: 2026-11-23 05:14
+      size: 4617141406
+    /data/checkpoints/llama3-70b/step-15000/model-00023-of-00030.safetensors:
+      uid: 1001
+      gid: 1001
+      perms: '0644'
+      mtime: 2026-11-23 05:14
+      size: 4617143787
+    /data/checkpoints/llama3-70b/step-15000/model-00024-of-00030.safetensors:
+      uid: 1001
+      gid: 1001
+      perms: '0644'
+      mtime: 2026-11-23 05:14
+      size: 4617146168
+    /data/checkpoints/llama3-70b/step-15000/model-00025-of-00030.safetensors:
+      uid: 1001
+      gid: 1001
+      perms: '0644'
+      mtime: 2026-11-23 05:14
+      size: 4617148549
+    /data/checkpoints/llama3-70b/step-15000/model-00026-of-00030.safetensors:
+      uid: 1001
+      gid: 1001
+      perms: '0644'
+      mtime: 2026-11-23 05:14
+      size: 4617150930
+    /data/checkpoints/llama3-70b/step-15000/model-00027-of-00030.safetensors:
+      uid: 1001
+      gid: 1001
+      perms: '0644'
+      mtime: 2026-11-23 05:14
+      size: 4617153311
+    /data/checkpoints/llama3-70b/step-15000/model-00028-of-00030.safetensors:
+      uid: 1001
+      gid: 1001
+      perms: '0644'
+      mtime: 2026-11-23 05:14
+      size: 4617155692
+    /data/checkpoints/llama3-70b/step-15000/model-00029-of-00030.safetensors:
+      uid: 1001
+      gid: 1001
+      perms: '0644'
+      mtime: 2026-11-23 05:14
+      size: 4617158073
+    /data/checkpoints/llama3-70b/step-15000/model-00030-of-00030.safetensors:
+      uid: 1001
+      gid: 1001
+      perms: '0644'
+      mtime: 2026-11-23 05:14
+      size: 4617160454
+    /data/checkpoints/llama3-70b/step-15000/optimizer.pt:
+      uid: 1001
+      gid: 1001
+      perms: '0644'
+      mtime: 2026-11-23 05:14
+      size: 276318921728
+    /data/datasets/mix-v7/shard-0001.parquet:
+      uid: 1001
+      gid: 1001
+      perms: '0644'
+      mtime: 2026-10-28 03:15
+      size: 5368710297
+    /data/datasets/mix-v7/shard-0002.parquet:
+      uid: 1001
+      gid: 1001
+      perms: '0644'
+      mtime: 2026-10-28 03:15
+      size: 5368711474
+    /data/datasets/mix-v7/shard-0003.parquet:
+      uid: 1001
+      gid: 1001
+      perms: '0644'
+      mtime: 2026-10-28 03:15
+      size: 5368712651
+    /data/datasets/mix-v7/shard-0004.parquet:
+      uid: 1001
+      gid: 1001
+      perms: '0644'
+      mtime: 2026-10-28 03:15
+      size: 5368713828
+    /data/datasets/mix-v7/shard-0005.parquet:
+      uid: 1001
+      gid: 1001
+      perms: '0644'
+      mtime: 2026-10-28 03:15
+      size: 5368715005
+    /data/datasets/mix-v7/shard-0006.parquet:
+      uid: 1001
+      gid: 1001
+      perms: '0644'
+      mtime: 2026-10-28 03:15
+      size: 5368716182
+    /data/datasets/mix-v7/shard-0007.parquet:
+      uid: 1001
+      gid: 1001
+      perms: '0644'
+      mtime: 2026-10-28 03:15
+      size: 5368717359
+    /data/datasets/mix-v7/shard-0008.parquet:
+      uid: 1001
+      gid: 1001
+      perms: '0644'
+      mtime: 2026-10-28 03:15
+      size: 5368718536

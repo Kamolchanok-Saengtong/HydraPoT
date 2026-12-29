@@ -124,13 +124,11 @@ def _cloud_dict_with_base_url(cl: dict) -> dict:
 
 
 def load_existing() -> dict:
-    """Load current config.yaml if it exists, for pre-filling defaults."""
-    if not os.path.exists(CONFIG_PATH):
-        return {}
+    """The current config (either layout), for pre-filling defaults."""
+    from core.config_loader import read_raw
     try:
-        with open(CONFIG_PATH) as f:
-            return yaml.safe_load(f) or {}
-    except Exception:
+        return read_raw()
+    except (Exception, SystemExit):
         return {}
 
 

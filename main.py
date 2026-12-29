@@ -162,13 +162,12 @@ def _recreate_cowrie(port: int) -> None:
 
 
 def _machine_fingerprint() -> str:
-    """What the fake machine is made of: the parts of config.yaml that describe it, plus the
-    files they point at. Changing anything else in config.yaml (routing, dashboard...) leaves
-    it alone, so a returning attacker's files are not wiped by an unrelated edit."""
+    """What the fake machine is made of: the parts of the config that describe it, plus the
+    files they point at. Changing anything else (routing, dashboard...) leaves it alone, so a
+    returning attacker's files are not wiped by an unrelated edit."""
     import hashlib
-    import yaml
-    with open(os.path.join(_HERE, "config.yaml"), encoding="utf-8") as fh:
-        raw = yaml.safe_load(fh) or {}
+    from core.config_loader import read_raw
+    raw = read_raw()
     keep = {"hostname": (raw.get("honeypot") or {}).get("hostname"),
             "kernel": [(raw.get("honeypot") or {}).get(k) for k in ("kernel", "kernel_build", "arch")],
             "system_state": raw.get("system_state"), "filesystem": raw.get("filesystem")}

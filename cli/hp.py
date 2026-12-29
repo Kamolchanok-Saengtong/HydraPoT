@@ -246,7 +246,7 @@ def _dashboard_invite(name, hours, uses):
     except (ValueError, FileExistsError) as exc:
         click.echo(click.style(f"\n  {exc}\n", fg="red"))
         raise SystemExit(1)
-    cfg = load_config(os.path.join(_HP_DIR, "config.yaml")).dashboard
+    cfg = load_config().dashboard
     url = auth.invite_base() + token
     if shared:
         n = max(1, min(int(uses or 10), auth.MAX_OPEN_USES))
@@ -322,7 +322,7 @@ def _dashboard(debug, foreground):
         return
 
     from core.config_loader import load_config
-    cfg = load_config(os.path.join(_HP_DIR, "config.yaml")).dashboard
+    cfg = load_config().dashboard
     caddy = tls.find_caddy(_HP_DIR)
     if not caddy:
         click.echo(click.style("\n  Caddy is not installed, and the dashboard "

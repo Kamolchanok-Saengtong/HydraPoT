@@ -80,7 +80,7 @@ def _load_host_profile():
     """Static persona the honeypot emulates — given to the judge as context."""
     try:
         from core.config_loader import load_config
-        hp = load_config(os.path.join(_ROOT, "config.yaml")).honeypot
+        hp = load_config().honeypot
         return f"hostname={hp.hostname}, os={hp.os}, kernel={hp.kernel}, arch={hp.arch}"
     except Exception:
         return None

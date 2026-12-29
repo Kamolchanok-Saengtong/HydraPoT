@@ -80,6 +80,7 @@ def kwh_to_thb(kwh: float, tariff_cfg: dict) -> dict:
 
 if __name__ == "__main__":
     import argparse
+    import os
     import yaml  # pip install pyyaml, if not already installed
 
     ap = argparse.ArgumentParser(description="Convert kWh to THB using MEA/PEA tariff.")
@@ -87,8 +88,12 @@ if __name__ == "__main__":
     ap.add_argument("--config", default="config.yaml", help="Path to config.yaml")
     args = ap.parse_args()
 
-    with open(args.config, "r", encoding="utf-8") as f:
-        cfg = yaml.safe_load(f)
+    if os.path.exists(args.config):
+        with open(args.config, "r", encoding="utf-8") as f:
+            cfg = yaml.safe_load(f)
+    else:                       # the config/ layout: no single file to point at
+        from core.config_loader import read_raw
+        cfg = read_raw()
 
     tariff_cfg = cfg["power_tariff"]
     result = kwh_to_thb(args.kwh, tariff_cfg)

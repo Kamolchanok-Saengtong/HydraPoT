@@ -47,14 +47,13 @@ import time
 
 from itsdangerous import BadSignature, URLSafeSerializer
 
-from core.config_loader import load_config
+from core.config_loader import config_stamp, load_config
 
 # Repo root, not hydrasentinel/ -- a cwd-relative path would put the credential file
 # wherever the dashboard happened to be started from, and a fresh empty one
 # reads as "no account configured", i.e. a locked-out operator.
 _HERE = os.path.abspath(os.path.join(
     os.path.dirname(os.path.abspath(__file__)), ".."))
-_CONFIG_PATH = os.path.join(_HERE, "config.yaml")
 
 COOKIE = "hp_session"
 CSRF_FIELD = "csrf_token"
@@ -75,13 +74,13 @@ def cfg():
     Parsed again only when the file changes: the YAML parse costs ~58 ms and one
     request calls this several times, which made every page and asset slow."""
     try:
-        stamp = (_CONFIG_PATH, os.stat(_CONFIG_PATH).st_mtime_ns)
+        stamp = config_stamp()
     except OSError:
-        return load_config(_CONFIG_PATH).dashboard.auth
+        return load_config().dashboard.auth
     hit = _CFG_CACHE.get("v")
     if hit and hit[0] == stamp:
         return hit[1]
-    value = load_config(_CONFIG_PATH).dashboard.auth
+    value = load_config().dashboard.auth
     _CFG_CACHE["v"] = (stamp, value)
     return value
 
@@ -391,7 +390,7 @@ INVITE_PATH = "/_hp/invite/"
 def invite_host() -> str:
     """The name to put in an invite link: the first `tls_names` entry if the
     operator set one, else this machine's LAN address (never "localhost")."""
-    dash = load_config(_CONFIG_PATH).dashboard
+    dash = load_config().dashboard
     names = list(getattr(dash, "tls_names", None) or [])
     if names:
         return str(names[0])
@@ -405,7 +404,7 @@ def invite_host() -> str:
 
 
 def invite_base() -> str:
-    return f"https://{invite_host()}:{load_config(_CONFIG_PATH).dashboard.https_port}{INVITE_PATH}"
+    return f"https://{invite_host()}:{load_config().dashboard.https_port}{INVITE_PATH}"
 
 OPEN_INVITE = "anyone"        # `hp --dashboard-invite anyone`: the visitor picks their name
 RESERVED = {OPEN_INVITE}

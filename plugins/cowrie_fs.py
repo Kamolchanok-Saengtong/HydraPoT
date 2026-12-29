@@ -61,7 +61,6 @@ import pickle
 import sys
 import time
 
-import yaml
 
 from core.config_loader import load_config
 from shell.machine import hardware
@@ -536,10 +535,10 @@ def main() -> None:
                     help="report what would change, write nothing")
     args = ap.parse_args()
 
-    with open(os.path.join(_ROOT, "config.yaml")) as fh:
-        cfg = (yaml.safe_load(fh) or {}).get("filesystem")
+    from core.config_loader import read_raw
+    cfg = read_raw().get("filesystem")
     if not cfg:
-        sys.exit("config.yaml has no `filesystem:` section — nothing to build.")
+        sys.exit("the config has no `filesystem:` section (machine/files.yaml) — nothing to build.")
 
     base = os.path.join(_HERE, cfg["base"])
     out = os.path.join(_HERE, cfg["out"])

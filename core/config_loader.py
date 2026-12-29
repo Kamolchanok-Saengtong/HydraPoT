@@ -21,6 +21,19 @@ from typing import Optional
 # Anchored to the repo, not the folder you run from: a relative path silently read nothing from any
 # other directory, and every setting fell back to its default (hostname svr04, no users, a default model).
 CONFIG_PATH = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "config.yaml")
+_REPO = os.path.dirname(CONFIG_PATH)
+# The template everyone gets (in git), and an operator's own config (never in git).
+#   config/hydrapot.yaml        how HydraPoT behaves
+#   config/machine/machine.yaml the host it mimics: identity, users, packages, network
+#   config/machine/files.yaml   that host's folders and decoy files
+# config.local/ has the same layout. Its hydrapot.yaml only needs what differs from
+# the template; its machine/, when present, replaces the template's host whole (merging
+# two hosts would leak one's users and decoys into the other). A single config.yaml at
+# the repo root is the older layout, a complete config on its own, and wins when present.
+TEMPLATE_DIR = os.path.join(_REPO, "config")
+LOCAL_DIR = os.path.join(_REPO, "config.local")
+# honeypot: keys that say WHO the host is, kept in machine.yaml under `host:`
+HOST_KEYS = ("hostname", "os", "kernel", "kernel_build", "arch", "ssh_version")
 # Repo root, not core/ -- .env is a project file.
 _HERE = os.path.abspath(os.path.join(
     os.path.dirname(os.path.abspath(__file__)), ".."))
@@ -674,29 +687,92 @@ def _merge_dict_into_dataclass(dc_class, data: dict):
     return dc_class(**kwargs)
 
 
-def load_config(path: str = CONFIG_PATH) -> Config:
-    """
-    Load config.yaml → Config object.
-    If file doesn't exist, returns defaults.
-    If file has missing fields, defaults fill in.
-    """
-    if not os.path.exists(path):
-        return Config()
-
+def _read_yaml(path: str) -> dict:
     try:
         with open(path) as f:
-            raw = yaml.safe_load(f) or {}
+            return yaml.safe_load(f) or {}
     except yaml.YAMLError as e:
         # Falling back to defaults here ran a DIFFERENT honeypot than the one
-        # configured -- a typo in config.yaml silently swapped the hostname,
-        # the ports and the model, and started downloading 7B weights nobody
-        # asked for. A malformed config is an error, not a default.
+        # configured -- a typo silently swapped the hostname, the ports and the
+        # model, and started downloading 7B weights nobody asked for. A
+        # malformed config is an error, not a default.
         print(f"\n[config] {path} is not valid YAML:\n")
         for line in str(e).splitlines():
             print(f"    {line}")
         print("\n  Fix the file and run again. To see the offending lines:")
         print(f"    sed -n '1,40p' {path}\n")
         raise SystemExit(1)
+
+
+def _deep_merge(base: dict, over: dict) -> dict:
+    out = dict(base)
+    for k, v in (over or {}).items():
+        out[k] = _deep_merge(out[k], v) if isinstance(v, dict) and isinstance(out.get(k), dict) else v
+    return out
+
+
+def _has_layout(d: str) -> bool:
+    return os.path.isfile(os.path.join(d, "hydrapot.yaml")) or \
+        os.path.isfile(os.path.join(d, "machine", "machine.yaml"))
+
+
+def config_files(path: str = None) -> list:
+    """The files the config is read from, in the order they apply."""
+    path = path or os.environ.get("HYDRAPOT_CONFIG") or None
+    if path:
+        if os.path.isfile(path):
+            return [path]
+        dirs = [path]
+    elif os.path.isfile(CONFIG_PATH):
+        return [CONFIG_PATH]
+    else:
+        dirs = [TEMPLATE_DIR] + ([LOCAL_DIR] if _has_layout(LOCAL_DIR) else [])
+    out = [os.path.join(d, "hydrapot.yaml") for d in dirs]
+    machine = next((os.path.join(d, "machine") for d in reversed(dirs)
+                    if os.path.isfile(os.path.join(d, "machine", "machine.yaml"))), None)
+    if machine:
+        out += [os.path.join(machine, "machine.yaml"), os.path.join(machine, "files.yaml")]
+    return [f for f in out if os.path.isfile(f)]
+
+
+def read_raw(path: str = None) -> dict:
+    """The config as one dict, in the single-file shape, whichever layout it is in.
+
+    Everything that reads raw config goes through here, so code reads
+    raw["honeypot"]["hostname"] or raw["filesystem"] the same for both layouts.
+    """
+    files = config_files(path)
+    if len(files) == 1 and not files[0].endswith(("hydrapot.yaml", "machine.yaml", "files.yaml")):
+        return _read_yaml(files[0])
+    raw = {}
+    for f in files:
+        doc = _read_yaml(f)
+        if f.endswith("machine.yaml"):
+            host = doc.pop("host", None) or {}
+            raw["honeypot"] = {**(raw.get("honeypot") or {}), **host}
+            raw["system_state"] = doc.pop("system_state", None) or {}
+            raw = _deep_merge(raw, doc)
+        elif f.endswith("files.yaml"):
+            raw["filesystem"] = doc.get("filesystem") or {}
+        else:
+            raw = _deep_merge(raw, doc)
+    return raw
+
+
+def config_stamp(path: str = None) -> tuple:
+    """Changes whenever any config file does: for caches that reload on edit."""
+    return tuple((f, os.stat(f).st_mtime_ns) for f in config_files(path))
+
+
+def load_config(path: str = None) -> Config:
+    """
+    The config -> Config object. `path`: a single config file, or a folder in the
+    config/ layout; by default config.yaml when present, else config/ + config.local/.
+    No config at all gives the defaults; missing fields are filled with defaults.
+    """
+    if not config_files(path):
+        return Config()
+    raw = read_raw(path)
 
     # build Config from raw dict
     honeypot = _merge_dict_into_dataclass(HoneypotCfg, raw.get("honeypot"))
