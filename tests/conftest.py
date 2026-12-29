@@ -1,5 +1,14 @@
-"""Shared test setup: no test may touch the production database."""
+"""Shared test setup: no test may touch the production database, or read the
+developer's own config."""
+import os
+
 import pytest
+
+# Set at import, before any test module imports core.router (which reads the config
+# once). Without it the tests read whatever config this checkout has: they passed
+# with one operator's config.yaml and failed on a clean clone with only the template.
+os.environ["HYDRAPOT_CONFIG"] = os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                                             "shell", "fixtures", "config.yaml")
 
 
 @pytest.fixture(autouse=True)
