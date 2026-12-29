@@ -114,7 +114,9 @@ class LocalToolStep:
             user_name = parts[-1]
             shell_m  = re.search(r'-s\s+(\S+)', actual_cmd)
             shell    = shell_m.group(1) if shell_m else "/bin/bash"
-            uid      = 1000 + len(self.SYSTEM_STATE["users"])
+            # useradd's rule: one past the highest uid in UID_MIN..UID_MAX (login.defs)
+            uid      = 1 + max([999] + [int(u.get("uid", 0)) for u in self.SYSTEM_STATE["users"].values()
+                                        if 1000 <= int(u.get("uid", 0)) < 60000])
             self.SYSTEM_STATE["users"][user_name] = {
                 "uid": uid, "gid": uid,
                 "home": f"/home/{user_name}", "shell": shell,

@@ -18,7 +18,7 @@ bash: nano: command not found
 $ useradd -s /bin/sh bob   [cowrie]
 
 $ id bob   [on_device]
-uid=1027(bob) gid=1027(bob) groups=1027(bob)
+uid=1003(bob) gid=1003(bob) groups=1003(bob)
 $ userdel bob   [cowrie]
 
 $ id bob   [on_device]

@@ -60,5 +60,5 @@ def test_useradd_with_cloud_off_answers_like_ubuntu(template):
     useradd asks for a password and the session hung."""
     s = template
     assert s.run("useradd -m dave") == ""
-    assert s.run("id dave").startswith("uid=")
+    assert s.run("id dave").startswith("uid=1001(dave) gid=1001(dave)")   # one past deploy (1000)
     assert not any("useradd" in c[0] for c in s.cowrie.calls)
