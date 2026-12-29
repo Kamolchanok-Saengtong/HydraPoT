@@ -115,7 +115,7 @@ def _run(host, port):
         click.echo(f"  Press Ctrl+C to stop.\n")
 
     import main as honeypot_main
-    honeypot_main.main()
+    honeypot_main.main(config)
 
 
 def _dash_pid():
@@ -473,7 +473,7 @@ def _router():
         router_cli._interactive()
     except ImportError as exc:
         click.echo(f"Honey Router V2 needs its training packages ({exc.name}). "
-                   f"Install them first.", err=True)
+                   f"Install them first:\n    pip install -e '.[router]'", err=True)
         raise SystemExit(1)
 
 

@@ -278,9 +278,12 @@ def _get_alert_manager():
     return sweeper.get_alert_manager()
 
 
-def main():
+def main(cfg=None):
+    """cfg: the config `hp --run` already loaded, with its --host/--port applied.
+    Loading it again here dropped those, so the Docker image's --host 0.0.0.0
+    never took effect and the port was unreachable from outside the container."""
     global config, ondevice, cloud
-    config = load_config()
+    config = cfg or load_config()
     # No path argument: PluginManager anchors its own directories to the repo
     # root. Passing "plugins/" made loading depend on the cwd, so anything that
     # did not start HydraPoT from the repo root got zero FI rules and zero
@@ -323,10 +326,16 @@ def main():
     # The Honey Router loads its encoder on first use (~10 s). Do it now, not inside
     # the first attacker's first command.
     if config.routing.mode == "smart_router":
-        from honeyrouter import live as _router_live
-        _router_live.pick("warmup")
-        print("[HydraPot] router: Honey Router loaded" if not _router_live.last_error()
-              else f"[HydraPot] router: UNAVAILABLE, using fi_routing ({_router_live.last_error()})")
+        try:
+            from honeyrouter import live as _router_live
+        except ImportError as e:
+            # core.router falls back to fi_routing the same way, per command
+            print(f"[HydraPot] router: UNAVAILABLE, using fi_routing "
+                  f"(no {e.name}: pip install -e '.[router]')")
+        else:
+            _router_live.pick("warmup")
+            print("[HydraPot] router: Honey Router loaded" if not _router_live.last_error()
+                  else f"[HydraPot] router: UNAVAILABLE, using fi_routing ({_router_live.last_error()})")
 
     # Keep docker-compose publishing the port config.yaml connects to, and make
     # sure something is actually listening there. Done on every run so hand-
