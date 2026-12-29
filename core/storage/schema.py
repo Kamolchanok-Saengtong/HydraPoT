@@ -105,7 +105,8 @@ CREATE TABLE IF NOT EXISTS alerts (
     closed_at        TEXT,
     note             TEXT,
     routed_at        TEXT,      -- last successful delivery, NULL = never sent
-    src_ip           TEXT       -- the one source behind it; NULL when several
+    src_ip           TEXT,      -- the one source behind it; NULL when several
+    notified_at      TEXT       -- this alert carried its group's push message
 );
 CREATE UNIQUE INDEX IF NOT EXISTS ux_alerts_natural ON alerts(instance, alert_key);
 CREATE INDEX IF NOT EXISTS ix_alerts_state    ON alerts(state);
@@ -163,7 +164,14 @@ CREATE INDEX IF NOT EXISTS idx_state_log_session
 # Indexes on them live here too: they cannot be created before the column exists.
 ADDED_COLUMNS = [
     ("alerts", "src_ip", "TEXT"),
+    ("alerts", "notified_at", "TEXT"),
 ]
+# Run once, when the column is first added.
+BACKFILL = {
+    # routed before grouping existed = already announced, one message each;
+    # without this the first "still active" update would count them all again
+    ("alerts", "notified_at"): "UPDATE alerts SET notified_at = routed_at WHERE routed_at IS NOT NULL",
+}
 AFTER_COLUMNS = """
 -- one attacker's alerts under one rule are read as a group (/alerts/groups)
 CREATE INDEX IF NOT EXISTS ix_alerts_group ON alerts(instance, alert_rule, src_ip);

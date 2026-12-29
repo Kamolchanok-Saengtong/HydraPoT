@@ -145,6 +145,65 @@ def mark_alert_routed(alert_key: str, instance: str = "default",
         return cur.rowcount > 0
 
 
+# One attacker under one rule: the same grouping as query_alert_groups, so the
+# push messages and the dashboard's groups always agree.
+_GROUP_OF = "COALESCE(src_ip, 'key:' || alert_key)"
+
+
+def _group_args(alert: dict) -> tuple:
+    return (alert.get("instance", "default"), alert.get("alert_rule"),
+            alert.get("src_ip") or "key:" + alert["alert_key"])
+
+
+def mark_group_notified(alert: dict, path: str = DB_PATH) -> int:
+    """A push message went out for this alert's group: every delivered alert of
+    the group it covered is stamped, so the next update counts only the rest."""
+    with _db.connect(path) as conn:
+        cur = conn.execute(
+            f"UPDATE alerts SET notified_at = ? WHERE instance = ? AND alert_rule IS ? "
+            f"AND {_GROUP_OF} = ? AND notified_at IS NULL AND routed_at IS NOT NULL",
+            (_now_iso(),) + _group_args(alert))
+        return cur.rowcount
+
+
+def group_notice(alert: dict, path: str = DB_PATH) -> tuple:
+    """(when the group last had a push message or None, how many of its alerts
+    were delivered since then without one). Read before deciding to send."""
+    where = f"instance = ? AND alert_rule IS ? AND {_GROUP_OF} = ?"
+    with _db.connect(path) as conn:
+        last = conn.execute(f"SELECT MAX(notified_at) FROM alerts WHERE {where}",
+                            _group_args(alert)).fetchone()[0]
+        if last is None:
+            return None, 0
+        folded = conn.execute(
+            f"SELECT COUNT(*) FROM alerts WHERE {where} "
+            f"AND notified_at IS NULL AND routed_at IS NOT NULL",
+            _group_args(alert)).fetchone()[0]
+    return last, folded
+
+
+def groups_with_folded(instance: str = "default", before: str = None,
+                       path: str = DB_PATH) -> list:
+    """The newest folded alert of each group whose last push message is older
+    than `before`: they still owe the "still active" update even if the group
+    has gone quiet since."""
+    with _db.connect(path) as conn:
+        rows = conn.execute(f"""
+            WITH g AS (
+                SELECT alert_rule, {_GROUP_OF} AS grp, MAX(notified_at) AS last
+                FROM alerts WHERE instance = ? GROUP BY alert_rule, grp
+                HAVING last IS NOT NULL AND last <= ?)
+            SELECT a.* FROM alerts a JOIN g ON a.alert_rule IS g.alert_rule
+                AND COALESCE(a.src_ip, 'key:' || a.alert_key) = g.grp
+            WHERE a.instance = ? AND a.notified_at IS NULL AND a.routed_at IS NOT NULL
+            ORDER BY a.routed_at DESC""", (instance, before, instance)).fetchall()
+    newest = {}
+    for r in rows:
+        r = dict(r)
+        newest.setdefault((r["alert_rule"], r["src_ip"] or "key:" + r["alert_key"]), r)
+    return list(newest.values())
+
+
 def query_alerts(state=None, severity=None, instance=None, unrouted_only=False,
                  limit: int = 500, alert_rule=None, src_ip=None,
                  path: str = DB_PATH) -> list:

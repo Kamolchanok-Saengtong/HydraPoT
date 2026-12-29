@@ -378,16 +378,47 @@ _alert_manager = None       # built once; AlertManager parses alerts.yml on init
 SENDERS = {"file": _send_file, "channels": _send_channels}
 
 
+# A group (one attacker under one rule) gets one push message when it appears,
+# then at most one "still active" update per this many seconds, however many
+# alerts it raises: a scan from one address must not page someone 500 times.
+UPDATE_EVERY = 3600
+
+
+def _group_key(a):
+    return (a.get("instance", "default"), a.get("alert_rule"),
+            a.get("src_ip") or "key:" + a["alert_key"])
+
+
+def _worst_first(alerts):
+    return sorted(alerts, key=lambda a: (_SEVERITY_RANK.get((a.get("severity") or "").lower(), -1),
+                                         a.get("last_seen") or ""), reverse=True)
+
+
+def _due(last: str, now: float) -> bool:
+    import time
+    try:
+        then = time.mktime(time.strptime(last, "%Y-%m-%d %H:%M:%S"))
+    except (TypeError, ValueError):
+        return True
+    return now - then >= UPDATE_EVERY
+
+
 def route_alerts(alerts=None, instance: str = "default",
                  path: str = RULES_PATH,
-                 db_path: str = None) -> dict:
+                 db_path: str = None, now: float = None) -> dict:
     """Deliver alerts that have never been delivered. Sends, never decides.
 
     -> {"sent": [(alert_key, sink), ...], "failed": [(alert_key, sink, err)],
-        "skipped": [(alert_key, sink_name)]}
+        "skipped": [(alert_key, sink_name)], "folded": [alert_key, ...]}
 
     `alerts` defaults to every unrouted alert in the table, so a channel that was
     down catches up instead of losing what it missed.
+
+    `file` gets every alert. `channels` reach a person, so they get one message
+    per group: the group's worst alert when the group is new, then a "still
+    active, N more" update at most every UPDATE_EVERY seconds. An alert held for
+    that update is "folded": delivered, and counted in the next update, which is
+    sent even if the group goes quiet (see _flush_folded).
 
     routed_at is stamped only when EVERY target a rule named succeeded. A partial
     delivery stays unrouted and is retried -- duplicate delivery is recoverable,
@@ -395,41 +426,87 @@ def route_alerts(alerts=None, instance: str = "default",
     push, so that target is skipped without holding the alert back: retrying it
     would write the same alert to the file on every sweep.
     """
+    import time
     from core import storage
     kw = {"path": db_path} if db_path else {}
+    now = time.time() if now is None else now
 
     if alerts is None:
         alerts = storage.query_alerts(unrouted_only=True, instance=instance, **kw)
 
     rules_by_id = {r["id"]: r for r in load_rules(path)}
 
-    sent, failed, skipped = [], [], []
+    groups = {}
     for a in alerts:
-        rule = rules_by_id.get(a.get("alert_rule"))
+        groups.setdefault(_group_key(a), []).append(a)
+
+    sent, failed, skipped, folded = [], [], [], []
+
+    def attempt(name, alert, payload):
+        sender = SENDERS.get(name)
+        if sender is None:
+            skipped.append((alert["alert_key"], name))
+            return False          # a typo must not count as delivered
+        try:
+            result = sender(payload)
+        except Exception as e:
+            # A dead collector must never take the dashboard with it.
+            failed.append((alert["alert_key"], name, str(e)))
+            return False
+        if result is None:
+            skipped.append((alert["alert_key"], name))
+            return True
+        if result:
+            sent.append((alert["alert_key"], name))
+            return True
+        failed.append((alert["alert_key"], name, "delivery failed"))
+        return False
+
+    for members in groups.values():
+        rule = rules_by_id.get(members[0].get("alert_rule"))
         targets = rule["notify"] if rule else []
         if not targets:
             continue          # recorded-only rule; nothing to deliver
-        ok = True
-        for name in targets:
-            sender = SENDERS.get(name)
-            if sender is None:
-                skipped.append((a["alert_key"], name))
-                ok = False    # a typo must not count as delivered
-                continue
-            try:
-                result = sender(a)
-                if result is None:
-                    skipped.append((a["alert_key"], name))
-                elif result:
-                    sent.append((a["alert_key"], name))
+        ok = {a["alert_key"]: True for a in members}
+        for a in members:
+            for name in targets:
+                if name != "channels" and not attempt(name, a, a):
+                    ok[a["alert_key"]] = False
+        announced = False
+        if "channels" in targets:
+            lead = _worst_first(members)[0]
+            last, earlier = storage.group_notice(lead, **kw)
+            if last is not None and not _due(last, now):
+                folded.extend(a["alert_key"] for a in members)
+            else:
+                notice = dict(lead, group_kind="new" if last is None else "update",
+                              group_count=len(members) + earlier, group_since=last)
+                if attempt("channels", lead, notice):
+                    announced = (lead["alert_key"], "channels") in sent
                 else:
-                    failed.append((a["alert_key"], name, "delivery failed"))
-                    ok = False
-            except Exception as e:
-                # A dead collector must never take the dashboard with it.
-                failed.append((a["alert_key"], name, str(e)))
-                ok = False
-        if ok:
-            storage.mark_alert_routed(a["alert_key"],
-                                      instance=a.get("instance", instance), **kw)
-    return {"sent": sent, "failed": failed, "skipped": skipped}
+                    ok = dict.fromkeys(ok, False)
+        for a in members:
+            if ok[a["alert_key"]]:
+                storage.mark_alert_routed(a["alert_key"],
+                                          instance=a.get("instance", instance), **kw)
+        # after routed_at: the stamp covers the delivered alerts this message announced
+        if announced:
+            storage.mark_group_notified(lead, **kw)
+
+    _flush_folded(instance, rules_by_id, now, attempt, sent, kw)
+    return {"sent": sent, "failed": failed, "skipped": skipped, "folded": folded}
+
+
+def _flush_folded(instance, rules_by_id, now, attempt, sent, kw):
+    """The "still active" update for groups that went quiet after folding."""
+    import time
+    from core import storage
+    before = time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(now - UPDATE_EVERY))
+    for lead in storage.groups_with_folded(instance=instance, before=before, **kw):
+        rule = rules_by_id.get(lead.get("alert_rule"))
+        if not rule or "channels" not in rule["notify"]:
+            continue
+        last, earlier = storage.group_notice(lead, **kw)
+        notice = dict(lead, group_kind="update", group_count=earlier, group_since=last)
+        if attempt("channels", lead, notice) and (lead["alert_key"], "channels") in sent:
+            storage.mark_group_notified(lead, **kw)

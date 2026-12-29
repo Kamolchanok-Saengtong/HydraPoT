@@ -135,12 +135,24 @@ class AlertManager:
                  "low": "🟢", "info": "⚪"}.get(sev, "⚫")
         title = (f"{emoji} HydraPoT — {sev.upper()}: "
                  f"{alert.get('title') or 'correlated finding'}")
+        # alert_records.route_alerts sends one message per group (one source,
+        # one rule) and folds the rest into a "still active" update.
+        count = int(alert.get("group_count") or 0)
+        who = alert.get("src_ip") or "the same activity"
+        if alert.get("group_kind") == "update":
+            title = (f"{emoji} HydraPoT — still active: {alert.get('title') or 'correlated finding'}"
+                     f" ({count} more)")
         spread = " · ".join(filter(None, [
             f"{alert['member_count']} sessions" if alert.get("member_count") else None,
             f"{alert['distinct_sources']} sources" if alert.get("distinct_sources") else None,
         ]))
         lines = [f"Severity : {sev.upper()}",
                  f"Rule     : {alert.get('alert_rule') or '?'}"]
+        if alert.get("group_kind") == "update":
+            lines.append(f"Group    : {count} more alert{'s' if count != 1 else ''} from {who}"
+                         f" since {alert.get('group_since') or 'the last message'}")
+        elif count > 1:
+            lines.append(f"Group    : {count} alerts from {who}; more are folded into one hourly update")
         if spread:
             lines.append(f"Scope    : {spread}")
         if alert.get("link_type"):

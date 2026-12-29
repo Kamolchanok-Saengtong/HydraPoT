@@ -3,7 +3,7 @@
 import os
 import sqlite3
 
-from .schema import ADDED_COLUMNS, AFTER_COLUMNS, SCHEMA
+from .schema import ADDED_COLUMNS, AFTER_COLUMNS, BACKFILL, SCHEMA
 
 
 # Repo root, two levels up from core/storage/ -- the wrong value starts a
@@ -58,6 +58,8 @@ def _add_columns(conn) -> None:
         if column not in have:
             try:
                 conn.execute(f'ALTER TABLE "{table}" ADD COLUMN "{column}" {kind}')
+                if (table, column) in BACKFILL:
+                    conn.execute(BACKFILL[(table, column)])
             except sqlite3.OperationalError as e:
                 # Another process added it between the PRAGMA and the ALTER.
                 if "duplicate column" not in str(e):
