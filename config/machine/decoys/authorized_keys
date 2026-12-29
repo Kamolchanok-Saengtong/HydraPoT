@@ -1,0 +1,2 @@
+ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIDJSP/D6//i8jF7lNiFCrDPeBXjES2nx95CqHb0kmEko deploy@laptop
+ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIJqYOWxel82srDaPBIml7xgZjb+PuBXT14LEtrywoYtY gitlab-runner@ci-01

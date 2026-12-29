@@ -1,0 +1,2 @@
+# m h dom mon dow user  command
+15 2 * * * deploy /home/deploy/bin/backup.sh >> /home/deploy/backup.log 2>&1

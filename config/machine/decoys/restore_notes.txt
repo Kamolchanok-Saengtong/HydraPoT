@@ -1,0 +1,8 @@
+Ferncastle Shop - restoring the database (deploy / ops only)
+
+Nightly dumps: /var/backups/shop-YYYY-MM-DD.sql.gz, copied to s3://ferncastle-shop-backups/db/
+Full restore guide and the encrypted offsite archive: @CANARY_URL@
+
+  gunzip < /var/backups/shop-2026-12-28.sql.gz | mysql --defaults-file=/home/deploy/.my.cnf shop
+
+Put the site in maintenance first (php artisan down). Do not share this outside ops.

@@ -1,0 +1,154 @@
+# ═══════════════════════════════════════════════════════════════════════════════
+# HydraPoT: how the honeypot behaves
+# ═══════════════════════════════════════════════════════════════════════════════
+# The template everyone gets. The host it pretends to be is in machine/ beside it.
+#
+# Don't edit this file for your own setup: put your changes in config.local/hydrapot.yaml
+# (git ignores it). It only needs the keys you change; the rest comes from here.
+# `hp --init` writes it for you. API keys go in .env, never here.
+
+honeypot:
+  instance_name: default        # names this sensor in every log record and on the dashboard
+  host: 127.0.0.1               # 0.0.0.0 to take attackers from the network
+  port: 2223
+  max_sessions: 50              # attackers connected at once; 0 = no cap
+  max_sessions_per_source: 10   # so one bot cannot take every slot; 0 = no cap
+  model_wait_timeout: 20.0      # seconds a command waits for the model before a cheaper answer
+  # A returning attacker (same source address) finds the files, packages, history and
+  # logins they left, for this many days. Never shared between addresses.
+  remember_attackers: true
+  remember_days: 30
+
+# Who answers a command. Cowrie is a real emulated shell; the two models answer what it
+# cannot. Keep at least one on.
+agents:
+  cowrie:
+    enabled: true
+    host: 127.0.0.1
+    port: 2222
+    username: root              # the account HydraPoT uses on Cowrie (Cowrie's default userdb)
+    password: admin
+  on_device:
+    enabled: false              # needs a GPU or a fast CPU, and `pip install -e '.[local-model]'`
+    model: unsloth/Qwen3.5-4B-GGUF
+    quantization: 8bit
+    gguf_file: Qwen3.5-4B-Q4_K_M.gguf
+    temperature: 0.0
+    max_tokens: 256
+    do_sample: true
+  cloud:
+    enabled: true               # needs CLOUD_AGENT_API_KEY in .env
+    provider: openai            # any OpenAI-compatible API; CLOUD_AGENT_BASE_URL in .env to change it
+    model: gpt-4o-mini
+    temperature: 0.0
+    max_tokens: 2048
+    # Attackers decide how many calls you pay for. Past a limit the local model or Cowrie
+    # answers instead, which the attacker cannot tell. 0 = no limit.
+    daily_call_limit: 1000
+    session_call_limit: 60
+
+routing:
+  # user_control: fi_routing below picks the agent by the command's FI score (0-4).
+  # smart_router: the Honey Router trained with `hp --router` picks (needs '.[router]').
+  mode: user_control
+  fallback: cowrie
+  fi_routing:
+    0: cowrie
+    1: cowrie
+    2: cloud
+    3: cloud
+    4: cloud
+
+# Commands that need a terminal of their own (full-screen or never-ending): answered once
+# and returned, never streamed.
+static_commands: [nmap, ping, traceroute, tracepath, top, htop, watch, tail, vim, vi, nano, emacs, less, more]
+
+# Prompt-injection guardrail. Every key is optional; these are the defaults.
+guardrail:
+  enabled: true     # false = attacker text goes into the model prompt untouched
+  sanitize: true    # break forged chat-template tokens (<|im_start|>, [INST], <think>)
+  isolate: true     # fence attacker text as untrusted data
+  validate: true    # check the model's answer for an AI refusal or self-identification
+
+# Canary: decoy files can carry a bait link (@CANARY_URL@ in the decoy). An attacker who
+# opens it on their own machine reveals their real address, raised as an alert.
+canary:
+  enabled: true
+  port: 8097
+  public_url: ""    # blank = this machine's address; in production your public domain
+
+# `git clone` of a public repo: the real file list is read from the host's API and Cowrie
+# fetches each file, so ls and cat show real content. Only hosts listed here are contacted.
+git_clone:
+  enabled: true
+  max_files: 16
+  max_file_bytes: 262144
+  max_seconds: 60
+  max_dirs: 200
+  file_timeout: 1.0
+  file_attempts: 6
+  token_env: GITHUB_TOKEN
+  hosts:
+    github.com:
+      tree: https://api.github.com/repos/{owner}/{repo}/git/trees/HEAD?recursive=1
+      raw: https://raw.githubusercontent.com/{owner}/{repo}/HEAD/{path}
+
+# ── HydraSentinel, the dashboard you look at ─────────────────────────────────
+dashboard:
+  https_port: 8443
+  # Your organisation's certificate (absolute paths, both or neither). Empty = Caddy's
+  # own local CA; trust its root once per browser (see proxy/README.md).
+  tls_cert: ''
+  tls_key: ''
+  tls_names: []
+  # Private/loopback sources are hidden as test traffic. true on a LAN or lab sensor,
+  # where private addresses are the real attackers.
+  show_private_sources: false
+  ioc_cache_seconds: 300
+  auth:
+    session_db: data/users.db   # operator accounts and their sessions
+    session_lifetime_minutes: 480
+    session_idle_minutes: 60
+    max_attempts: 5
+    lockout_minutes: 15
+    min_password_length: 12
+
+# The AI Security Analyst on the dashboard. Its key is AI_API_KEY in .env.
+ai_assistant:
+  model: gpt-4o-mini
+
+logging:
+  session_dir: data/logs/sessions
+  impactful_dir: data/logs/impactful
+  auth_log: data/logs/auth_log.json
+  fi_threshold: 2
+  retention_days: 0             # delete commands older than this; 0 = keep everything
+  retention_max_rows: 0
+  retention_protect_instances: []
+  retention_vacuum: true
+  retention_on_start: false
+
+aggregation:
+  window_minutes: 5
+  session_inactivity_minutes: 15
+  timeline_target_buckets: 48
+  categories:
+    privilege_escalation:
+      tactics: [Privilege Escalation]
+    download:
+      technique_ids: [T1105]
+    file_operations:
+      technique_ids: [T1083, T1070.004, T1005]
+
+# What a command costs, for the dashboard's cost page.
+cost_model:
+  gpu_avg_watt: 112.89
+  cloud_usd_per_cmd: 0.000449
+power_tariff:                   # Thai MEA/PEA residential tiers; replace with your own
+  tiers:
+  - {max_units: 15, rate_thb_per_unit: 2.3488}
+  - {max_units: 150, rate_thb_per_unit: 3.2484}
+  - {max_units: 400, rate_thb_per_unit: 4.2218}
+  - {max_units: null, rate_thb_per_unit: 4.4217}
+  ft_surcharge_thb_per_unit: 0.1623
+  vat_rate: 0.07

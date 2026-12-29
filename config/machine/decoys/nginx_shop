@@ -1,0 +1,35 @@
+server {
+    listen 80;
+    listen [::]:80;
+    server_name shop.ferncastle-goods.com www.ferncastle-goods.com;
+    return 301 https://$host$request_uri;
+}
+
+server {
+    listen 443 ssl http2;
+    listen [::]:443 ssl http2;
+    server_name shop.ferncastle-goods.com www.ferncastle-goods.com;
+
+    ssl_certificate /etc/letsencrypt/live/shop.ferncastle-goods.com/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/shop.ferncastle-goods.com/privkey.pem;
+
+    root /var/www/shop/public;
+    index index.php;
+    client_max_body_size 20M;
+
+    location / {
+        try_files $uri $uri/ /index.php?$query_string;
+    }
+
+    location ~ \.php$ {
+        include snippets/fastcgi-php.conf;
+        fastcgi_pass unix:/run/php/php7.4-fpm.sock;
+    }
+
+    location ~ /\.(?!well-known) {
+        deny all;
+    }
+
+    access_log /var/log/nginx/shop.access.log;
+    error_log /var/log/nginx/shop.error.log;
+}

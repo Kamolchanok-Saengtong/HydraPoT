@@ -1,0 +1,41 @@
+# The web server's folders and decoy files: what an attacker finds with ls and cat.
+# `source:` is a file in decoys/ beside this one; @NAME@ placeholders in it become fake
+# secrets per install (plugins/cowrie_fs.py), so no key-shaped string is in git.
+# base and out are Cowrie's stock tree and the built one, relative to plugins/.
+
+filesystem:
+  base: cowrie/base/fs.pickle
+  out: cowrie/fs.pickle
+  remove:
+  - /home/phil            # Cowrie's stock user
+  - /.dockerenv
+  dirs:
+    /home/deploy: {uid: 1000, gid: 1000, perms: '0750', mtime: 2026-12-28 22:41}
+    /home/deploy/.ssh: {uid: 1000, gid: 1000, perms: '0700', mtime: 2025-04-03 10:12}
+    /home/deploy/bin: {uid: 1000, gid: 1000, perms: '0755', mtime: 2025-04-03 10:30}
+    /etc/nginx: {uid: 0, gid: 0, perms: '0755', mtime: 2023-03-14 16:02}
+    /etc/nginx/sites-available: {uid: 0, gid: 0, perms: '0755', mtime: 2023-03-14 16:20}
+    /etc/nginx/sites-enabled: {uid: 0, gid: 0, perms: '0755', mtime: 2023-03-14 16:20}
+    /var/www: {uid: 0, gid: 0, perms: '0755', mtime: 2023-03-14 16:02}
+    /var/www/shop: {uid: 1000, gid: 33, perms: '0775', mtime: 2026-12-18 11:05}
+    /var/www/shop/public: {uid: 1000, gid: 33, perms: '0775', mtime: 2026-12-18 11:05}
+    /var/www/shop/storage: {uid: 33, gid: 33, perms: '0775', mtime: 2026-12-29 03:00}
+    /var/backups: {uid: 0, gid: 0, perms: '0755', mtime: 2026-12-29 02:15}
+    /var/log/nginx: {uid: 33, gid: 4, perms: '0755', mtime: 2026-12-29 00:00}
+    /var/lib/mysql: {uid: 107, gid: 107, perms: '0700', mtime: 2026-12-29 02:15}
+  files:
+    /home/deploy/.bash_history: {uid: 1000, gid: 1000, perms: '0600', mtime: 2026-12-28 22:41, source: decoys/deploy_bash_history}
+    /home/deploy/.my.cnf: {uid: 1000, gid: 1000, perms: '0600', mtime: 2025-04-03 10:25, source: decoys/my.cnf}
+    /home/deploy/.ssh/authorized_keys: {uid: 1000, gid: 1000, perms: '0600', mtime: 2025-04-03 10:12, source: decoys/authorized_keys}
+    /home/deploy/bin/backup.sh: {uid: 1000, gid: 1000, perms: '0755', mtime: 2025-04-03 10:30, source: decoys/backup.sh}
+    /home/deploy/.sudo_as_admin_successful: {uid: 1000, gid: 1000, perms: '0644', mtime: 2023-03-14 16:40, content: ''}
+    /root/restore_notes.txt: {uid: 0, gid: 0, perms: '0600', mtime: 2026-11-04 09:20, source: decoys/restore_notes.txt}
+    /etc/cron.d/shop-backup: {uid: 0, gid: 0, perms: '0644', mtime: 2025-04-03 10:31, source: decoys/shop_backup_cron}
+    /etc/nginx/nginx.conf: {uid: 0, gid: 0, perms: '0644', mtime: 2023-03-14 16:02, source: decoys/nginx.conf}
+    /etc/nginx/sites-available/shop: {uid: 0, gid: 0, perms: '0644', mtime: 2024-02-09 14:48, source: decoys/nginx_shop}
+    /etc/nginx/sites-enabled/shop: {uid: 0, gid: 0, perms: '0644', mtime: 2024-02-09 14:48, source: decoys/nginx_shop}
+    /var/www/shop/.env: {uid: 1000, gid: 33, perms: '0640', mtime: 2026-10-21 17:12, source: decoys/shop.env}
+    /var/www/shop/public/index.php: {uid: 1000, gid: 33, perms: '0644', mtime: 2026-12-18 11:05, source: decoys/index.php}
+    /var/backups/shop-2026-12-27.sql.gz: {uid: 1000, gid: 1000, perms: '0640', mtime: 2026-12-27 02:15, size: 48213377}
+    /var/backups/shop-2026-12-28.sql.gz: {uid: 1000, gid: 1000, perms: '0640', mtime: 2026-12-28 02:15, size: 48296104}
+    /var/backups/shop-2026-12-29.sql.gz: {uid: 1000, gid: 1000, perms: '0640', mtime: 2026-12-29 02:15, size: 48351920}

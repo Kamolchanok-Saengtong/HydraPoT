@@ -1,0 +1,17 @@
+cd /var/www/shop
+git pull origin main
+composer install --no-dev --optimize-autoloader
+php artisan migrate --force
+sudo systemctl reload php7.4-fpm
+sudo nginx -t
+sudo systemctl reload nginx
+tail -f storage/logs/laravel.log
+mysql -e "select count(*) from orders where created_at > now() - interval 1 day"
+ls -lh /var/backups/
+crontab -l
+sudo certbot renew --dry-run
+df -h
+htop
+vim .env
+php artisan config:cache
+exit

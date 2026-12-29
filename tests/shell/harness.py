@@ -69,7 +69,7 @@ class Terminal:
 class Session:
     """One login. run(cmd) returns what the attacker's terminal showed."""
 
-    def __init__(self, config, store_dir, username="root", seed=1234, store="json", model=None):
+    def __init__(self, config, store_dir, username="root", seed=1234, store="json", model=None, conn=None):
         from shell import session as _session
 
         random.seed(seed)
@@ -79,7 +79,8 @@ class Session:
         self.handle = _session.make_command_handler(
             self.cowrie, config, ondevice=self.model, cloud=self.model,
             src_ip="203.0.113.7", public_ip="203.0.113.7", plugins=None,
-            username=username, store=store, store_dir=str(store_dir))
+            username=username, store=store, store_dir=str(store_dir),
+            **({"conn": conn} if conn else {}))
 
     def run(self, cmd):
         out, err = self.handle(cmd, self.term.write, self.term.read)

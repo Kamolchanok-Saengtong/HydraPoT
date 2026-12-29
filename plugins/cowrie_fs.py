@@ -248,7 +248,8 @@ def _fill_decoys(text: str, seed: str, canary_link: str = "") -> str:
     pools = {"AWS_KEY_ID": ("AKIA", up, 16), "AWS_SECRET": ("", low + "+/", 40),
              "OPENAI_KEY": ("sk-proj-", low + "-_", 132), "HF_TOKEN": ("hf_", low, 34),
              "WANDB_KEY": ("", hexd, 40), "ETH_WALLET": ("0x", hexd, 40),
-             "ETH_PRIVKEY": ("0x", hexd, 64)}
+             "ETH_PRIVKEY": ("0x", hexd, 64), "STRIPE_KEY": ("sk_live_", low, 24),
+             "DB_PASSWORD": ("", low, 20)}
 
     def one(m):
         name = m.group(1)

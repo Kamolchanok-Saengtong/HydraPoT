@@ -1,0 +1,187 @@
+# ═══════════════════════════════════════════════════════════════════════════════
+# The host HydraPoT pretends to be
+# ═══════════════════════════════════════════════════════════════════════════════
+# The template's host: a small Ubuntu 20.04 web server running a PHP shop (nginx,
+# PHP-FPM, MySQL) for its owner, `deploy`. Its folders and decoy files are in
+# files.yaml; decoy contents are in decoys/.
+#
+# To mimic another host, copy this folder to config.local/machine/ and edit it there,
+# or start from an example in config/examples/. Everything an attacker sees comes from
+# here and the stock image, never from the computer HydraPoT runs on. `hp --run`
+# notices a change, rebuilds the fake filesystem and restarts Cowrie by itself.
+
+host:
+  hostname: web-prod-01
+  # The OS name comes from the stock image (plugins/snapshot). Kernel and arch are
+  # declared: a container shares the host's kernel, so reading them from docker would
+  # show the machine running the honeypot. A real focal 5.4 uname pair.
+  os: Ubuntu 20.04.5 LTS
+  kernel: 5.4.0-136-generic
+  kernel_build: '#153-Ubuntu SMP Thu Nov 24 15:56:58 UTC 2022'
+  arch: x86_64
+  ssh_version: OpenSSH_8.2p1 Ubuntu-4ubuntu0.13   # focal's sshd, so the banner matches the OS
+
+system_state:
+  # What this host ships is read from the real image (plugins/ubuntu_commands.py);
+  # only the difference from a stock install is written here.
+  stock_image: hp-real:20.04
+  stock_commands: plugins/ubuntu_commands.txt
+  stock_packages: plugins/ubuntu_packages.txt
+  # Packages beyond the stock image. They decide which daemons run (the process list
+  # shows a daemon only when its package is installed) and what dpkg and apt report.
+  extra_packages: [openssh-server, systemd, systemd-sysv, udev, dbus, rsyslog, cron,
+                   nginx, nginx-core, nginx-common, php7.4-fpm, php7.4-cli, php7.4-mysql,
+                   mysql-server, mysql-server-8.0, mysql-client-8.0]
+  extra_tools:
+  - busybox, hostnamectl, htop, journalctl, less, lscpu, nginx, php, php-fpm7.4, mysql, mysqldump, mysqladmin, ping, strace, systemctl, tracepath, traceroute
+  missing_tools: []             # stock commands this host does NOT have
+
+  # The image supplies its own accounts and groups (plugins/snapshot; its _apt is uid 100).
+  # These are added on top: the daemons' accounts, and the person who runs the shop.
+  users:
+    systemd-network: {uid: 101, gid: 102, home: /run/systemd, shell: /usr/sbin/nologin, gecos: 'systemd Network Management,,,'}
+    systemd-resolve: {uid: 102, gid: 103, home: /run/systemd, shell: /usr/sbin/nologin, gecos: 'systemd Resolver,,,'}
+    systemd-timesync: {uid: 103, gid: 104, home: /run/systemd, shell: /usr/sbin/nologin, gecos: 'systemd Time Synchronization,,,'}
+    messagebus: {uid: 104, gid: 105, home: /nonexistent, shell: /usr/sbin/nologin, gecos: ''}
+    syslog: {uid: 105, gid: 106, home: /home/syslog, shell: /usr/sbin/nologin, gecos: '', groups: [adm, tty]}
+    sshd: {uid: 106, gid: 65534, home: /run/sshd, shell: /usr/sbin/nologin, gecos: ''}
+    mysql: {uid: 107, gid: 107, home: /nonexistent, shell: /bin/false, gecos: 'MySQL Server,,,'}
+    deploy: {uid: 1000, gid: 1000, home: /home/deploy, shell: /bin/bash, gecos: 'Deploy,,,', groups: [adm, sudo, www-data]}
+  groups:
+    systemd-journal: {gid: 101}
+    systemd-network: {gid: 102}
+    systemd-resolve: {gid: 103}
+    systemd-timesync: {gid: 104}
+    messagebus: {gid: 105}
+    syslog: {gid: 106}
+    mysql: {gid: 107}
+    deploy: {gid: 1000}
+  # When the accounts were set up (shadow's last-changed day). After the OS release.
+  shadow_changed: '2023-03-14'
+  shadow:
+    root: $6$KgslUbRx$VrYC36n391nZ6hZzLSLyxmicIsUhYKEcfmRv9m11xJFFfmjlpJaXAgB7Jde3MEEGlCuCGVgapw02TVZyRJf9k0
+  # --version answers, matching the focal packages (plugins/apt_index_focal).
+  versions:
+    python3: Python 3.8.10
+    python: Python 3.8.10
+    git: git version 2.25.1
+    vim: VIM - Vi IMproved 8.1 (2018 May 18, compiled Apr 02 2025 16:39:51)
+    curl: curl 7.68.0 (x86_64-pc-linux-gnu)
+    wget: GNU Wget 1.20.3 built on linux-gnu.
+    perl: This is perl 5, version 30, subversion 0 (v5.30.0)
+    htop: htop 2.2.0 - (C) 2004-2019 Hisham Muhammad
+    nano: GNU nano, version 4.8
+    nginx: 'nginx version: nginx/1.18.0 (Ubuntu)'
+    php: |-
+      PHP 7.4.3-4ubuntu2.29 (cli) (built: Mar 25 2025 18:57:03) ( NTS )
+      Copyright (c) The PHP Group
+      Zend Engine v3.4.0, Copyright (c) Zend Technologies
+          with Zend OPcache v7.4.3-4ubuntu2.29, Copyright (c), by Zend Technologies
+    mysql: mysql  Ver 8.0.42-0ubuntu0.20.04.1 for Linux on x86_64 ((Ubuntu))
+  # Processes already running; ps lists these plus the attacker's own jobs. The shared
+  # catalog tags each daemon with its package, so only this host's daemons appear.
+  process_list: plugins/cowrie/processes.json
+  # The NIC and what listens on it (shell/machine/network.py). The address is the one the
+  # attacker connected to; a listener shows only when its process runs.
+  network:
+    interface: ens3
+    mac: '52:54:00:8e:41:d2'      # 52:54:00 is QEMU/KVM's prefix: a cloud VM
+    prefix: 24
+    listeners:
+    - {proto: udp, addr: 127.0.0.53, port: 53, process: systemd-resolved, comm: systemd-resolve, bound: lo}
+    - {proto: udp, addr: '{ip}', port: 68, process: systemd-networkd, comm: systemd-network, bound: ens3}
+    - {proto: tcp, addr: 127.0.0.53, port: 53, process: systemd-resolved, comm: systemd-resolve, bound: lo}
+    - {proto: tcp, addr: 0.0.0.0, port: 22, process: 'sshd -D', comm: sshd}
+    - {proto: tcp, addr: 0.0.0.0, port: 80, process: 'nginx: master', comm: nginx}
+    - {proto: tcp, addr: 0.0.0.0, port: 443, process: 'nginx: master', comm: nginx}
+    - {proto: tcp, addr: 127.0.0.1, port: 3306, process: /usr/sbin/mysqld, comm: mysqld}
+    - {proto: tcp, addr: 127.0.0.1, port: 33060, process: /usr/sbin/mysqld, comm: mysqld}
+    - {proto: tcp6, addr: '::', port: 22, process: 'sshd -D', comm: sshd}
+    - {proto: tcp6, addr: '::', port: 80, process: 'nginx: master', comm: nginx}
+    - {proto: tcp6, addr: '::', port: 443, process: 'nginx: master', comm: nginx}
+
+  # The hardware (shell/machine/hardware.py): lscpu, /proc/cpuinfo, free, df. A 4-vCPU,
+  # 8 GB cloud VM. No `gpus:` block, so nvidia-smi is not found; add one for a GPU host.
+  hardware:
+    cpus: 4
+    cpu:
+      name: Intel(R) Xeon(R) Gold 6248R CPU @ 3.00GHz
+      family: 6
+      model: 85
+      stepping: 7
+      microcode: '0x5003604'
+      mhz: 2999.998
+      sockets: 1
+      cores_per_socket: 4
+      threads_per_core: 1
+      l3_kb: 36608
+    memory_kb:
+      total: 8148488
+      free: 1204736
+      available: 5380112
+      buffers: 212344
+      cached: 3654220
+      sreclaimable: 301284
+      shmem: 2156
+      swap_total: 0             # cloud images ship without swap
+      swap_free: 0
+    disks:
+    - {device: udev, mount: /dev, ram_fraction: 0.49}
+    - {device: tmpfs, mount: /run, ram_fraction: 0.1, used_kb: 1072}
+    - {device: /dev/vda1, mount: /, size_kb: 81120924, used_kb: 19781020, avail_kb: 57283520}
+    - {device: tmpfs, mount: /dev/shm, ram_fraction: 0.5, used_kb: 0}
+    - {device: tmpfs, mount: /run/lock, size_kb: 5120, used_kb: 0, avail_kb: 5120}
+    - {device: tmpfs, mount: /sys/fs/cgroup, ram_fraction: 0.5}
+    - {device: /dev/loop0, mount: /snap/core20/2318, size_kb: 65664, used_kb: 65664, avail_kb: 0}
+    - {device: /dev/loop1, mount: /snap/snapd/21759, size_kb: 40448, used_kb: 40448, avail_kb: 0}
+    - {device: /dev/vda15, mount: /boot/efi, size_kb: 104608, used_kb: 5305, avail_kb: 99303}
+
+  # Directories every Ubuntu host has, answered without a model.
+  known_dirs: [/, /root, /home, /tmp, /var, /etc, /usr, /bin, /sbin, /proc, /sys, /dev, /opt,
+               /srv, /mnt, /media, /run, /lib, /lib64, /boot, /var/tmp, /var/log, /var/run,
+               /usr/bin, /usr/sbin, /usr/local]
+  # Which package provides a tool, for "command not found" hints and apt install.
+  tool_packages:
+    nmap: nmap
+    masscan: masscan
+    ncat: nmap
+    netcat: netcat-openbsd
+    nc: netcat-openbsd
+    tcpdump: tcpdump
+    socat: socat
+    whois: whois
+    python: python3
+    python3: python3
+    python2: python2
+    perl: perl
+    ruby: ruby
+    php: php7.4-cli
+    node: nodejs
+    lua: lua5.3
+    gcc: gcc
+    g++: g++
+    make: make
+    gdb: gdb
+    git: git
+    strace: strace
+    nginx: nginx
+    apache2: apache2
+    mysql: mysql-client-8.0
+    mysqldump: mysql-client-8.0
+    redis-cli: redis-tools
+    docker: docker.io
+    vim: vim
+    nano: nano
+    emacs: emacs
+    wget: wget
+    curl: curl
+    htop: htop
+    screen: screen
+    tmux: tmux
+    zip: zip
+    unzip: unzip
+    7z: p7zip-full
+  # Files the session's state knows before the first command (permissions and size only).
+  starting_files:
+    /var/log: {perms: drwxr-xr-x, size: 4.0K}
+    /root/.bash_history: {perms: -rw-------, size: 0B}
