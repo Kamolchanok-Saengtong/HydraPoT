@@ -115,6 +115,12 @@ def docker_overrides(config) -> tuple:
     for name in off:
         getattr(config.agents, name).enabled = False
     env = {"HYDRAPOT_AGENTS_OFF": ",".join(off)} if off else {}
+    # compose always runs Cowrie; with every agent off, nothing answered and an
+    # unknown command printed nothing instead of "command not found"
+    if off and not any(getattr(config.agents, n).enabled for n in ("cowrie", "on_device", "cloud")):
+        config.agents.cowrie.enabled = True
+        env["HYDRAPOT_AGENTS_ON"] = "cowrie"
+        notes.append("Cowrie on: config.yaml has it off, and no other agent can answer")
     why = router_problem(config)
     if why:
         env["HYDRAPOT_ROUTING_MODE"] = "user_control"

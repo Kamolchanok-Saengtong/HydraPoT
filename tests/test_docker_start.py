@@ -6,10 +6,10 @@ from cli import preflight
 from core.config_loader import load_config
 
 
-def _config(on_device=True, cloud=True, mode="smart_router"):
+def _config(on_device=True, cloud=True, mode="smart_router", cowrie=True):
     agent = lambda on: SimpleNamespace(enabled=on, mode="local", model="x/y-GGUF")
     return SimpleNamespace(
-        agents=SimpleNamespace(cowrie=SimpleNamespace(enabled=True),
+        agents=SimpleNamespace(cowrie=SimpleNamespace(enabled=cowrie),
                                on_device=agent(on_device), cloud=agent(cloud)),
         routing=SimpleNamespace(mode=mode))
 
@@ -21,6 +21,23 @@ def test_agents_that_cannot_run_are_turned_off_and_named(monkeypatch):
     env, notes = preflight.docker_overrides(_config())
     assert env == {"HYDRAPOT_AGENTS_OFF": "on_device,cloud"}
     assert notes == ["on-device model off: no llama-cpp", "cloud model off: no key"]
+
+
+def test_cowrie_is_switched_on_when_nothing_else_could_answer(monkeypatch):
+    """The committed config.yaml has Cowrie off; with both models off too, an
+    unknown command printed nothing instead of "command not found"."""
+    monkeypatch.setattr(preflight, "local_model_problem", lambda c: "no llama-cpp")
+    monkeypatch.setattr(preflight, "ollama_problem", lambda c: None)
+    monkeypatch.setattr(preflight, "cloud_key_problem", lambda c: "no key")
+    monkeypatch.setattr(preflight, "router_problem", lambda c: None)
+    env, notes = preflight.docker_overrides(_config(cowrie=False))
+    assert env == {"HYDRAPOT_AGENTS_OFF": "on_device,cloud", "HYDRAPOT_AGENTS_ON": "cowrie"}
+    assert notes[-1].startswith("Cowrie on")
+
+
+def test_load_config_can_switch_an_agent_on(monkeypatch):
+    monkeypatch.setenv("HYDRAPOT_AGENTS_ON", "cowrie")
+    assert load_config().agents.cowrie.enabled
 
 
 def test_an_untrained_router_falls_back_to_the_fi_table(monkeypatch):

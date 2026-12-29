@@ -788,6 +788,9 @@ def load_config(path: str = CONFIG_PATH) -> Config:
     for name in filter(None, os.environ.get("HYDRAPOT_AGENTS_OFF", "").split(",")):
         if hasattr(agents, name.strip()):
             getattr(agents, name.strip()).enabled = False
+    for name in filter(None, os.environ.get("HYDRAPOT_AGENTS_ON", "").split(",")):
+        if hasattr(agents, name.strip()):
+            getattr(agents, name.strip()).enabled = True
     if os.environ.get("HYDRAPOT_ROUTING_MODE"):
         routing.mode = os.environ["HYDRAPOT_ROUTING_MODE"]
 
