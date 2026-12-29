@@ -119,7 +119,7 @@ class RuleCore(PathRules, FileInfoRules, FileEditRules, SystemRules, InstalledRu
         if stderr:                       # the shell discards stderr: errors never print
             text, quiet = text[:stderr.start()], True
         self._quiet = quiet
-        if "$" in text:
+        if "$" in text or "~" in text:
             # Names we can value are written in, as bash does before it runs the line.
             # A $(...) or an unvalued name stays, and declines below as before.
             text = expand_for_cowrie(text, self.expansion)

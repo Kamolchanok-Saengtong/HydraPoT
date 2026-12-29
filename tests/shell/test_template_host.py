@@ -83,3 +83,9 @@ def test_passwd_and_shadow_are_read_from_the_accounts(tmp_path, new_session, mon
     assert s.run("tail -1 /etc/passwd") == "deploy:x:1000:1000:Deploy,,,:/home/deploy:/bin/bash"
     assert re.search(r"^sudo:x:27:deploy$", s.run("grep deploy /etc/group"), re.M)
     assert re.match(r"\d+ /etc/shadow$", s.run("wc -l /etc/shadow"))
+
+
+def test_tilde_user_is_that_accounts_home(template):
+    s = template
+    assert s.run("echo ~deploy ~root ~nosuch '~deploy'") == "/home/deploy /root ~nosuch ~deploy"
+    assert s.run("echo ~deploy/bin") == "/home/deploy/bin"

@@ -115,7 +115,12 @@ class EnvironmentRules:
 
         ("value", text), ("command", cmd) for NAME=$(cmd), which Cowrie runs itself,
         or None to leave $name as typed (a bash variable we cannot give a value).
+        "~user" asks for that account's home: None for no such account, which bash
+        also leaves as typed.
         """
+        if name.startswith("~"):
+            user = self.users().get(name[1:])
+            return ("value", user.get("home") or "/") if user else None
         special = self._special(name)
         if special is not None:
             return "value", special

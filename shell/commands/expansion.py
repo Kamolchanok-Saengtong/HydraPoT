@@ -17,6 +17,10 @@ _PARAM_OP = re.compile(r"\$\{(?:#(?P<len>[A-Za-z_][A-Za-z0-9_]*)"
 # Outside quotes a value goes in as it is only if bash would read it back the same
 # way (words and paths); anything else is quoted so ; | & or * stay plain text.
 _PLAIN_VALUE = re.compile(r"[\w ./:@%+=,~-]*")
+# ~name at the start of a word: that account's home. Plain ~ and ~/ are left to the
+# path resolver, which already reads them as this user's home.
+_TILDE_USER = re.compile(r"~(?P<name>[A-Za-z_][A-Za-z0-9_.-]*)(?=/|[\s;|&)]|$)")
+_WORD_START = " \t;|&(="
 
 
 def expand_for_cowrie(cmd: str, lookup) -> str:
@@ -27,7 +31,7 @@ def expand_for_cowrie(cmd: str, lookup) -> str:
     None to leave $name as typed.
     Nothing is evaluated here, and single-quoted text is never touched.
     """
-    if "$" not in cmd:
+    if "$" not in cmd and "~" not in cmd:
         return cmd
     out, i, quote = [], 0, None
     while i < len(cmd):
@@ -37,6 +41,13 @@ def expand_for_cowrie(cmd: str, lookup) -> str:
             continue
         if c in "'\"" and quote in (None, c):
             quote = None if quote else c
+        elif c == "~" and quote is None and (i == 0 or cmd[i - 1] in _WORD_START):
+            m = _TILDE_USER.match(cmd, i)
+            found = lookup("~" + m.group("name")) if m else None
+            if found is not None:
+                out.append(found[1])
+                i = m.end()
+                continue
         elif c == "$" and quote != "'":
             op = _PARAM_OP.match(cmd, i)
             text = _operator(op, lookup) if op else None
